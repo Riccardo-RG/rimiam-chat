@@ -748,6 +748,45 @@ void main() {
     },
   );
 
+  testWidgets(
+    'switching the composer recipient keeps the draft and keyboard until send',
+    (tester) async {
+      final api = _TestApi();
+      addTearDown(api.close);
+      await open(tester, api);
+      final input = find.byKey(const Key('workspace-composer'));
+      final ask = find.text('Chiedi a Emme');
+      expect(find.byTooltip('Messaggio vocale'), findsOneWidget);
+      await tester.enterText(input, 'Come procediamo?');
+      await tester.pump();
+      expect(find.byTooltip('Invia messaggio al gruppo'), findsOneWidget);
+      await tester.tap(ask);
+      await tester.pumpAndSettle();
+      expect(find.text('La domanda sarà visibile al gruppo.'), findsOneWidget);
+      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+      expect(
+        find.byTooltip('Invia domanda a Emme nella chat del gruppo'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Emme in chat'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(input).controller!.text,
+        'Come procediamo?',
+      );
+      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+      expect(api.submissions, isEmpty);
+      await tester.tap(ask);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('workspace-send')));
+      await tester.pumpAndSettle();
+      expect(api.submissions, hasLength(1));
+      expect(ask, findsOneWidget);
+      expect(find.byTooltip('Messaggio vocale'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   for (final commitFirst in [true, false]) {
     testWidgets(
       commitFirst
@@ -819,7 +858,9 @@ void main() {
         expect(tester.widget<TextField>(input).controller!.text, isEmpty);
       }
       await tester.enterText(input, 'Confronta le scadenze');
-      await tester.tap(find.byTooltip('Azioni dello spazio'));
+      await tester.tap(find.byTooltip('Allegati e azioni'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Azioni dello spazio'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).last, 'analizza');
       await tester.pumpAndSettle();
@@ -915,7 +956,7 @@ void main() {
       addTearDown(restarted.close);
       await open(tester, restarted);
       expect(find.text('Matteo · Il costo è 470 euro.'), findsOneWidget);
-      expect(find.byTooltip('Torna al gruppo'), findsOneWidget);
+      expect(find.text('Emme in chat'), findsOneWidget);
       await tester.tap(find.byKey(const Key('workspace-send')));
       await tester.pumpAndSettle();
       expect(restarted.submissions.single['command'], {
@@ -1035,7 +1076,7 @@ void main() {
         await tester.enterText(field, 'Messaggio originale.');
         await tester.pump();
         original.pause = Completer<void>();
-        await tester.tap(find.byTooltip('Invia'));
+        await tester.tap(find.byTooltip('Invia messaggio al gruppo'));
         await tester.pump();
         final first = original.submissions.single;
         await tester.enterText(field, 'Prossimo messaggio, ancora privato.');
@@ -1152,7 +1193,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Riprova salvataggio'), findsOneWidget);
-      await tester.tap(find.byTooltip('Invia'));
+      await tester.tap(find.byTooltip('Invia messaggio al gruppo'));
       await tester.pumpAndSettle();
       expect(api.submissions, isEmpty);
       api.store.failWrites = false;

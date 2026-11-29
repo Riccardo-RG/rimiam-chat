@@ -317,7 +317,7 @@ test("two people exercise admission, history, explicit adherence, context and co
       fullPage: true,
     });
     await a
-      .getByRole("button", { name: "Torna alla conversazione", exact: true })
+      .getByRole("button", { name: "Chiudi pannello", exact: true })
       .click();
     const origin = welcome.getByText(
       /Introduzione deterministica, nessuna inferenza AI/,

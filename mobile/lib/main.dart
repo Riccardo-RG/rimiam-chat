@@ -185,15 +185,17 @@ class _EntryState extends State<Entry> {
       return NativePushNavigation(
         key: ValueKey((api.origin, api.actorId)),
         api: api,
-        onOpen: (workspaceId, messageId) {
+        onOpen: (target) {
           unawaited(
             visit(
-              WorkspaceJourney(
-                api: api,
-                workspaceId: workspaceId,
-                workspaceName: 'Spazio',
-                initialMessageId: messageId,
-              ),
+              target.reminder != null
+                  ? AgendaPage(api: api, initialReminder: target.reminder)
+                  : WorkspaceJourney(
+                      api: api,
+                      workspaceId: target.workspaceId,
+                      workspaceName: 'Spazio',
+                      initialMessageId: target.messageId,
+                    ),
             ),
           );
         },

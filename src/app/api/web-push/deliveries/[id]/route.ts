@@ -8,11 +8,13 @@ export async function GET(
 ) {
   return endpoint(async () => {
     const session = await sessionFrom(request);
+    const query = new URL(request.url).searchParams;
     const destination = await pushDeliveryTarget(
       session.user.id,
       session.session.id,
       (await params).id,
-      new URL(request.url).searchParams.get("device") ?? "",
+      query.get("device") ?? "",
+      query.get("detail") === "1",
     );
     return { ...destination, locale: (await pageLanguage()).initialLocale };
   });

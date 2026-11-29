@@ -256,7 +256,11 @@ void main() {
       expect(api.checks, 0);
     },
   );
-  Future<void> page(WidgetTester t, {AgendaAction? initial}) async {
+  Future<void> page(
+    WidgetTester t, {
+    AgendaAction? initial,
+    ReminderOccurrence? reminder,
+  }) async {
     await t.pumpWidget(
       MaterialApp(
         home: AgendaPage(
@@ -265,6 +269,7 @@ void main() {
           timeZone: zone,
           now: () => now,
           initialAction: initial,
+          initialReminder: reminder,
         ),
       ),
     );
@@ -275,6 +280,42 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await t.pump();
   }
+
+  testWidgets(
+    'un avviso apre solo la scadenza esatta, anche di una serie, e ne ricontrolla la visibilità',
+    (t) async {
+      api.rows.addAll([
+        item('weekly', 'Riunione di oggi', private: false, owner: 'bob'),
+        {
+          ...item('weekly', 'Altra scadenza', private: false, owner: 'bob'),
+          'at': end.toUtc().toIso8601String(),
+        },
+        item('private', 'Altro promemoria personale'),
+      ]);
+      await page(
+        t,
+        reminder: (
+          workspaceId: 'space',
+          id: 'weekly',
+          version: 1,
+          at: start.toUtc(),
+        ),
+      );
+      expect(find.text('Riunione di oggi'), findsOneWidget);
+      expect(find.text('Nascondi per me'), findsOneWidget);
+      expect(find.text('Altra scadenza'), findsNothing);
+      expect(find.text('Altro promemoria personale'), findsNothing);
+      api.rows.removeAt(0);
+      await t.tap(find.byTooltip('Aggiorna agenda'));
+      await t.pumpAndSettle();
+      expect(
+        find.text('Questa scadenza non è più disponibile.'),
+        findsOneWidget,
+      );
+      expect(find.text('Altra scadenza'), findsNothing);
+      await close(t);
+    },
+  );
 
   testWidgets(
     'scorciatoia promemoria libera, Solo io predefinito, bozza dopo chiusura e invio unico',

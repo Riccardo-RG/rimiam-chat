@@ -65,6 +65,7 @@ import styles from "./personal-utilities.module.css";
 export type PersonalTab = "chat" | "documents" | "reminders";
 type Props = {
   state: Snapshot;
+  requestedMessage?: string;
   actor: string;
   busy: boolean;
   aiUnavailable: boolean;
@@ -242,6 +243,7 @@ function PrivateSource({
 
 export function PersonalUtilities({
   state,
+  requestedMessage,
   actor,
   busy,
   action,
@@ -349,10 +351,16 @@ export function PersonalUtilities({
     tab === "chat",
     ids,
     scroll.onScroll,
+    false,
+    requestedMessage,
   );
   useEffect(() => {
-    heading.current?.focus({ preventScroll: true });
-  }, [tab]);
+    const message =
+      tab === "chat" && requestedMessage
+        ? document.getElementById("source-" + requestedMessage)
+        : null;
+    (message ?? heading.current)?.focus({ preventScroll: true });
+  }, [tab, requestedMessage]);
   useEffect(() => {
     let current = true;
     let generation = 0;
@@ -650,6 +658,7 @@ export function PersonalUtilities({
                   <article
                     key={m.id}
                     id={"source-" + m.id}
+                    tabIndex={-1}
                     data-chat-message={m.id}
                     className={styles.turn}
                     aria-label={assistant ? m.author_name : uiText("Tu")}

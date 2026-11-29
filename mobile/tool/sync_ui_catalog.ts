@@ -33,3 +33,4 @@ sync(
     "const publishedBetaVersion = " + JSON.stringify(betaRules.version) + ";\n" +
     "const publishedBetaText =\n    " + JSON.stringify(betaRules.text) + ";\n",
 );
+sync("../assets/phone-countries.json", readFileSync(new URL("../../src/shared/phone-countries.json", import.meta.url), "utf8"));

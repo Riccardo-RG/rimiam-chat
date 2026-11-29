@@ -79,7 +79,7 @@ test("optional notifications recover without asking permission or blocking logou
     ),
   ).toEqual(initialWorkers);
   await page
-    .getByRole("button", { name: "Torna alla conversazione", exact: true })
+    .getByRole("button", { name: "Chiudi pannello", exact: true })
     .click();
   await openAccountMenu(page);
   await page
@@ -131,7 +131,7 @@ test("chat prompt opens the existing opt-in without requesting browser permissio
     "data-permission-requested",
     "true",
   );
-  await panel.getByRole("button", { name: "Torna alla conversazione" }).click();
+  await panel.getByRole("button", { name: "Chiudi pannello" }).click();
   await expect(prompt).toHaveCount(0);
   await page.reload();
   await expect(
@@ -168,7 +168,7 @@ test("the iPhone browser prompt can be dismissed across reloads and the bell sti
   await expect(
     panel.getByRole("button", { name: "Attiva per questo spazio" }),
   ).toHaveCount(0);
-  await panel.getByRole("button", { name: "Torna alla conversazione" }).click();
+  await panel.getByRole("button", { name: "Chiudi pannello" }).click();
   await expect(prompt).toHaveCount(0);
 });
 

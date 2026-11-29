@@ -1,6 +1,19 @@
 /* Notification delivery only. Never cache application/API responses or Workspace data. */
 const databaseName = "rimiam-web-push-v1";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const idPattern = uuid.source.slice(1, -1);
+const destinationPath = new RegExp(
+  "^/\\?(?:workspace=" +
+    idPattern +
+    "(?:&message=" +
+    idPattern +
+    ")?|agenda=" +
+    idPattern +
+    "&reminder=" +
+    idPattern +
+    "&version=[1-9]\\d{0,9}&at=\\d{1,15})$",
+  "i",
+);
 function database() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(databaseName, 1);
@@ -97,7 +110,7 @@ function same(a, b) {
 async function target(data, current) {
   if (!current || current.device !== data.deviceId) return null;
   const response = await fetch(
-    `/api/web-push/deliveries/${data.id}?device=${data.deviceId}`,
+    `/api/web-push/deliveries/${data.id}?device=${data.deviceId}&detail=1`,
     {
       credentials: "include",
       cache: "no-store",
@@ -106,10 +119,7 @@ async function target(data, current) {
   );
   if (!response.ok) return null;
   const value = await response.json();
-  if (
-    typeof value.url !== "string" ||
-    !/^\/\?workspace=[0-9a-f-]{36}$/i.test(value.url)
-  )
+  if (typeof value.url !== "string" || !destinationPath.test(value.url))
     return null;
   return same(current, await binding())
     ? { url: value.url, english: value.locale === "en" }

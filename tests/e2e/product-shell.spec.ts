@@ -177,9 +177,7 @@ test("Conversation-first Home, responsive layers and structured document remain 
         exact: true,
       });
       await expect(workLayer).toBeVisible();
-      await workLayer
-        .getByRole("button", { name: "Torna alla conversazione" })
-        .click();
+      await workLayer.getByRole("button", { name: "Chiudi pannello" }).click();
       await expect(workEntry).toBeFocused();
     } else {
       await page.keyboard.press("Escape");
@@ -262,7 +260,7 @@ test("Conversation-first Home, responsive layers and structured document remain 
     documents.getByRole("button", { name: "Viste dello spazio" }),
   ).toHaveCount(0);
   await documents
-    .getByRole("button", { name: "Torna alla conversazione", exact: true })
+    .getByRole("button", { name: "Chiudi pannello", exact: true })
     .click();
   await expect(confirmDiscard).toBeVisible();
   await library
@@ -315,7 +313,7 @@ test("Conversation-first Home, responsive layers and structured document remain 
     page.getByRole("heading", { name: "Confronto dei locali", exact: true }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Torna alla conversazione", exact: true })
+    .getByRole("button", { name: "Chiudi pannello", exact: true })
     .click();
   await page.reload();
   await expect(page.locator(".messages")).toContainText("due locali luminosi");
@@ -359,7 +357,7 @@ test("Conversation-first Home, responsive layers and structured document remain 
         .getByText(entry, { exact: true }),
     ).toBeVisible();
     await page
-      .getByRole("button", { name: "Torna alla conversazione", exact: true })
+      .getByRole("button", { name: "Chiudi pannello", exact: true })
       .click();
     await expect(composer).toBeVisible();
   }

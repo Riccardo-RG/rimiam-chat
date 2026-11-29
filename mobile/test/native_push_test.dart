@@ -17,14 +17,17 @@ class TestApi extends RimiamApi {
     actorId = 'recipient';
   }
   bool optedIn = false, configured = true;
+  Map<String, dynamic> target = {
+    'workspaceId': workspace,
+    'messageId': message,
+  };
   final paths = <String>[], writes = <Map<String, dynamic>>[];
   int? reject;
   @override
   Future<Map<String, dynamic>> get(String path) async {
     paths.add(path);
     if (reject != null) throw ApiError(reject!, 'PUSH_DELIVERY_UNAVAILABLE');
-    if (path.contains('/target?'))
-      return {'workspaceId': workspace, 'messageId': message};
+    if (path.contains('/target?')) return target;
     return {
       'configured': configured,
       'optedIn': optedIn,
@@ -118,8 +121,22 @@ void main() {
     expect(await reg.resolve(address), (
       workspaceId: workspace,
       messageId: message,
+      reminder: null,
     ));
     expect(api.paths.last, contains('anchor=message'));
+    expect(api.paths.last, contains('occurrence=1'));
+    api.target = {
+      'workspaceId': workspace,
+      'reminder': {'id': message, 'version': 2, 'at': '2026-11-29T11:00:00Z'},
+    };
+    expect((await reg.resolve(address))?.reminder, (
+      workspaceId: workspace,
+      id: message,
+      version: 2,
+      at: DateTime.utc(2026, 11, 29, 11),
+    ));
+    api.target['reminder']['at'] = 'invalid';
+    expect(await reg.resolve(address), isNull);
     api.actorId = 'other';
     expect(await reg.resolve(address), null);
     expect((await reg.binding()), isEmpty);
@@ -192,7 +209,7 @@ void main() {
             home: NativePushNavigation(
               key: UniqueKey(),
               api: api,
-              onOpen: (id, m) => opened.add((workspaceId: id, messageId: m)),
+              onOpen: opened.add,
               child: const SizedBox(),
             ),
           ),
@@ -206,7 +223,9 @@ void main() {
       expect(pending, isNotNull);
       api.reject = null;
       await visit();
-      expect(opened, [(workspaceId: workspace, messageId: message)]);
+      expect(opened, [
+        (workspaceId: workspace, messageId: message, reminder: null),
+      ]);
       expect(pending, null);
       api.reject = 404;
       await visit();

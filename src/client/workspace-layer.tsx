@@ -172,7 +172,7 @@ export function WorkspaceLayer({
         <button
           type="button"
           className="icon-button dialog-close"
-          aria-label={uiText("Torna alla conversazione")}
+          aria-label={uiText("Chiudi pannello")}
           title={uiText("Torna alla conversazione")}
           onClick={() => requestExit(close)}
         >

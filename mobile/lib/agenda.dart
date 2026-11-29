@@ -12,18 +12,27 @@ import 'agenda_editor.dart';
 export 'agenda_commands.dart' show AgendaAction;
 export 'agenda_preview.dart' show HomeAgendaPreview;
 
+bool _matchesOccurrence(AgendaJson item, ReminderOccurrence target) =>
+    item['kind'] == 'reminder' &&
+    item['workspaceId'] == target.workspaceId &&
+    item['id'] == target.id &&
+    item['version'] == target.version &&
+    DateTime.parse(item['at'] as String).isAtSameMomentAs(target.at);
+
 class AgendaPage extends StatefulWidget {
   AgendaPage({
     Key? key,
     required this.api,
     this.vault = const DeviceDraftVault(),
     this.initialAction,
+    this.initialReminder,
     this.timeZone = agendaLocalZone,
     this.now = DateTime.now,
   }) : super(key: key ?? ValueKey((api, api.actorId)));
   final RimiamApi api;
   final DraftVault vault;
   final AgendaAction? initialAction;
+  final ReminderOccurrence? initialReminder;
   final Future<String> Function() timeZone;
   final DateTime Function() now;
   @override
@@ -54,6 +63,11 @@ class _AgendaPageState extends State<AgendaPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    final reminder = widget.initialReminder;
+    if (reminder != null) {
+      _day = reminder.at.toLocal();
+      _followToday = false;
+    }
     WidgetsBinding.instance.addObserver(this);
     _timer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (_same && _form == null && !_saving && !_busyLoading)
@@ -412,13 +426,14 @@ class _AgendaPageState extends State<AgendaPage> with WidgetsBindingObserver {
     'scheduledAt': i['at'],
     'action': action,
   };
-  Widget _item(AgendaJson i, {AgendaJson? entry}) {
+  Widget _item(AgendaJson i, {AgendaJson? entry, bool expanded = false}) {
     final reminder = i['kind'] == 'reminder',
         personal = i['personal'] == true,
         at = DateTime.parse(i['at'] as String).toLocal(),
         owner = i['owner'] == _actor,
         w = i['workspaceId'] as String;
     return ExpansionTile(
+      initiallyExpanded: expanded,
       key: ValueKey((w, i['id'], i['at'], i['version'])),
       leading: Icon(reminder ? Icons.notifications_none : Icons.event_outlined),
       title: Text(i['title'] as String),
@@ -544,6 +559,7 @@ class _AgendaPageState extends State<AgendaPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final view = _view, form = _form, pending = _commands.pending;
+    final reminder = widget.initialReminder;
     final items = view == null
         ? <AgendaJson>[]
         : agendaRows(view['items'])
@@ -582,7 +598,7 @@ class _AgendaPageState extends State<AgendaPage> with WidgetsBindingObserver {
                       : form.kind == AgendaAction.reminder
                       ? uiText(context, 'Nuovo promemoria')
                       : uiText(context, 'Nuovo appuntamento'))
-                : uiText(context, 'Oggi'),
+                : uiText(context, reminder == null ? 'Oggi' : 'Promemoria'),
           ),
           actions: [
             if (form != null && pending == null)
@@ -664,6 +680,26 @@ class _AgendaPageState extends State<AgendaPage> with WidgetsBindingObserver {
                     save: _submit,
                     busy: _saving || pending != null,
                     now: widget.now,
+                  ),
+                )
+              else if (_loaded && reminder != null)
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(12),
+                    children: [
+                      if (items
+                              .where((i) => _matchesOccurrence(i, reminder))
+                              .firstOrNull
+                          case final item?)
+                        _item(item, expanded: true)
+                      else
+                        Text(
+                          uiText(
+                            context,
+                            'Questa scadenza non è più disponibile.',
+                          ),
+                        ),
+                    ],
                   ),
                 )
               else if (_loaded)

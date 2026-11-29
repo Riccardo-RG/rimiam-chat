@@ -119,12 +119,24 @@ class _Server extends RimiamApi {
     originals++;
     readPaths.add(path);
     if (path.contains('view=audio')) return audio.future;
-    if (path.endsWith('tiny.png'))
-      return base64Decode(
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jqE0AAAAASUVORK5CYII=',
-      );
+    if (path.endsWith('tiny.png')) return _tinyPng();
     final i = int.parse(path.split('file').last);
     return base64Decode(message!['attachments'][i]['bytesBase64']);
+  }
+}
+
+Uint8List _tinyPng() => base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jqE0AAAAASUVORK5CYII=',
+);
+
+class _PreviewBytes extends AttachmentStaging {
+  _PreviewBytes(this.bytes) : super(scope: 'widget preview');
+  final Uint8List bytes;
+  int reads = 0;
+  @override
+  Future<Uint8List> readBytes(StagedAttachment f) async {
+    reads++;
+    return bytes;
   }
 }
 
@@ -181,6 +193,10 @@ void main() {
       root: () async => root,
     );
     await expectLater(other.payloads(refs), throwsA(isA<AttachmentProblem>()));
+    await expectLater(
+      other.readBytes(refs.first),
+      throwsA(isA<AttachmentProblem>()),
+    );
     final file = onDisk.first;
     final data = await file.readAsBytes();
     data[15] ^= 7;
@@ -472,10 +488,12 @@ void main() {
     'attachments picker lets a person reorder and remove before sending and keeps the composer untouched',
     (t) async {
       // Widget tests execute file IO in real async time.
+      final png = _tinyPng();
+      final preview = _PreviewBytes(png);
       final refs = await t.runAsync(
         () => staging.stage([
           named('primo.txt', '1'),
-          named('secondo.txt', '2'),
+          XFile.fromData(png, path: 'schermata.png'),
         ], existing: []),
       );
       List<StagedAttachment> latest = refs!;
@@ -483,7 +501,7 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: AttachmentPicker(
-              staging: staging,
+              staging: preview,
               files: latest,
               onChanged: (v) async {
                 latest = v;
@@ -496,12 +514,15 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Scegli file'), findsOneWidget);
       expect(find.text('Scatta foto'), findsOneWidget);
-      await t.tap(find.byTooltip('Sposta prima secondo.txt'));
+      expect(find.byType(Image), findsOneWidget);
+      expect(preview.reads, 1);
+      await t.tap(find.byTooltip('Sposta prima schermata.png'));
       await t.pumpAndSettle();
-      expect(latest.map((f) => f.filename), ['secondo.txt', 'primo.txt']);
+      expect(latest.map((f) => f.filename), ['schermata.png', 'primo.txt']);
       await t.tap(find.byTooltip('Rimuovi primo.txt'));
       await t.pumpAndSettle();
-      expect(latest.map((f) => f.filename), ['secondo.txt']);
+      expect(latest.map((f) => f.filename), ['schermata.png']);
+      expect(preview.reads, 1);
       await t.tap(find.text('Chiudi'));
       await t.pumpAndSettle();
       expect(find.text('Scatta foto'), findsNothing);

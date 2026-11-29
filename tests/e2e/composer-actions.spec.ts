@@ -37,7 +37,7 @@ test("slash and visible actions open actual Workspace tools without posting or c
   });
   const search = page.getByRole("combobox", { name: "Cerca un’azione" });
   const close = page.getByRole("button", {
-    name: "Torna alla conversazione",
+    name: "Chiudi pannello",
     exact: true,
   });
   const libraryShortcuts = /\/(?:documenti|file)\b/;
@@ -219,7 +219,7 @@ test.describe("touch shortcut", () => {
       page.getByRole("heading", { name: "File condivisi", exact: true }),
     ).toBeVisible();
     await page
-      .getByRole("button", { name: "Torna alla conversazione", exact: true })
+      .getByRole("button", { name: "Chiudi pannello", exact: true })
       .tap();
     await openMessageComposer(page);
     await editor.fill("Una bozza sul telefono");

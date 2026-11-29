@@ -31,7 +31,7 @@ test("a tool that fails to load leaves the existing chat draft usable", async ({
       .getByRole("alert")
       .filter({ hasText: "Impossibile aprire questo pannello." }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Torna alla conversazione" }).click();
+  await page.getByRole("button", { name: "Chiudi pannello" }).click();
   await expect(messageComposer(page)).toHaveValue(draft);
   await page.unroute(scripts);
   await shared.click();

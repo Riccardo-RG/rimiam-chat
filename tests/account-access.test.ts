@@ -59,6 +59,29 @@ it("keeps an invitation across OAuth cancellation without accepting arbitrary re
   expect(accountErrorMessage(undefined, 429)).toContain("Troppi tentativi");
 });
 
+it("preserves only valid notification targets across a local sign-in return", () => {
+  const workspace = crypto.randomUUID();
+  const id = crypto.randomUUID();
+  for (const url of [
+    `/?workspace=${workspace}&message=${id}`,
+    `/?agenda=${workspace}&reminder=${id}&version=2&at=1893456000000`,
+  ]) {
+    const search =
+      "?returnTo=" + encodeURIComponent(url + "&next=https://untrusted.test");
+    expect(accountReturnFromSearch(search)).toBe(url);
+    expect(workspaceEntryFromSearch(search)).toEqual(
+      workspaceEntryFromSearch(url.slice(1)),
+    );
+  }
+  for (const invalid of ["NaN", "999999999999999", "-1", ""]) {
+    expect(
+      accountReturnFromSearch(
+        `?agenda=${workspace}&reminder=${id}&version=2&at=${invalid}`,
+      ),
+    ).toBe("/");
+  }
+});
+
 it("exposes Google only when configured and keeps invitation acceptance separate from authentication", () => {
   const props = { returnTo: `/?invite=${"a".repeat(43)}`, localMail: false };
   const enabled = renderToStaticMarkup(

@@ -428,6 +428,15 @@ describe("opt-in Web Push boundary", () => {
         device.deviceId,
       ),
     ).toEqual({ url: `/?workspace=${t.w}` });
+    expect(
+      await pushDeliveryTarget(
+        t.b.id,
+        t.b.session,
+        delivery.id,
+        device.deviceId,
+        true,
+      ),
+    ).toEqual({ url: `/?workspace=${t.w}&message=${delivery.reference_id}` });
     await expect(
       pushDeliveryTarget(t.a.id, t.a.session, delivery.id, device.deviceId),
     ).rejects.toMatchObject({ code: "PUSH_DELIVERY_UNAVAILABLE" });
@@ -500,7 +509,7 @@ describe("opt-in Web Push boundary", () => {
       deliveries.map((row) => ({ id: row.id, deviceId: recipient.deviceId })),
     );
   });
-  it.each(["logout", "membership", "ineligible", "disable"] as const)(
+  it.each(["logout", "expiry", "membership", "ineligible", "disable"] as const)(
     "fences a queued push after %s",
     async (reason) => {
       const t = await setup(),
@@ -510,6 +519,10 @@ describe("opt-in Web Push boundary", () => {
       const [delivery] = await t.deliveries();
       if (reason === "logout")
         await pool.query("DELETE FROM session WHERE id=$1", [t.b.session]);
+      if (reason === "expiry")
+        await pool.query('UPDATE session SET "expiresAt"=now() WHERE id=$1', [
+          t.b.session,
+        ]);
       if (reason === "membership")
         await execute(
           t.b.id,
@@ -533,9 +546,16 @@ describe("opt-in Web Push boundary", () => {
       await processWebPush(delivery.id, p.sender);
       expect(p.calls).toHaveLength(0);
       expect((await t.deliveries())[0].status).toBe("suppressed");
-      await expect(
-        pushDeliveryTarget(t.b.id, t.b.session, delivery.id, device.deviceId),
-      ).rejects.toBeDefined();
+      for (const detailed of [false, true])
+        await expect(
+          pushDeliveryTarget(
+            t.b.id,
+            t.b.session,
+            delivery.id,
+            device.deviceId,
+            detailed,
+          ),
+        ).rejects.toBeDefined();
     },
   );
   it("keeps retry/recovery identity and suppresses duplicate execution after provider acceptance", async () => {
@@ -674,7 +694,7 @@ describe("opt-in Web Push boundary", () => {
     ]);
     const receipt = (
       await pool.query(
-        "SELECT message_id FROM followup_delivery WHERE workspace_id=$1 AND followup_id=$2",
+        "SELECT message_id,scheduled_at FROM followup_delivery WHERE workspace_id=$1 AND followup_id=$2",
         [t.w, reminder],
       )
     ).rows;
@@ -691,6 +711,17 @@ describe("opt-in Web Push boundary", () => {
         reference_version: 1,
       });
       const recipient = notice.device_id === ownerDevice.deviceId ? t.b : t.a;
+      expect(
+        await pushDeliveryTarget(
+          recipient.id,
+          recipient.session,
+          notice.id,
+          notice.device_id,
+          true,
+        ),
+      ).toEqual({
+        url: `/?agenda=${t.w}&reminder=${reminder}&version=1&at=${receipt[0].scheduled_at.getTime()}`,
+      });
       expect(
         await pushDeliveryTarget(
           recipient.id,
@@ -751,7 +782,7 @@ describe("opt-in Web Push boundary", () => {
     );
     await processWebPush(b.id, push.sender);
     await expect(
-      pushDeliveryTarget(t.b.id, t.b.session, b.id, b.device_id),
+      pushDeliveryTarget(t.b.id, t.b.session, b.id, b.device_id, true),
     ).rejects.toMatchObject({ code: "PUSH_DELIVERY_UNAVAILABLE" });
     expect((await t.deliveries()).map((n) => n.status)).toEqual([
       "suppressed",

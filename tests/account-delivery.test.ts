@@ -104,6 +104,43 @@ describe("Account delivery boundary", () => {
     expect(keys[0]).toBe(keys[1]);
     expect(keys[0]).toMatch(/^password-reset\//);
   });
+  it.each([
+    [401, "MAIL_PROVIDER_UNAUTHORIZED"],
+    [403, "MAIL_PROVIDER_FORBIDDEN"],
+    [429, "MAIL_RATE_LIMITED"],
+  ] as const)(
+    "retains the safe provider diagnostic for HTTP %i",
+    async (status, code) => {
+      const email = randomUUID() + "@example.test";
+      const link =
+        "https://miriam.example.test/api/auth/verify-email?token=test-only";
+      await enqueueAccountMail("verification", email, link);
+      const { id } = (
+        await pool.query("SELECT id FROM account_delivery WHERE recipient=$1", [
+          email,
+        ])
+      ).rows[0];
+      const sender = resendVerificationMail(
+        {
+          apiKey: "fixture",
+          from: "test@example.test",
+          authOrigin: "https://miriam.example.test",
+        },
+        async () => new Response(link, { status }),
+      );
+      await expect(processAccountMail(id, sender)).rejects.toThrow(
+        "ACCOUNT_MAIL_DELIVERY_PENDING",
+      );
+      expect(
+        (
+          await pool.query(
+            "SELECT error_code,provider_delivery_id FROM account_delivery WHERE id=$1",
+            [id],
+          )
+        ).rows[0],
+      ).toEqual({ error_code: code, provider_delivery_id: null });
+    },
+  );
   it("does not call delivery without configuration or after expiry", async () => {
     const email = `${randomUUID()}@example.test`;
     await enqueueAccountMail(

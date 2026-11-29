@@ -101,9 +101,27 @@ test("editorial themes follow the device or explicit mode; personal and shared i
   await expect(
     ownerProfile.getByRole("link", { name: ownerEmail }),
   ).toBeVisible();
-  await ownerProfile
-    .getByLabel("Telefono (facoltativo)")
-    .fill("+39 000 000 0001");
+  const phone = ownerProfile.getByLabel("Telefono (facoltativo)");
+  const country = ownerProfile.getByLabel("Paese e prefisso");
+  await expect(country).toHaveValue("IT");
+  await phone.fill("123abc456");
+  await expect(phone).toHaveAttribute("aria-invalid", "true");
+  await expect(phone).toHaveValue("");
+  await expect(
+    ownerProfile.getByRole("button", { name: "Salva numero" }),
+  ).toBeDisabled();
+  await country.selectOption("FR");
+  await phone.fill("+39 06 0000 0001");
+  await expect(country).toHaveValue("IT");
+  await expect(phone).toHaveValue("0600000001");
+  await phone.fill("");
+  await phone.pressSequentially("0033100000000");
+  await expect(country).toHaveValue("FR");
+  await expect(phone).toHaveValue("100000000");
+  await phone.fill("");
+  await phone.pressSequentially("00390600000001");
+  await expect(country).toHaveValue("IT");
+  await expect(phone).toHaveValue("0600000001");
   await ownerProfile.getByRole("button", { name: "Salva numero" }).click();
   await expect(
     ownerProfile.getByText("Numero salvato.", { exact: true }),
@@ -190,7 +208,7 @@ test("editorial themes follow the device or explicit mode; personal and shared i
       profile.getByRole("link", { name: ownerEmail, exact: true }),
     ).toBeVisible();
     await expect(
-      profile.getByRole("link", { name: "+39 000 000 0001", exact: true }),
+      profile.getByRole("link", { name: "+390600000001", exact: true }),
     ).toBeVisible();
     await expect(profile.getByRole("textbox")).toHaveCount(0);
     await profile.getByRole("button", { name: "Chiudi", exact: true }).click();

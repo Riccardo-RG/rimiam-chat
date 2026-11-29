@@ -55,7 +55,7 @@ test("Active Work conversation controls, restriction, contribution and reconnect
     page.getByRole("dialog", { name: "Il passaggio" }),
   ).toBeVisible();
   await page
-    .getByRole("button", { name: "Torna alla conversazione", exact: true })
+    .getByRole("button", { name: "Chiudi pannello", exact: true })
     .click();
   await ready.click();
   const workspace = new URL(page.url()).searchParams.get("workspace")!;

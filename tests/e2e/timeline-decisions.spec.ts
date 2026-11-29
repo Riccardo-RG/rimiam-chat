@@ -103,7 +103,7 @@ test("adopted decision stays in its place, opens the recorded act and retains mo
   await row.click();
   await expect(page.getByRole("dialog")).toContainText(words);
   await page
-    .getByRole("button", { name: "Torna alla conversazione", exact: true })
+    .getByRole("button", { name: "Chiudi pannello", exact: true })
     .click();
   await expect(row).toBeFocused();
   await page.reload();
@@ -155,7 +155,7 @@ test("adopted decision stays in its place, opens the recorded act and retains mo
   await expect(
     page.getByRole("dialog", { name: "Condivisi", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Torna alla conversazione" }).click();
+  await page.getByRole("button", { name: "Chiudi pannello" }).click();
   await expect(
     tabs.getByRole("button", { name: "Chat", exact: true }),
   ).toHaveAttribute("aria-current", "page");

@@ -32,7 +32,7 @@ import {
 } from "./web-push-config.ts";
 import {
   queuePushDelivery,
-  sharedReminderForMessage,
+  reminderOccurrenceForMessage,
 } from "./web-push-outbox.ts";
 import { followupAt, followupValid } from "./tasks-state.ts";
 
@@ -296,14 +296,15 @@ async function accessibleDelivery(tx: Tx, id: string) {
     ).rowCount;
   } else if (row.kind === "followup" || row.kind === "followup.chat") {
     const shared = row.kind === "followup.chat";
-    const reminderId = shared
-      ? await sharedReminderForMessage(
+    const occurrence = shared
+      ? await reminderOccurrenceForMessage(
           tx,
           row.workspace_id,
           row.reference_id,
           row.reference_version,
         )
-      : row.reference_id;
+      : undefined;
+    const reminderId = shared ? occurrence?.id : row.reference_id;
     if (!reminderId) return { row, allowed: false };
     const followup = await followupAt(tx, row.workspace_id, reminderId);
     relevant =
@@ -311,6 +312,7 @@ async function accessibleDelivery(tx: Tx, id: string) {
       followup.status === "active" &&
       (shared || followup.owner_id === row.user_id) &&
       (await followupValid(tx, followup));
+    return { row, allowed: relevant, occurrence };
   }
   return { row, allowed: relevant };
 }
@@ -324,6 +326,7 @@ export async function workspaceForPush(
   device: string,
   channel: "web" | "native",
   includeMessage = false,
+  includeOccurrence = false,
 ) {
   z.uuid().parse(id);
   z.uuid().parse(device);
@@ -343,6 +346,8 @@ export async function workspaceForPush(
     );
     await member(tx, view.row.workspace_id, actor);
     const workspaceId = view.row.workspace_id as string;
+    if (includeOccurrence && view.occurrence)
+      return { workspaceId, reminder: view.occurrence };
     if (
       includeMessage &&
       ["message", "result", "followup.chat"].includes(view.row.kind)
@@ -363,15 +368,29 @@ export async function pushDeliveryTarget(
   session: string,
   id: string,
   device: string,
+  detailed = false,
 ) {
-  const { workspaceId } = await workspaceForPush(
+  const target = await workspaceForPush(
     actor,
     session,
     id,
     device,
     "web",
+    detailed,
+    detailed,
   );
-  return { url: `/?workspace=${workspaceId}` };
+  if (target.reminder) {
+    const query = new URLSearchParams({
+      agenda: target.workspaceId,
+      reminder: target.reminder.id,
+      version: String(target.reminder.version),
+      at: String(Date.parse(target.reminder.at)),
+    });
+    return { url: "/?" + query };
+  }
+  const query = new URLSearchParams({ workspace: target.workspaceId });
+  if (target.messageId) query.set("message", target.messageId);
+  return { url: "/?" + query };
 }
 
 export interface PushTransport {

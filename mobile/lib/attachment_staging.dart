@@ -249,29 +249,35 @@ class AttachmentStaging {
         'Gli allegati superano il limite di invio.',
       );
     final wire = <Map<String, dynamic>>[];
-    for (final f in files) {
-      final file = await _blob(f.id);
-      try {
-        if (await file.length() != f.size + 12 + 16)
-          throw const FormatException();
-        final box = SecretBox.fromConcatenation(
-          await file.readAsBytes(),
-          nonceLength: 12,
-          macLength: 16,
-        );
-        final bytes = await _algorithm.decrypt(
-          box,
-          secretKey: SecretKey(base64Decode(f._key)),
-          aad: _aad(f),
-        );
-        wire.add({'filename': f.filename, 'bytesBase64': base64Encode(bytes)});
-      } on Object {
-        throw AttachmentProblem(
-          'L’allegato «${f.filename}» non è più leggibile sul dispositivo.',
-        );
-      }
-    }
+    for (final f in files)
+      wire.add({
+        'filename': f.filename,
+        'bytesBase64': base64Encode(await readBytes(f)),
+      });
     return wire;
+  }
+
+  Future<Uint8List> readBytes(StagedAttachment f) async {
+    final file = await _blob(f.id);
+    try {
+      if (await file.length() != f.size + 12 + 16)
+        throw const FormatException();
+      final box = SecretBox.fromConcatenation(
+        await file.readAsBytes(),
+        nonceLength: 12,
+        macLength: 16,
+      );
+      final bytes = await _algorithm.decrypt(
+        box,
+        secretKey: SecretKey(base64Decode(f._key)),
+        aad: _aad(f),
+      );
+      return bytes is Uint8List ? bytes : Uint8List.fromList(bytes);
+    } on Object {
+      throw AttachmentProblem(
+        'L’allegato «${f.filename}» non è più leggibile sul dispositivo.',
+      );
+    }
   }
 
   Future<void> discard(List<StagedAttachment> files) async {

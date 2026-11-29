@@ -197,7 +197,7 @@ test("Tasks: explicit responsibility, one shared reminder in both chats, recurri
       }),
     ).toBeVisible({ timeout: 15000 });
     await page
-      .getByRole("button", { name: "Torna alla conversazione", exact: true })
+      .getByRole("button", { name: "Chiudi pannello", exact: true })
       .click();
     await expect(sharedReminder(page)).toHaveCount(1);
     await expect(sharedReminder(page)).toBeVisible();

@@ -83,12 +83,19 @@ export function resendVerificationMail(
       // Never log provider responses, recipient addresses or verification tokens.
       throw new Error("MAIL_DELIVERY_UNCONFIRMED");
     }
-    if (!response.ok)
-      throw new Error(
-        response.status === 429
-          ? "MAIL_RATE_LIMITED"
-          : "MAIL_DELIVERY_UNCONFIRMED",
-      );
+    if (!response.ok) {
+      // Keep provider responses out of logs: they can contain addresses or tokens.
+      switch (response.status) {
+        case 401:
+          throw new Error("MAIL_PROVIDER_UNAUTHORIZED");
+        case 403:
+          throw new Error("MAIL_PROVIDER_FORBIDDEN");
+        case 429:
+          throw new Error("MAIL_RATE_LIMITED");
+        default:
+          throw new Error("MAIL_DELIVERY_UNCONFIRMED");
+      }
+    }
     try {
       const body = await response.text();
       if (body.length > 65536) throw new Error();

@@ -417,6 +417,9 @@ function WorkspaceApp({
     ),
   );
   const [workspaceId, setWorkspaceId] = useState(entry.workspace);
+  const [notificationReminder, setNotificationReminder] = useState(
+    entry.reminder,
+  );
   const [creatingSpace, setCreatingSpace] = useState(false);
   const draftKey = "rimiam-draft:" + session?.session.id + ":" + workspaceId;
   const [panel, setPanelState] = useState(() => {
@@ -446,11 +449,11 @@ function WorkspaceApp({
       !entry.workspace &&
       !entry.invitation &&
       Boolean(session?.user.emailVerified) &&
-      window.location.hash === "#oggi",
+      (window.location.hash === "#oggi" || !!entry.reminder),
   );
   const [agendaTarget, setAgendaTarget] = useState<
     "today" | "calendars" | null
-  >(() => (agendaPage ? "today" : null));
+  >(() => (agendaPage && !entry.reminder ? "today" : null));
   useEffect(() => {
     if (!agendaTarget || !today.current) return;
     if (agendaTarget === "today") today.current.openToday();
@@ -585,7 +588,7 @@ function WorkspaceApp({
     content: string;
   } | null>(null);
   const [requestedSource, setRequestedSource] = useState<{ id: string } | null>(
-    null,
+    () => (entry.message ? { id: entry.message } : null),
   );
   const revealedSource = useRef<object | null>(null);
   const revealedHandoff = useRef("");
@@ -1224,6 +1227,7 @@ function WorkspaceApp({
     );
   }
   function choose(w: string, utility?: PersonalTab) {
+    setNotificationReminder(undefined);
     setAgendaPage(false);
     setAgendaTarget(null);
     setCreatingSpace(false);
@@ -1594,6 +1598,7 @@ function WorkspaceApp({
         <PersonalUtilities
           key={workspaceId}
           state={snapshot}
+          requestedMessage={requestedSource?.id}
           actor={session.user.id}
           busy={busy}
           action={action}
@@ -2325,6 +2330,8 @@ function WorkspaceApp({
                   key={"agenda:" + session.user.id}
                   actor={session.user.id}
                   calendarLinked={homeCalendarLinked}
+                  initialReminder={notificationReminder}
+                  onExitReminder={() => openAgendaFromRail("today")}
                   onCalendarLinked={setHomeCalendarLinked}
                   spaces={spaces}
                 />

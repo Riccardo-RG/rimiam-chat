@@ -6,6 +6,8 @@ Start with [CODEMAP](CODEMAP.md). Canonical product: [MVP](../product/MVP_SPEC_v
 
 ## State
 
+**29 novembre · Correzioni locali, Web e Flutter.** Il telefono del profilo propone +39, conserva lo zero dei fissi e rifiuta l’intera modifica se contiene lettere. La barra Flutter distingue invio al gruppo e richiesta a Emme. I link delle notifiche identificano il messaggio o la scadenza pertinenti. Il collaudo Web ha coperto 24 stati di accessibilità, caricamento e navigazione su desktop e telefono emulato. Nel registro sono distinti anche i risultati su rete instabile, la ricevuta email verificata sulla beta e i collaudi ancora aperti su telefoni fisici. Riccardo ha confermato il rinvio dell’accesso pubblico di Google Calendar. [Esiti e prove per ticket](WEB_FASE_2.md#verifiche-locali-e-prove-ancora-aperte--29-novembre-2026)
+
 **Mobile · 27 novembre.** Il repository contiene il client Flutter per iOS e Android. La schermata di accesso mostra gli errori nel modulo e dopo la registrazione guida alla verifica email. Il collaudo di accesso è stato eseguito su iPhone 13 Pro simulato con account di prova e server locale. Per provare su un iPhone fisico, installare una build firmata. [Guida iPhone](PROVA_IPHONE.md) · [Aggiornamento delle vecchie installazioni e recupero bozze](NATIVE_UPGRADE.md)
 
 ### Ripresa dopo la pausa · 26 novembre 2026

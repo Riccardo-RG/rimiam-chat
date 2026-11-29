@@ -17,6 +17,7 @@ import {
   sendNativeNotification,
 } from "../src/server/native-push-provider";
 import { processWebPush, pushDeliveryTarget } from "../src/server/web-push";
+import { processFollowup } from "../src/server/tasks-worker";
 
 const keys = generateKeyPairSync("ec", { namedCurve: "P-256" }),
   rsa = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -205,6 +206,71 @@ it("binds local native opt-ins to the authenticated session, keeps repeated cons
   expect(sender).toHaveBeenCalledTimes(1);
   expect((await call(target, recipient.token)).status).toBe(404);
   expect((await call(anchored, recipient.token)).status).toBe(404);
+});
+it("opens the exact delivered reminder occurrence for the bound visible participant", async () => {
+  const space = (await createWorkspace(recipient.id, "Reminders", randomUUID()))
+    .id;
+  const enabled = await call("native/push", recipient.token, {
+    operation: "enable",
+    workspaceId: space,
+    consent: true,
+    installation: randomUUID(),
+    subscription: {
+      provider: "apns",
+      token:
+        randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", ""),
+    },
+  });
+  expect(enabled.status).toBe(200);
+  const { deviceId } = await enabled.json();
+  const at = new Date(Date.now() - 1000).toISOString();
+  const created = await call(
+    "workspaces/" + space + "/commands",
+    recipient.token,
+    {
+      commandId: randomUUID(),
+      command: {
+        type: "followup.create",
+        content: "Verifica locale",
+        kind: "check",
+        remindAt: at,
+        timeZone: "Europe/Rome",
+        reference: null,
+      },
+    },
+  );
+  expect(created.status).toBe(200);
+  const id = (await created.json()).result.followupId;
+  await processFollowup(space, id, 1);
+  const [notice] = (
+    await pool.query(
+      "SELECT id, reference_id FROM web_push_delivery WHERE device_id=$1 AND workspace_id=$2 AND kind='followup.chat'",
+      [deviceId, space],
+    )
+  ).rows;
+  const target =
+    "native/push/target?device=" +
+    deviceId +
+    "&id=" +
+    notice.id +
+    "&anchor=message";
+  expect(await (await call(target, recipient.token)).json()).toEqual({
+    workspaceId: space,
+    messageId: notice.reference_id,
+  });
+  expect(
+    await (await call(target + "&occurrence=1", recipient.token)).json(),
+  ).toEqual({ workspaceId: space, reminder: { id, version: 1, at } });
+  expect((await call(target + "&occurrence=1", writer.token)).status).toBe(404);
+  await call("native/push", recipient.token, {
+    operation: "disable",
+    deviceId,
+    workspaceId: space,
+    provider: "apns",
+  });
+  expect((await call(target + "&occurrence=1", recipient.token)).status).toBe(
+    404,
+  );
 });
 it("fences stale opt-ins, token ownership and foreign workspaces on native re-registration", async () => {
   const a = recipient,

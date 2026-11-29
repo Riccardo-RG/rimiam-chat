@@ -37,6 +37,14 @@ Per segnalare un problema bastano modello di iPhone, versione iOS, orario e puls
 
 ## Distribuire la beta con TestFlight
 
-Per installarla in due senza tenere collegato il Mac, il canale previsto è **TestFlight**. Occorrono una build iOS firmata, il caricamento su App Store Connect e l’invito ai tester. Per i tester esterni il primo build deve superare la verifica beta di Apple. Una volta ricevuto l’invito, si installa TestFlight dall’App Store, si apre l’invito sull’iPhone e si tocca **Installa**. Il deploy Railway aggiorna il servizio utilizzato dall’app.
+Per provare l’app Flutter sul tuo iPhone senza collegarlo al Mac, usa **TestFlight**.
 
-[TestFlight di Apple](https://developer.apple.com/testflight/)
+1. Chi distribuisce RIMIAM usa un team iscritto all’Apple Developer Program, prepara una build iOS firmata e la carica su App Store Connect. Chi prova l’app può usare il proprio Apple Account abituale. [Requisiti del team](https://developer.apple.com/help/account/basics/about-your-developer-account)
+2. Il team assegna la build a un gruppo. Per i tester esterni, la prima build del gruppo passa dalla revisione beta di Apple. [Distribuzione della beta](https://developer.apple.com/help/app-store-connect/test-a-beta-version/testflight-overview/)
+3. Sull’iPhone installa **TestFlight** dall’App Store. Apri l’invito dal telefono, tocca **Accetta**, poi **Installa** accanto a RIMIAM. I successivi aggiornamenti Flutter arrivano nello stesso posto. [TestFlight di Apple](https://developer.apple.com/testflight/)
+
+Su Android il percorso equivalente per prove ricorrenti è il **test interno di Google Play**. Dopo l’abilitazione, apri il link di partecipazione col Google Account invitato e installa RIMIAM dal Play Store. Per una prova privata si può anche trasferire un APK firmato al telefono e aprirlo da File. Android può chiedere di consentire l’installazione da quella specifica app. [Test interno di Google Play](https://support.google.com/googleplay/android-developer/answer/9845334) · [Distribuzione diretta di un APK](https://developer.android.com/distribute/marketing-tools/alternative-distribution)
+
+La build Android locale del 29 novembre si chiama **RIMIAM Prova**. Il file sul Mac è `mobile/build/prova-telefono/RIMIAM-prova.apk`. È firmato con la chiave di sviluppo per il collaudo, usa l’identificativo separato `com.rimiam.chat.prova` e apre la beta HTTPS su Railway. Può convivere con una versione destinata allo store. Per questa build la consegna delle notifiche Android via Firebase resta da attivare.
+
+**Prima prova sui due telefoni.** Apri la beta Railway con due account di collaudo distinti già verificati, membri dello stesso spazio di prova. Se manca lo spazio, creane uno e accetta l’invito con il secondo account. Nel profilo del primo telefono scegli Italia, incolla `123abc456` e verifica il rifiuto, poi salva `06 0000 0001`. Il secondo account deve leggere `+390600000001` nel primo profilo. Con la tastiera aperta, invia **Prova gruppo 01**: l’altro telefono deve vedere una sola copia. Poi scrivi **Prova Emme 01**, seleziona **Chiedi a Emme** e annulla prima dell’invio: il testo deve restare nella bozza e sul secondo telefono non deve comparire alcun messaggio. Controlla la stessa sequenza scambiando i telefoni.

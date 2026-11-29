@@ -1,3 +1,34 @@
+const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+
+export type ReminderDestination = {
+  workspaceId: string;
+  id: string;
+  version: number;
+  at: number;
+};
+function notificationEntry(target: URLSearchParams) {
+  const workspace = target.get("workspace") ?? "";
+  const message = target.get("message") ?? "";
+  if (uuid.test(workspace) && uuid.test(message)) return { message };
+  const workspaceId = target.get("agenda") ?? "";
+  const id = target.get("reminder") ?? "";
+  const version = target.get("version") ?? "";
+  const at = target.get("at") ?? "";
+  if (
+    !workspace &&
+    uuid.test(workspaceId) &&
+    uuid.test(id) &&
+    /^[1-9]\d{0,9}$/.test(version) &&
+    /^\d{1,15}$/.test(at) &&
+    Number(at) <= 253402300799999
+  ) {
+    return {
+      reminder: { workspaceId, id, version: Number(version), at: Number(at) },
+    };
+  }
+  return {};
+}
+
 // Only known application destinations survive an account flow; never redirect to an arbitrary caller URL.
 export function safeAccountReturn(raw: string | null | undefined): string {
   if (!raw || !(raw === "/" || raw.startsWith("/?"))) return "/";
@@ -8,13 +39,11 @@ export function safeAccountReturn(raw: string | null | undefined): string {
   if (invite && isInvitationToken(invite))
     return `/?invite=${encodeURIComponent(invite)}`;
   const workspace = url.searchParams.get("workspace");
-  if (
-    workspace &&
-    /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(
-      workspace,
-    )
-  )
-    return `/?workspace=${workspace}`;
+  const { reminder, message } = notificationEntry(url.searchParams);
+  if (workspace && uuid.test(workspace))
+    return `/?workspace=${workspace}` + (message ? `&message=${message}` : "");
+  if (reminder)
+    return `/?agenda=${reminder.workspaceId}&reminder=${reminder.id}&version=${reminder.version}&at=${reminder.at}`;
   return "/";
 }
 
@@ -40,6 +69,7 @@ export function workspaceEntryFromSearch(search: string) {
     invitation: token && isInvitationToken(token) ? token : "",
     invalidInvitation: token !== null && !isInvitationToken(token),
     workspace: token !== null ? "" : (target.get("workspace") ?? ""),
+    ...(token === null ? notificationEntry(target) : {}),
   };
 }
 

@@ -37,7 +37,7 @@ test("a contributor edits the shared objective and archives a topic with attribu
       }),
     ).toBeVisible();
     await page
-      .getByRole("button", { name: "Torna alla conversazione", exact: true })
+      .getByRole("button", { name: "Chiudi pannello", exact: true })
       .click();
     await openWorkspacePanel(other, "goal", { dock: false });
     await other
@@ -59,7 +59,7 @@ test("a contributor edits the shared objective and archives a topic with attribu
       page.getByText("Provare RIMIAM in due", { exact: true }).first(),
     ).toBeVisible();
     await other
-      .getByRole("button", { name: "Torna alla conversazione", exact: true })
+      .getByRole("button", { name: "Chiudi pannello", exact: true })
       .click();
     await openWorkspacePanel(other, "attention", { dock: false });
     await other

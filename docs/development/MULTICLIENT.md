@@ -123,6 +123,12 @@ The final iPhone 13 Pro simulator run opened **Nuovo spazio**, filled the space 
 
 The integrated local suite subsequently passed 118 Flutter tests and Dart analysis reported no issues. The iPhone 16 simulator exercised two paths from the same image preview. **Vai al messaggio** opened the original group message. **Chiedi a Emme su questo file** returned to the group composer with the chosen version attached as a reference, ready for an explicit question. On the iPhone 13 Pro simulator, **Direzione** displayed the adopted decision, reopened goal version history and navigated to its original message. These simulator checks used the local installation. Publication, external providers and physical-device tests remain separate.
 
+### Mobile checks on 29 November 2026
+
+Flutter widget tests cover a photo thumbnail before send, preserving the attachment order during removal and reordering. They also check that an exact recurring reminder opens at the scheduled instant and that a hidden or closed occurrence no longer shows actions. The local HTTP fixture used two synthetic members to drop a send receipt after commit, reopen the journal and confirm a single message on the recipient account. Audio tests used generated WAV bytes. See [attachments](../../mobile/test/attachments_test.dart), [agenda](../../mobile/test/agenda_test.dart), [two-account retry](../../mobile/test/group_addressing_local_fixture.dart) and [Web notification destinations](WEB_PUSH.md#browser-limits-and-verification).
+
+Physical-device checks remain open for delivery through APNs, FCM and Web Push, audio capture/playback, system file selection, keyboard interaction and rendering performance. The physical iPhone 13 Pro was disconnected during this run and no physical Android was detected.
+
 ## Common HTTP boundary
 
 Public DTOs and command schemas live in `src/contracts/`, independently of server implementation. Machine-readable OpenAPI 3.1 is available at **`GET /api/v1/openapi.json`**, derived from these schemas. `src/server/api.ts` handles standard Request/Response objects; `src/api.ts` supplies a bounded Node HTTP listener and `src/app/api/v1/[...path]/route.ts` is the Next adapter.

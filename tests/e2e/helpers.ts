@@ -113,7 +113,7 @@ export async function openWorkspacePanel(
   { dock = true }: { dock?: boolean } = {},
 ) {
   const close = page.getByRole("button", {
-    name: "Torna alla conversazione",
+    name: "Chiudi pannello",
     exact: true,
   });
   if (await close.isVisible()) await close.click();

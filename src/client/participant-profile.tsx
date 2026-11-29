@@ -1,7 +1,14 @@
 "use client";
 import { useUiLanguage } from "./ui-language";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   changeOwnProfileSchema,
@@ -13,6 +20,13 @@ import { IdentityImage } from "./identity-photos";
 import { initials } from "./conversation-presentation";
 import { WorkspaceIcon } from "./workspace-icon";
 import styles from "./participant-profile.module.css";
+import {
+  phoneCountries,
+  phoneEditCharacters,
+  phoneToSave,
+  readPhone,
+  type PhoneDraft,
+} from "./profile-phone";
 
 type ProfileProps = {
   path: string;
@@ -77,17 +91,43 @@ function ProfileCard({
   photoEditor,
   dismiss,
 }: ProfileProps & { dismiss: () => void }) {
-  const { t: uiText } = useUiLanguage();
+  const { t: uiText, locale } = useUiLanguage();
   const dialog = useRef<HTMLDialogElement>(null),
     heading = useId();
   const [profile, setProfile] = useState<ParticipantProfile | null>(null);
   const [error, setError] = useState(""),
     [notice, setNotice] = useState("");
-  const [draft, setDraft] = useState<string | null>(null),
+  const [draft, setDraft] = useState<PhoneDraft | null>(null),
     [busy, setBusy] = useState(false);
   const draftVersion = useRef<number | null>(null);
   const [refresh, setRefresh] = useState(0);
   const saving = useRef(false);
+  const [rejected, setRejected] = useState(false);
+  const phoneErrorId = useId(),
+    phoneHelpId = useId();
+  const phone = draft ?? readPhone(profile?.phone ?? "");
+  const submittedPhone = phoneToSave(phone);
+  const phoneError = rejected
+    ? uiText("Usa solo cifre e separatori telefonici.")
+    : draft && submittedPhone === undefined
+      ? uiText(
+          "Inserisci un numero con 6–15 cifre, oppure lascia il campo vuoto.",
+        )
+      : "";
+  const sortedCountries = useMemo(
+    () =>
+      [...phoneCountries].sort((a, b) =>
+        a[locale].localeCompare(b[locale], locale),
+      ),
+    [locale],
+  );
+  function editPhone(next: PhoneDraft) {
+    if (!profile) return;
+    draftVersion.current ??= profile.version;
+    setDraft(next);
+    setRejected(false);
+    setNotice("");
+  }
   useEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal();
   }, []);
@@ -129,11 +169,19 @@ function ProfileCard({
   }, [path, person, refresh, uiText]);
 
   async function save() {
-    if (!profile || !editable || saving.current) return;
+    if (
+      !profile ||
+      !editable ||
+      saving.current ||
+      !draft ||
+      phoneError ||
+      submittedPhone === undefined
+    )
+      return;
     const parsed = changeOwnProfileSchema.safeParse({
       expectedActorId: person,
       expectedVersion: draftVersion.current ?? profile.version,
-      phone: draft?.trim() || null,
+      phone: submittedPhone,
     });
     if (!parsed.success) {
       setNotice(
@@ -243,21 +291,84 @@ function ProfileCard({
               }}
             >
               <label>
+                {uiText("Paese e prefisso")}
+                <select
+                  value={phone.country}
+                  disabled={busy}
+                  onChange={(e) => {
+                    const country = e.target.value;
+                    let number = phone.number;
+                    if (!country) number = submittedPhone ?? number;
+                    else if (!phone.country && number.startsWith("+")) {
+                      const dial = phoneCountries.find(
+                        (c) => c.iso === country,
+                      )?.dial;
+                      if (dial && number.startsWith("+" + dial))
+                        number = number.slice(1 + dial.length);
+                      else if (number) {
+                        // Preserve the subscriber digits when correcting an international prefix.
+                        const old = phoneCountries.find((c) =>
+                          number.startsWith("+" + c.dial),
+                        );
+                        if (old) number = number.slice(1 + old.dial.length);
+                      }
+                    }
+                    editPhone({ country, number });
+                  }}
+                >
+                  {sortedCountries.map((c) => (
+                    <option key={c.iso} value={c.iso}>
+                      {c[locale]} (+{c.dial})
+                    </option>
+                  ))}
+                  <option value="">
+                    {uiText("Altro prefisso internazionale")}
+                  </option>
+                </select>
+              </label>
+              <label>
                 {uiText("Telefono (facoltativo)")}
                 <input
                   type="tel"
-                  autoComplete="tel"
+                  autoComplete={phone.country ? "tel-national" : "tel"}
+                  placeholder={phone.country ? undefined : "+…"}
                   disabled={busy}
-                  maxLength={32}
-                  value={draft ?? profile.phone ?? ""}
+                  aria-invalid={Boolean(phoneError)}
+                  aria-describedby={
+                    phoneError ? phoneHelpId + " " + phoneErrorId : phoneHelpId
+                  }
+                  value={phone.number}
                   onChange={(e) => {
-                    draftVersion.current ??= profile.version;
-                    setDraft(e.target.value);
-                    setNotice("");
+                    const value = e.target.value;
+                    if (value.length > 32 || !phoneEditCharacters.test(value)) {
+                      setRejected(true);
+                      return;
+                    }
+                    const inputType = (e.nativeEvent as InputEvent).inputType;
+                    const enteringPrefix =
+                      value.startsWith("00") &&
+                      (phone.number === "0" ||
+                        phone.number === "" ||
+                        inputType === "insertFromPaste" ||
+                        inputType === "insertReplacementText" ||
+                        !phone.country);
+                    const entered = enteringPrefix
+                      ? "+" + value.slice(2)
+                      : value;
+                    editPhone(
+                      entered.startsWith("+")
+                        ? readPhone(entered, phone.country)
+                        : { ...phone, number: value },
+                    );
                   }}
                 />
               </label>
-              <small>
+              {phoneError && (
+                <small id={phoneErrorId} role="status">
+                  {phoneError}
+                </small>
+              )}
+              <small id={phoneHelpId}>
                 {uiText(
                   "Chi condivide uno spazio o una chat privata con te può vedere la tua email e il numero che scegli di aggiungere.",
                 )}
@@ -267,7 +378,8 @@ function ProfileCard({
                 disabled={
                   busy ||
                   draft === null ||
-                  draft.trim() === (profile.phone ?? "")
+                  Boolean(phoneError) ||
+                  submittedPhone === profile.phone
                 }
               >
                 {busy ? uiText("Salvataggio…") : uiText("Salva numero")}

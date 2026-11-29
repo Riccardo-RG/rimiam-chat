@@ -76,7 +76,7 @@ test("a single tap opens each workspace header control and returns to a usable c
         .tap();
       await expect(panel).toBeVisible();
     }
-    await panel.getByRole("button", { name: "Torna alla conversazione" }).tap();
+    await panel.getByRole("button", { name: "Chiudi pannello" }).tap();
     await expect(panel).toBeHidden();
   }
   await header.getByRole("button", { name: "Attività dello spazio" }).tap();

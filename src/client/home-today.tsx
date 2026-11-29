@@ -18,6 +18,7 @@ import {
   type AgendaView,
 } from "../contracts/agenda";
 import type { Command } from "../contracts/commands";
+import type { ReminderDestination } from "../shared/account-navigation";
 import { personalSpaceResultSchema } from "../contracts/v1";
 import { CalendarAudienceFields, audienceFromForm } from "./calendar-audience";
 import { calendarConnectionLabel } from "./calendar-connection-label";
@@ -64,16 +65,24 @@ export function HomeToday({
   spaces,
   calendarLinked,
   onCalendarLinked,
+  initialReminder,
+  onExitReminder,
 }: {
   ref?: Ref<HomeTodayHandle>;
   actor: string;
   spaces: { id: string; name: string }[];
   calendarLinked: boolean | null;
   onCalendarLinked: (linked: boolean | null) => void;
+  initialReminder?: ReminderDestination;
+  onExitReminder?: () => void;
 }) {
   const { locale: uiLocale } = useUiLanguage();
   const { t: uiText } = useUiLanguage();
-  const [day, setDay] = useState(""),
+  const [day, setDay] = useState(() =>
+      initialReminder
+        ? localField(new Date(initialReminder.at)).slice(0, 10)
+        : "",
+    ),
     [today, setToday] = useState(""),
     [expanded, setExpanded] = useState(() => {
       if (typeof window === "undefined") return true;
@@ -128,15 +137,16 @@ export function HomeToday({
         const previous = lastDay;
         lastDay = current;
         setToday(current);
-        setDay((selected) =>
-          !selected || selected === previous ? current : selected,
-        );
+        if (!initialReminder)
+          setDay((selected) =>
+            !selected || selected === previous ? current : selected,
+          );
       }
     }
     tick();
     const timer = window.setInterval(tick, 60000);
     return () => window.clearInterval(timer);
-  }, [actor]);
+  }, [actor, initialReminder]);
   useEffect(() => {
     if (!day) return;
     const c = new AbortController();
@@ -321,68 +331,89 @@ export function HomeToday({
     void run(() => save(data));
   }
   const selected =
-    view?.items.filter(
-      (i) =>
-        filter === "all" || (filter === "personal" ? i.personal : !i.personal),
+    view?.items.filter((i) =>
+      initialReminder
+        ? i.kind === "reminder" &&
+          i.workspaceId === initialReminder.workspaceId &&
+          i.id === initialReminder.id &&
+          i.version === initialReminder.version &&
+          Date.parse(i.at) === initialReminder.at
+        : filter === "all" ||
+          (filter === "personal" ? i.personal : !i.personal),
     ) ?? [];
+  const reminderSummary = useRef<HTMLElement>(null);
+  const visibleReminder =
+    initialReminder && selected.length ? initialReminder : undefined;
+  useEffect(() => {
+    if (visibleReminder) reminderSummary.current?.focus();
+  }, [visibleReminder]);
   return (
     <section className={styles.today} aria-label={uiText("Agenda personale")}>
-      <header>
-        <button
-          type="button"
-          ref={heading}
-          className={styles.heading}
-          aria-expanded={expanded}
-          onClick={() => showAgenda(!expanded)}
-        >
-          {uiText("Oggi")}
-          <WorkspaceIcon name="chevron" />
-        </button>
-        <button
-          type="button"
-          ref={connectionsButton}
-          className={styles.connections}
-          aria-expanded={external}
-          aria-controls="home-connected-calendars"
-          onClick={() => setExternal((open) => !open)}
-        >
-          <WorkspaceIcon name="calendar" />
-          {uiText(calendarConnectionLabel(calendarLinked))}
-        </button>
-        <div className={styles.actions}>
+      {initialReminder ? (
+        <header>
+          <h2>{uiText("Promemoria")}</h2>
+          <button type="button" className="quiet" onClick={onExitReminder}>
+            {uiText("Apri agenda")}
+          </button>
+        </header>
+      ) : (
+        <header>
           <button
             type="button"
-            className="quiet"
-            aria-expanded={calendar}
-            onClick={() => {
-              setCalendar(!calendar);
-              if (calendar) setDay(today);
-              else setExpanded(true);
-            }}
+            ref={heading}
+            className={styles.heading}
+            aria-expanded={expanded}
+            onClick={() => showAgenda(!expanded)}
+          >
+            {uiText("Oggi")}
+            <WorkspaceIcon name="chevron" />
+          </button>
+          <button
+            type="button"
+            ref={connectionsButton}
+            className={styles.connections}
+            aria-expanded={external}
+            aria-controls="home-connected-calendars"
+            onClick={() => setExternal((open) => !open)}
           >
             <WorkspaceIcon name="calendar" />
-            {uiText("Calendario")}
+            {uiText(calendarConnectionLabel(calendarLinked))}
           </button>
-          <button
-            type="button"
-            className="quiet"
-            aria-label={uiText("Nuovo promemoria")}
-            onClick={() => start("reminder")}
-          >
-            <WorkspaceIcon name="plus" />
-            {uiText("Promemoria")}
-          </button>
-          <button
-            type="button"
-            className="quiet"
-            aria-label={uiText("Nuovo appuntamento")}
-            onClick={() => start("event")}
-          >
-            <WorkspaceIcon name="plus" />
-            {uiText("Appuntamento")}
-          </button>
-        </div>
-      </header>
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className="quiet"
+              aria-expanded={calendar}
+              onClick={() => {
+                setCalendar(!calendar);
+                if (calendar) setDay(today);
+                else setExpanded(true);
+              }}
+            >
+              <WorkspaceIcon name="calendar" />
+              {uiText("Calendario")}
+            </button>
+            <button
+              type="button"
+              className="quiet"
+              aria-label={uiText("Nuovo promemoria")}
+              onClick={() => start("reminder")}
+            >
+              <WorkspaceIcon name="plus" />
+              {uiText("Promemoria")}
+            </button>
+            <button
+              type="button"
+              className="quiet"
+              aria-label={uiText("Nuovo appuntamento")}
+              onClick={() => start("event")}
+            >
+              <WorkspaceIcon name="plus" />
+              {uiText("Appuntamento")}
+            </button>
+          </div>
+        </header>
+      )}
       <div id="home-connected-calendars" hidden={!external}>
         {external &&
           (archive ? (
@@ -539,49 +570,66 @@ export function HomeToday({
           </div>
         </form>
       )}
-      {expanded && (
+      {(expanded || initialReminder) && (
         <>
-          <div className={styles.actions}>
-            {calendar && (
-              <label>
-                {uiText("Scegli giorno")}
-                <input
-                  type="date"
-                  value={day}
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      setView(null);
-                      setDay(e.target.value);
-                    }
-                  }}
-                />
-              </label>
-            )}
-            {(!!view?.items.length || filter !== "all") && (
-              <label className={styles.filter}>
-                {uiText("Mostra")}
-                <select
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                >
-                  <option value="all">{uiText("Tutto")}</option>
-                  <option value="personal">{uiText("Solo io")}</option>
-                  <option value="spaces">{uiText("Spazi")}</option>
-                </select>
-              </label>
-            )}
-          </div>
+          {!initialReminder && (
+            <div className={styles.actions}>
+              {calendar && (
+                <label>
+                  {uiText("Scegli giorno")}
+                  <input
+                    type="date"
+                    value={day}
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        setView(null);
+                        setDay(e.target.value);
+                      }
+                    }}
+                  />
+                </label>
+              )}
+              {(!!view?.items.length || filter !== "all") && (
+                <label className={styles.filter}>
+                  {uiText("Mostra")}
+                  <select
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                  >
+                    <option value="all">{uiText("Tutto")}</option>
+                    <option value="personal">{uiText("Solo io")}</option>
+                    <option value="spaces">{uiText("Spazi")}</option>
+                  </select>
+                </label>
+              )}
+            </div>
+          )}
           {!view && !error && (
             <p role="status">{uiText("Caricamento agenda…")}</p>
           )}
           {view && !selected.length && (
-            <p>{uiText("Nessun impegno per questa giornata.")}</p>
+            <p role="status">
+              {uiText(
+                initialReminder
+                  ? "Questa scadenza non è più disponibile."
+                  : "Nessun impegno per questa giornata.",
+              )}
+            </p>
           )}
           {selected.map((i) => (
-            <details key={i.id + i.at} className={styles.row}>
-              <summary>
+            <details
+              key={i.id + i.at}
+              className={styles.row}
+              open={initialReminder ? true : undefined}
+            >
+              <summary ref={initialReminder ? reminderSummary : undefined}>
                 <time dateTime={i.at}>
-                  {clock(uiLocale).format(new Date(i.at))}
+                  {initialReminder
+                    ? new Date(i.at).toLocaleString(uiLocale, {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })
+                    : clock(uiLocale).format(new Date(i.at))}
                 </time>
                 <span>
                   <strong>{i.title}</strong>
@@ -670,7 +718,7 @@ export function HomeToday({
               )}
             </details>
           ))}
-          {!!view?.previous.length && (
+          {!initialReminder && !!view?.previous.length && (
             <details>
               <summary>
                 {uiText("Promemoria precedenti · ")}
@@ -724,7 +772,7 @@ export function HomeToday({
           )}
         </>
       )}
-      {!!view?.offers.length && (
+      {!initialReminder && !!view?.offers.length && (
         <section aria-label={uiText("In attesa di te")}>
           <h3>{uiText("In attesa di te")}</h3>
           {view.offers.map((o) => (

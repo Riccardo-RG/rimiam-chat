@@ -11,17 +11,24 @@ import 'local_secure_storage.dart';
 import 'attachment_staging.dart';
 export 'attachment_staging.dart';
 
-Future<void> showAttachmentPicker(
+enum ComposerSheetAction { commands, voice }
+
+Future<ComposerSheetAction?> showAttachmentPicker(
   BuildContext context, {
   required AttachmentStaging staging,
   required List<StagedAttachment> files,
   required Future<void> Function(List<StagedAttachment>) onChanged,
-}) => showModalBottomSheet<void>(
+  bool workspaceActions = false,
+}) => showModalBottomSheet<ComposerSheetAction>(
   context: context,
   showDragHandle: true,
   isScrollControlled: true,
-  builder: (_) =>
-      _FileSelection(staging: staging, initial: files, change: onChanged),
+  builder: (_) => _FileSelection(
+    staging: staging,
+    initial: files,
+    change: onChanged,
+    workspaceActions: workspaceActions,
+  ),
 );
 
 class AttachmentPicker extends StatelessWidget {
@@ -80,8 +87,10 @@ class _FileSelection extends StatefulWidget {
     required this.staging,
     required this.initial,
     required this.change,
+    required this.workspaceActions,
   });
   final AttachmentStaging staging;
+  final bool workspaceActions;
   final List<StagedAttachment> initial;
   final Future<void> Function(List<StagedAttachment>) change;
   @override
@@ -241,7 +250,12 @@ class _FileSelectionState extends State<_FileSelection> {
               children: [
                 Expanded(
                   child: Text(
-                    uiText(context, 'Allegati'),
+                    uiText(
+                      context,
+                      widget.workspaceActions
+                          ? 'Allegati e azioni'
+                          : 'Allegati',
+                    ),
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
@@ -269,11 +283,41 @@ class _FileSelectionState extends State<_FileSelection> {
               title: Text(uiText(context, 'Scatta foto')),
               onTap: choose ? () => _choose(_Source.camera) : null,
             ),
+            if (widget.workspaceActions) ...[
+              const Divider(),
+              ListTile(
+                leading: const Icon(Icons.mic_none_rounded),
+                title: Text(uiText(context, 'Messaggio vocale')),
+                onTap: _busy
+                    ? null
+                    : () => Navigator.pop(context, ComposerSheetAction.voice),
+              ),
+              ListTile(
+                leading: const Icon(Icons.terminal_rounded),
+                title: Text(uiText(context, 'Azioni dello spazio')),
+                onTap: _busy
+                    ? null
+                    : () =>
+                          Navigator.pop(context, ComposerSheetAction.commands),
+              ),
+            ],
             if (_files.isNotEmpty) const Divider(),
             for (int i = 0; i < _files.length; i++)
               Row(
+                key: ValueKey(_files[i].id),
                 children: [
                   SizedBox(width: 24, child: Text('${i + 1}')),
+                  if (RegExp(
+                    r'\.(?:jpe?g|png|webp)$',
+                    caseSensitive: false,
+                  ).hasMatch(_files[i].filename))
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: _DraftPhoto(
+                        staging: widget.staging,
+                        file: _files[i],
+                      ),
+                    ),
                   Expanded(
                     child: Text(
                       _files[i].filename,
@@ -319,4 +363,39 @@ class _FileSelectionState extends State<_FileSelection> {
       ),
     );
   }
+}
+
+class _DraftPhoto extends StatefulWidget {
+  const _DraftPhoto({required this.staging, required this.file});
+  final AttachmentStaging staging;
+  final StagedAttachment file;
+  @override
+  State<_DraftPhoto> createState() => _DraftPhotoState();
+}
+
+class _DraftPhotoState extends State<_DraftPhoto> {
+  late final bytes = widget.staging.readBytes(widget.file);
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 44,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: FutureBuilder<Uint8List>(
+        future: bytes,
+        builder: (_, snapshot) {
+          const fallback = Icon(Icons.image_outlined);
+          final data = snapshot.data;
+          if (data == null) return fallback;
+          return Image.memory(
+            data,
+            fit: BoxFit.cover,
+            cacheWidth: 96,
+            cacheHeight: 96,
+            excludeFromSemantics: true,
+            errorBuilder: (_, error, stack) => fallback,
+          );
+        },
+      ),
+    ),
+  );
 }

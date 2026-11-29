@@ -15,20 +15,27 @@ export type PushReference =
 
 // Only a delivered occurrence with its own durable Conversation message can
 // fan out to Workspace members. Historical owner-only receipts have no message.
-export async function sharedReminderForMessage(
+export async function reminderOccurrenceForMessage(
   tx: Tx,
   workspaceId: string,
   messageId: string,
   version: number,
-): Promise<string | undefined> {
-  const match = await tx.query<{ followup_id: string }>(
-    `SELECT d.followup_id FROM followup_delivery d
+) {
+  const match = await tx.query<{ id: string; scheduled_at: Date }>(
+    `SELECT d.followup_id AS id,d.scheduled_at FROM followup_delivery d
      JOIN message m ON (m.workspace_id,m.id)=(d.workspace_id,d.message_id)
      WHERE d.workspace_id=$1 AND d.message_id=$2 AND d.version=$3
        AND d.outcome='delivered' AND m.actor_kind='miriam' AND m.purpose='followup_reminder'`,
     [workspaceId, messageId, version],
   );
-  return match.rows[0]?.followup_id;
+  const occurrence = match.rows[0];
+  return (
+    occurrence && {
+      id: occurrence.id,
+      version,
+      at: occurrence.scheduled_at.toISOString(),
+    }
+  );
 }
 
 export async function queuePushDelivery(tx: Tx, id: string, at?: Date) {
@@ -82,8 +89,8 @@ export async function queueWorkspacePush(
     recipient = hint.recipient;
   } else if (hint?.kind === "followup.chat" && event === "followup.delivered") {
     if (
-      (await sharedReminderForMessage(tx, w, hint.messageId, hint.version)) !==
-      hint.id
+      (await reminderOccurrenceForMessage(tx, w, hint.messageId, hint.version))
+        ?.id !== hint.id
     )
       return;
     kind = "followup.chat";

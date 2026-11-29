@@ -476,5 +476,8 @@
   "{0}, più contatti con questo nome. Inserisci l’email.": "{0}, multiple contacts have this name. Enter their email.",
   "· Collegato": "· Connected",
   "· Disattivato sul server": "· Disabled on this server",
-  "È cambiata la configurazione dell’assistente. Verifica la destinazione in Configura Emme prima di riprovare.": "The assistant configuration has changed. Check the destination in Configure Emme before trying again."
+  "È cambiata la configurazione dell’assistente. Verifica la destinazione in Configura Emme prima di riprovare.": "The assistant configuration has changed. Check the destination in Configure Emme before trying again.",
+  "Paese e prefisso": "Country and calling code",
+  "Altro prefisso internazionale": "Other international calling code",
+  "Usa solo cifre e separatori telefonici.": "Use only digits and phone number separators."
 }

@@ -53,7 +53,8 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
       _readError = false;
   ({String id, int offset, bool bottom})? _lastSaved;
   Set<String> _unread = {}, _mentions = {};
-  List<String> _requests = [];
+  Set<String> _requests = {};
+  late Map<String, int> _messageIndex;
   String get _path =>
       '/api/v1/workspaces/${Uri.encodeComponent(widget.workspaceId)}/reading';
 
@@ -61,8 +62,14 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _indexMessages();
     _ingest();
     _enter();
+  }
+
+  void _indexMessages() {
+    final ids = widget.ids;
+    _messageIndex = {for (var i = 0; i < ids.length; i++) ids[i]: i};
   }
 
   void _ingest() {
@@ -80,12 +87,12 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
     _unread = (r['unreadIds'] as List).cast<String>().toSet()..removeAll(_seen);
     _mentions = (r['mentionIds'] as List).cast<String>().toSet()
       ..removeAll(_seen);
-    _requests = (r['requestIds'] as List).cast<String>();
+    _requests = (r['requestIds'] as List).cast<String>().toSet();
   }
 
   void _enter() {
     final target = widget.initialMessageId;
-    final entry = target != null && widget.ids.contains(target)
+    final entry = target != null && _messageIndex.containsKey(target)
         ? target
         : widget.ids.reversed.where(_mentions.contains).firstOrNull;
     _position(entry ?? widget.ids.lastOrNull, bottom: entry == null);
@@ -94,6 +101,7 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
   @override
   void didUpdateWidget(covariant WorkspaceReadingTimeline old) {
     super.didUpdateWidget(old);
+    if (!identical(old.ids, widget.ids)) _indexMessages();
     final previous = _admission;
     if (!identical(old.reading, widget.reading)) _ingest();
     if (previous != _admission ||
@@ -125,7 +133,7 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
   }
 
   void _jump(String? id, {bool bottom = false}) {
-    if (id == null || !widget.ids.contains(id)) return;
+    if (id == null || !_messageIndex.containsKey(id)) return;
     setState(() => _position(id, bottom: bottom));
   }
 
@@ -264,7 +272,10 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(uiText(c, 'Primo messaggio non letto'), style: Theme.of(c).textTheme.labelSmall),
+                    Text(
+                      uiText(c, 'Primo messaggio non letto'),
+                      style: Theme.of(c).textTheme.labelSmall,
+                    ),
                     if (widget.onRecap != null)
                       TextButton(
                         onPressed: () => widget.onRecap!(id),
@@ -290,12 +301,12 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
 
   @override
   Widget build(BuildContext context) {
-    final index = _pivot == null ? -1 : widget.ids.indexOf(_pivot!);
+    final index = _messageIndex[_pivot] ?? -1;
     final pivot = index < 0
         ? widget.ids.length
         : index + (_alignBottom ? 1 : 0);
-    final requests = _requests.where(widget.ids.contains).toList();
-    final mentions = _mentions.where(widget.ids.contains).toList();
+    final requests = _requests.where(_messageIndex.containsKey).toList();
+    final mentions = _mentions.where(_messageIndex.containsKey).toList();
     return Column(
       children: [
         if (mentions.isNotEmpty || requests.isNotEmpty || _readError)

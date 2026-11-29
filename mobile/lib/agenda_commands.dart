@@ -5,6 +5,12 @@ import 'chat_journal.dart';
 import 'workspace_command_journal.dart';
 
 typedef AgendaJson = Map<String, dynamic>;
+typedef ReminderOccurrence = ({
+  String workspaceId,
+  String id,
+  int version,
+  DateTime at,
+});
 
 enum AgendaAction { reminder, appointment }
 

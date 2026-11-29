@@ -6,6 +6,8 @@ La schermata di accesso mostra l’indirizzo dell’installazione. «Cambia inst
 
 ## Navigazione personale
 
+Nella chat di uno spazio, scrivi il messaggio e tocca la freccia per inviarlo al gruppo. Per chiedere una risposta all’assistente tocca il logo colorato con «Chiedi a Emme». Il segno di spunta e l’avviso sopra il testo indicano che la domanda sarà visibile al gruppo. Tocca di nuovo il nome per annullare o premi la freccia per inviare. Il pulsante ＋ apre allegati, comandi e voce. A campo vuoto il microfono è accessibile anche dalla barra.
+
 Su telefono, tocca il titolo con la freccia per aprire il menu da «I tuoi spazi», «Tu ed Emme», «Documenti personali», «Configura Emme» e «Oggi». Gli spazi recenti compaiono sotto «I tuoi spazi». «Altri spazi» mostra il resto dell’elenco. Su tablet con almeno 840 pixel logici di larghezza, la barra laterale è sempre visibile.
 
 Si può passare dalla chat personale all’agenda direttamente. «Indietro» riporta alla Home. Se un editor richiede conferma prima di uscire, chiudilo o salva le modifiche prima di cambiare sezione.
@@ -46,6 +48,8 @@ Per compilare la release iOS serve Xcode 26.1 o successivo. LiveKit usa `device_
 Avvia l’API locale con il database di prova e due utenti verificati ammessi allo stesso spazio. Il server usato nel collaudo ascoltava sulla porta 4633. La [fixture nativa del repository](../tests/run-native-server.ts) usa la porta 3102. Apri la directory indicata dallo script, esegui `flutter pub get`, scegli il simulatore con `flutter devices` e avvia `flutter run -d <id> --dart-define=RIMIAM_TEST_PORT=3102` per questa fixture.
 
 Con la fixture locale su 3102, usa `native-ios@example.test` come mittente e `native-android@example.test` come destinatario. La [fixture](../tests/run-native-server.ts) crea gli account di prova e li ammette entrambi in **Native shared verification**. Apri quello spazio su entrambi i client, scrivi **Verifica tastiera 01** dal primo, lascia aperta la tastiera di sistema e premi **Invia** una volta. Il campo si svuota e la frase appare una sola volta sul secondo client. Se ripeti sullo stesso database, cambia il suffisso in **02** per distinguere i due invii.
+
+Per provare il telefono del profilo usa un account sintetico sulla stessa fixture. Da **Il mio profilo** lascia **Italia (+39)**, inserisci `06 0000 0000` e incolla `123abc456`. Il numero già scritto resta visibile, appare un errore e il salvataggio è bloccato. Incolla `+33 1 00 00 00 00`, salva e riapri il profilo. Devi ritrovare **Francia (+33)** e `100000000`. Svuota il campo e salva per rimuovere il recapito. [Test del profilo](test/workspace_people_test.dart)
 
 Per verificare gli inviti crea un nuovo record dal primo account. In **Nuovo spazio** usa il nome **Collaudo invito 01**, l’introduzione **Prima nota del gruppo** e scegli **Native android tester** dalla rubrica. Conferma la visibilità della cronologia e premi **Crea spazio e invita**. Il creatore entra nella nuova chat. Il secondo account vede l’invito nella Home, accetta la visibilità della cronologia, entra nello stesso spazio e vi trova l’introduzione. In un database riutilizzato usa un suffisso nuovo. Il test `flutter test test/workspace_creation_local_fixture.dart` esercita lo stesso contratto su questa fixture anche con un TXT e una risposta persa.
 

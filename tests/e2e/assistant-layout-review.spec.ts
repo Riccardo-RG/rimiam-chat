@@ -255,7 +255,7 @@ test("a populated Home, private settings, conversation and shared library fit th
         }
         await capture("shared", width, height, library);
         const dismiss = library
-          .getByRole("button", { name: "Torna alla conversazione" })
+          .getByRole("button", { name: "Chiudi pannello" })
           .first();
         await expect(dismiss).toBeInViewport();
         await dismiss.click();

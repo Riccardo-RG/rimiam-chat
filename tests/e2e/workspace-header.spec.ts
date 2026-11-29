@@ -220,7 +220,7 @@ test("workspace activity keeps tablet controls reachable and mobile conversation
   ).toBeVisible();
 
   await page
-    .getByRole("button", { name: "Torna alla conversazione", exact: true })
+    .getByRole("button", { name: "Chiudi pannello", exact: true })
     .click();
   // The installation remains unconfigured. Choose a registered connection for
   // this space and observe the new effective availability in the open client.

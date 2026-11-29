@@ -87,7 +87,7 @@ describe("notification service worker with persistent IndexedDB", () => {
       },
     });
     expect(w.fetch).toHaveBeenCalledWith(
-      `/api/web-push/deliveries/${payload.id}?device=${binding.device}`,
+      `/api/web-push/deliveries/${payload.id}?device=${binding.device}&detail=1`,
       { credentials: "include", cache: "no-store", redirect: "error" },
     );
     const restarted = worker(w.database);
@@ -176,6 +176,31 @@ describe("notification service worker with persistent IndexedDB", () => {
     await w.dispatch("notificationclick", { notification });
     expect(w.openWindow).not.toHaveBeenCalled();
     expect(close).toHaveBeenCalledTimes(2);
+  });
+  it("opens exact in-app message and occurrence destinations only after rechecking the device", async () => {
+    const w = worker(),
+      binding = identity(),
+      payload = { id: randomUUID(), deviceId: binding.device };
+    await w.run("bind(value,null)", { value: binding });
+    await w.dispatch("push", push(payload));
+    const notification = { close: vi.fn(), data: w.shown[0].options.data };
+    for (const url of [
+      `/?workspace=${randomUUID()}&message=${randomUUID()}`,
+      `/?agenda=${randomUUID()}&reminder=${randomUUID()}&version=2&at=1893456000000`,
+    ]) {
+      w.fetch.mockResolvedValueOnce(Response.json({ url }));
+      await w.dispatch("notificationclick", { notification });
+      expect(w.openWindow).toHaveBeenLastCalledWith(
+        "https://app.example.test" + url,
+      );
+    }
+    w.fetch.mockResolvedValueOnce(
+      Response.json({
+        url: `/?workspace=${randomUUID()}&message=other&next=//evil.test`,
+      }),
+    );
+    await w.dispatch("notificationclick", { notification });
+    expect(w.openWindow).toHaveBeenCalledTimes(2);
   });
   it("requires a same-origin message and an exact expected binding for changes", async () => {
     const w = worker(),

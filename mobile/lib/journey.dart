@@ -1,6 +1,7 @@
 import 'ui_language.dart';
 
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -302,6 +303,21 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
   bool _permittedAction(ComposerAction a) =>
       (a.needs != 'canInvite' || _canInvite) &&
       (a.needs != 'canContribute' || _canPost);
+
+  Future<void> _openComposerMenu() async {
+    final epoch = _accessEpoch;
+    final journal = _journal!;
+    final choice = await showAttachmentPicker(
+      context,
+      staging: journal.staging,
+      files: journal.files,
+      onChanged: _updateAttachments,
+      workspaceActions: true,
+    );
+    if (!_sameVisit(epoch) || !_canPost || _journal != journal) return;
+    if (choice == ComposerSheetAction.commands) await _openActions();
+    if (choice == ComposerSheetAction.voice) await _openTool('voice');
+  }
 
   Future<void> _openActions({String? typed}) async {
     final journal = _journal;
@@ -1897,15 +1913,38 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                             color: colors.surfaceContainer,
                             borderRadius: BorderRadius.circular(18),
                           ),
-                          child: LayoutBuilder(
-                            builder: (context, constraints) {
-                              final field = TextField(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (asking)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    14,
+                                    6,
+                                    14,
+                                    0,
+                                  ),
+                                  child: Semantics(
+                                    liveRegion: true,
+                                    child: Text(
+                                      uiText(
+                                        context,
+                                        'La domanda sarà visibile al gruppo.',
+                                      ),
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                              TextField(
                                 key: const Key('workspace-composer'),
                                 controller: _editor,
                                 focusNode: _focus,
                                 onChanged: _editText,
                                 minLines: 1,
-                                maxLines: short ? 2 : 4,
+                                maxLines: short ? (asking ? 1 : 2) : 4,
                                 maxLength: 12000,
                                 keyboardType: TextInputType.multiline,
                                 textInputAction: TextInputAction.newline,
@@ -1917,136 +1956,171 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                       : uiText(context, 'Scrivi un messaggio'),
                                   counterText: '',
                                   border: InputBorder.none,
-                                  contentPadding: const EdgeInsets.symmetric(
+                                  contentPadding: EdgeInsets.symmetric(
                                     horizontal: 14,
-                                    vertical: 12,
+                                    vertical: short ? 5 : 12,
                                   ),
                                 ),
-                              );
-                              final actions = [
-                                AttachmentPicker(
-                                  compact: true,
-                                  staging: _journal!.staging,
-                                  files: _journal!.files,
-                                  enabled:
-                                      !_sending && _journal!.pending == null,
-                                  onChanged: _updateAttachments,
+                              ),
+                              Padding(
+                                padding: EdgeInsets.fromLTRB(
+                                  4,
+                                  0,
+                                  6,
+                                  short ? 0 : 4,
                                 ),
-                                IconButton(
-                                  tooltip: uiText(context, 'Messaggio vocale'),
-                                  icon: const Icon(Icons.mic_none),
-                                  onPressed:
-                                      _sending || _journal!.pending != null
-                                      ? null
-                                      : () => _openTool('voice'),
-                                ),
-                                IconButton(
-                                  tooltip: uiText(
-                                    context,
-                                    'Azioni dello spazio',
-                                  ),
-                                  icon: const Text(
-                                    '/',
-                                    style: TextStyle(
-                                      fontSize: 21,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  onPressed:
-                                      _sending || _journal!.pending != null
-                                      ? null
-                                      : () => _openActions(),
-                                ),
-                                IconButton(
-                                  tooltip: asking
-                                      ? uiText(context, 'Torna al gruppo')
-                                      : uiText(context, 'Chiedi a {0}', [
-                                          _assistantName,
-                                        ]),
-                                  isSelected: asking,
-                                  icon: const ImageIcon(emmeIcon, size: 21),
-                                  selectedIcon: ImageIcon(
-                                    emmeIcon,
-                                    size: 21,
-                                    color: colors.secondary,
-                                  ),
-                                  onPressed:
-                                      _sending || _journal!.pending != null
-                                      ? null
-                                      : () {
-                                          _journal!.quote(
-                                            quotedId,
-                                            ask: !asking,
-                                            source: _journal!.quoteSource,
-                                          );
-                                          _focus.requestFocus();
-                                        },
-                                ),
-                                ValueListenableBuilder<TextEditingValue>(
-                                  valueListenable: _editor,
-                                  builder: (context, value, child) =>
-                                      IconButton(
-                                        key: const Key('workspace-send'),
-                                        tooltip: asking
-                                            ? uiText(context, 'Invia a {0}', [
-                                                _assistantName,
-                                              ])
-                                            : uiText(context, 'Invia'),
-                                        onPressed:
-                                            _sending ||
-                                                missingSource ||
-                                                _journal!.mentionProblem !=
-                                                    null ||
-                                                _journal?.pending != null ||
-                                                (quotedId != null &&
-                                                    quoted == null) ||
-                                                (value.text.trim().isEmpty &&
-                                                    (_journal!.files.isEmpty ||
-                                                        asking)) ||
-                                                (asking &&
-                                                    _journal!
-                                                            .outgoingContent(
-                                                              value.text,
-                                                            )
-                                                            .length >
-                                                        12000)
-                                            ? null
-                                            : _send,
-                                        icon: _sending
-                                            ? const SizedBox.square(
-                                                dimension: 18,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                      strokeWidth: 2,
-                                                    ),
-                                              )
-                                            : const Icon(Icons.arrow_upward),
-                                      ),
-                                ),
-                              ];
-                              if (short && constraints.maxWidth >= 740) {
-                                return Row(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                child: Row(
                                   children: [
-                                    Expanded(child: field),
-                                    ...actions,
+                                    IconButton(
+                                      tooltip: uiText(
+                                        context,
+                                        'Allegati e azioni',
+                                      ),
+                                      onPressed:
+                                          _sending || _journal!.pending != null
+                                          ? null
+                                          : _openComposerMenu,
+                                      icon: Badge.count(
+                                        count: _journal!.files.length,
+                                        isLabelVisible:
+                                            _journal!.files.isNotEmpty,
+                                        child: const Icon(Icons.add_rounded),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Semantics(
+                                          selected: asking,
+                                          child: TextButton(
+                                            style: TextButton.styleFrom(
+                                              foregroundColor: colors.onSurface,
+                                              backgroundColor: asking
+                                                  ? colors.primary.withValues(
+                                                      alpha: .09,
+                                                    )
+                                                  : null,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 9,
+                                                  ),
+                                            ),
+                                            onPressed:
+                                                _sending ||
+                                                    _journal!.pending != null
+                                                ? null
+                                                : () {
+                                                    _journal!.quote(
+                                                      quotedId,
+                                                      ask: !asking,
+                                                      source:
+                                                          _journal!.quoteSource,
+                                                    );
+                                                    _focus.requestFocus();
+                                                  },
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                const _EmmeComposerMark(),
+                                                const SizedBox(width: 5),
+                                                Flexible(
+                                                  child: Text(
+                                                    uiText(
+                                                      context,
+                                                      asking
+                                                          ? '{0} in chat'
+                                                          : 'Chiedi a {0}',
+                                                      [_assistantName],
+                                                    ),
+                                                    maxLines: 2,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                  ),
+                                                ),
+                                                if (asking) ...[
+                                                  const SizedBox(width: 4),
+                                                  const Icon(
+                                                    Icons.check_rounded,
+                                                    size: 16,
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    ValueListenableBuilder<TextEditingValue>(
+                                      valueListenable: _editor,
+                                      builder: (context, value, child) {
+                                        if (value.text.trim().isEmpty &&
+                                            _journal!.files.isEmpty &&
+                                            !asking &&
+                                            !_sending &&
+                                            _journal!.pending == null) {
+                                          return IconButton(
+                                            tooltip: uiText(
+                                              context,
+                                              'Messaggio vocale',
+                                            ),
+                                            onPressed: () => _openTool('voice'),
+                                            icon: const Icon(
+                                              Icons.mic_none_rounded,
+                                            ),
+                                          );
+                                        }
+                                        return IconButton.filled(
+                                          key: const Key('workspace-send'),
+                                          tooltip: asking
+                                              ? uiText(
+                                                  context,
+                                                  'Invia domanda a {0} nella chat del gruppo',
+                                                  [_assistantName],
+                                                )
+                                              : uiText(
+                                                  context,
+                                                  'Invia messaggio al gruppo',
+                                                ),
+                                          onPressed:
+                                              _sending ||
+                                                  missingSource ||
+                                                  _journal!.mentionProblem !=
+                                                      null ||
+                                                  _journal?.pending != null ||
+                                                  (quotedId != null &&
+                                                      quoted == null) ||
+                                                  (value.text.trim().isEmpty &&
+                                                      (_journal!
+                                                              .files
+                                                              .isEmpty ||
+                                                          asking)) ||
+                                                  (asking &&
+                                                      _journal!
+                                                              .outgoingContent(
+                                                                value.text,
+                                                              )
+                                                              .length >
+                                                          12000)
+                                              ? null
+                                              : _send,
+                                          icon: _sending
+                                              ? const SizedBox.square(
+                                                  dimension: 18,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                      ),
+                                                )
+                                              : const Icon(
+                                                  Icons.arrow_upward_rounded,
+                                                ),
+                                        );
+                                      },
+                                    ),
                                   ],
-                                );
-                              }
-                              return Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  field,
-                                  Row(
-                                    children: [
-                                      actions.first,
-                                      const Spacer(),
-                                      ...actions.skip(1),
-                                    ],
-                                  ),
-                                ],
-                              );
-                            },
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
@@ -2094,4 +2168,30 @@ class _Notice extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _EmmeComposerMark extends StatelessWidget {
+  const _EmmeComposerMark();
+
+  @override
+  Widget build(BuildContext context) {
+    const mark = AssetImage('assets/brand.png');
+    return SizedBox.square(
+      dimension: 29,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ImageFiltered(
+            imageFilter: ImageFilter.blur(sigmaX: 3.5, sigmaY: 3.5),
+            child: const Image(
+              image: mark,
+              opacity: AlwaysStoppedAnimation(.65),
+              excludeFromSemantics: true,
+            ),
+          ),
+          const Image(image: mark, excludeFromSemantics: true),
+        ],
+      ),
+    );
+  }
 }

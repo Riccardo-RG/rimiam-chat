@@ -126,10 +126,19 @@ export async function processAccountMail(
       "UPDATE account_delivery SET status='delivered',provider_delivery_id=$3,delivered_at=now(),lease_until=NULL WHERE id=$1 AND attempts=$2 AND status='running'",
       [id, row.attempts, result.deliveryId],
     );
-  } catch {
+  } catch (e) {
+    const known = [
+      "MAIL_PROVIDER_UNAUTHORIZED",
+      "MAIL_PROVIDER_FORBIDDEN",
+      "MAIL_RATE_LIMITED",
+    ];
+    const code =
+      e instanceof Error && known.includes(e.message)
+        ? e.message
+        : "MAIL_DELIVERY_UNCONFIRMED";
     await pool.query(
-      "UPDATE account_delivery SET status='unknown',error_code='MAIL_DELIVERY_UNCONFIRMED',lease_until=NULL WHERE id=$1 AND attempts=$2 AND status='running'",
-      [id, row.attempts],
+      "UPDATE account_delivery SET status='unknown',error_code=$3,lease_until=NULL WHERE id=$1 AND attempts=$2 AND status='running'",
+      [id, row.attempts, code],
     );
     // Graphile logs only this safe code and the job ID, never URLs or token-bearing provider responses.
     throw new Error("ACCOUNT_MAIL_DELIVERY_PENDING");

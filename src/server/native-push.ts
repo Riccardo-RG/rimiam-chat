@@ -150,6 +150,7 @@ export async function nativePushRequest(
       url.searchParams.get("device") ?? "",
       "native",
       url.searchParams.get("anchor") === "message",
+      url.searchParams.get("occurrence") === "1",
     );
   }
   if (request.method === "POST") {

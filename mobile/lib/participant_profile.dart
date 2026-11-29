@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'attachment_staging.dart';
 import 'profile_photo_codec.dart';
+import 'profile_phone.dart';
 import 'studio_appearance.dart';
 
 typedef ProfileJson = Map<String, dynamic>;
@@ -137,7 +138,6 @@ class _ProfilePage extends StatefulWidget {
 }
 
 class _ProfileState extends State<_ProfilePage> with WidgetsBindingObserver {
-  final phone = TextEditingController();
   late final actor = widget.api.actorId;
   ProfileJson? profile, photo;
   String? issue;
@@ -155,7 +155,6 @@ class _ProfileState extends State<_ProfilePage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    phone.dispose();
     super.dispose();
   }
 
@@ -193,10 +192,6 @@ class _ProfileState extends State<_ProfilePage> with WidgetsBindingObserver {
       if (result[0]['id'] != (own ? actor : id) || result[1]['actor'] != actor)
         throw const FormatException();
       setState(() {
-        final versionChanged = profile?['version'] != result[0]['version'];
-        if (versionChanged || phone.text == (profile?['phone'] ?? '')) {
-          phone.text = result[0]['phone'] as String? ?? '';
-        }
         verified = true;
         profile = result[0];
         photo = own ? result[1]['own'] : result[1]['members'][id];
@@ -208,7 +203,6 @@ class _ProfileState extends State<_ProfilePage> with WidgetsBindingObserver {
           verified = true;
           profile = null;
           photo = null;
-          phone.clear();
           issue = e is ApiError && {403, 404}.contains(e.status)
               ? 'Il profilo non è più disponibile.'
               : 'Impossibile caricare il profilo.';
@@ -216,32 +210,20 @@ class _ProfileState extends State<_ProfilePage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> savePhone() async {
+  Future<void> savePhone(String? phone) async {
     final row = profile;
     if (!own || !current || !verified || busy || row == null) return;
-    final text = phone.text.trim(), digits = text.replaceAll(RegExp(r'\D'), '');
-    if (text.isNotEmpty &&
-        (!RegExp(r'^\+?[\d ()./\-]+$').hasMatch(text) ||
-            digits.length < 6 ||
-            digits.length > 15 ||
-            text.length > 32)) {
-      setState(
-        () => issue = 'Controlla il numero, con prefisso se necessario.',
-      );
-      return;
-    }
     setState(() => busy = true);
     try {
       final value = await widget.api.post('/api/v1/profile', {
         'expectedActorId': actor,
         'expectedVersion': row['version'],
-        'phone': text.isEmpty ? null : text,
+        'phone': phone,
       });
       if (current && value['id'] == actor)
         setState(() {
           profile = value;
           issue = null;
-          phone.text = value['phone'] ?? '';
         });
     } catch (e) {
       if (current) {
@@ -297,34 +279,14 @@ class _ProfileState extends State<_ProfilePage> with WidgetsBindingObserver {
                   title: Text(uiText(c, 'Email')),
                   subtitle: SelectableText(row['email'] as String),
                 ),
-                if (own) ...[
-                  TextField(
-                    controller: phone,
-                    keyboardType: TextInputType.phone,
-                    maxLength: 32,
-                    enabled: !busy,
-                    decoration: InputDecoration(
-                      labelText: uiText(c, 'Telefono facoltativo'),
-                    ),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  Text(
-                    uiText(
-                      c,
-                      'Visibile alle persone che condividono uno spazio con te.',
-                    ),
-                  ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: FilledButton(
-                      onPressed:
-                          busy || (row['phone'] ?? '') == phone.text.trim()
-                          ? null
-                          : savePhone,
-                      child: Text(uiText(c, 'Salva numero')),
-                    ),
-                  ),
-                ] else if (row['phone'] != null)
+                if (own)
+                  ProfilePhoneEditor(
+                    saved: row['phone'] as String?,
+                    version: row['version'] as int,
+                    busy: busy,
+                    save: savePhone,
+                  )
+                else if (row['phone'] != null)
                   ListTile(
                     title: Text(uiText(c, 'Telefono')),
                     subtitle: SelectableText(row['phone'] as String),

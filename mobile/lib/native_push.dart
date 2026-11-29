@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'agenda_commands.dart' show ReminderOccurrence;
 import 'local_secure_storage.dart';
 
 part 'native_push_settings.dart';
@@ -21,7 +22,11 @@ final _uuid = RegExp(
 String _hash(String value) => sha256.convert(utf8.encode(value)).toString();
 
 typedef PushAddress = ({String id, String deviceId});
-typedef PushDestination = ({String workspaceId, String? messageId});
+typedef PushDestination = ({
+  String workspaceId,
+  String? messageId,
+  ReminderOccurrence? reminder,
+});
 
 PushAddress? notificationAddress(Object? value) {
   if (value is! Map) return null;
@@ -167,6 +172,7 @@ class PushRegistration {
           'id': address.id,
           'device': address.deviceId,
           'anchor': 'message',
+          'occurrence': '1',
         },
       ).toString(),
     );
@@ -176,7 +182,26 @@ class PushRegistration {
         !_uuid.hasMatch(workspace) ||
         (message != null && (message is! String || !_uuid.hasMatch(message))))
       return null;
-    return (workspaceId: workspace, messageId: message as String?);
+    ReminderOccurrence? reminder;
+    final raw = result['reminder'];
+    if (raw != null) {
+      if (raw is! Map || message != null) return null;
+      final id = raw['id'], version = raw['version'], when = raw['at'];
+      final at = when is String ? DateTime.tryParse(when) : null;
+      if (id is! String ||
+          !_uuid.hasMatch(id) ||
+          version is! int ||
+          version < 1 ||
+          at == null ||
+          !at.isUtc)
+        return null;
+      reminder = (workspaceId: workspace, id: id, version: version, at: at);
+    }
+    return (
+      workspaceId: workspace,
+      messageId: message as String?,
+      reminder: reminder,
+    );
   }
 }
 
@@ -188,7 +213,7 @@ class NativePushNavigation extends StatefulWidget {
     required this.child,
   });
   final RimiamApi api;
-  final FutureOr<void> Function(String workspaceId, String? messageId) onOpen;
+  final FutureOr<void> Function(PushDestination target) onOpen;
   final Widget child;
   @override
   State<NativePushNavigation> createState() => _NativePushNavigationState();
@@ -249,7 +274,7 @@ class _NativePushNavigationState extends State<NativePushNavigation>
         final target = await PushRegistration.forApi(api).resolve(address);
         if (!mounted || widget.api != api || api.actorId != actor) return;
         if (target != null) {
-          await widget.onOpen(target.workspaceId, target.messageId);
+          await widget.onOpen(target);
           _handled = address;
         }
       }

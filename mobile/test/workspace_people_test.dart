@@ -113,8 +113,12 @@ class Fixture extends RimiamApi {
     Map<String, dynamic> body,
   ) async {
     if (path.endsWith('/profile')) {
-      expect(body['expectedVersion'], version);
-      expect(body['expectedActorId'], 'a');
+      if (body['expectedActorId'] != actorId) {
+        throw const ApiError(403, 'AUTH_CONTEXT_CHANGED');
+      }
+      if (body['expectedVersion'] != version) {
+        throw const ApiError(409, 'PROFILE_VERSION_CHANGED');
+      }
       phone = body['phone'];
       version++;
       return get(path);
@@ -332,7 +336,7 @@ void main() {
     await t.pumpAndSettle();
     expect(a.version, 3);
     expect(
-      find.text('Controlla il numero, con prefisso se necessario.'),
+      find.text('Inserisci da 6 a 15 cifre, prefisso compreso.'),
       findsOneWidget,
     );
     await t.enterText(field, '+39 020 123456');
@@ -340,7 +344,7 @@ void main() {
     await t.ensureVisible(find.text('Salva numero'));
     await t.tap(find.text('Salva numero'));
     await t.pumpAndSettle();
-    expect(a.phone, '+39 020 123456');
+    expect(a.phone, '+39020123456');
     expect(a.version, 4);
     await t.enterText(field, '');
     await t.pump();
@@ -350,4 +354,134 @@ void main() {
     expect(a.phone, isNull);
     expect(a.version, 5);
   });
+  testWidgets(
+    'rifiuta digitazione e incolla senza salvare un numero alterato',
+    (t) async {
+      final a = Fixture();
+      await t.pumpWidget(MaterialApp(home: AccountProfilePage(api: a)));
+      await t.pumpAndSettle();
+      final field = find.byType(TextField);
+      final save = find.widgetWithText(FilledButton, 'Salva numero');
+      expect(find.text('Italia (+39)'), findsOneWidget);
+      expect(t.widget<FilledButton>(save).onPressed, isNull);
+      await t.enterText(field, '06 0000 0000');
+      await t.pump();
+      for (final invalid in ['06 0000 0000a', '123abc456']) {
+        await t.enterText(field, invalid);
+        await t.pump();
+        expect(t.widget<TextField>(field).controller!.text, '06 0000 0000');
+        expect(
+          find.textContaining('testo inserito è stato rifiutato'),
+          findsOneWidget,
+        );
+        expect(t.widget<FilledButton>(save).onPressed, isNull);
+        expect(a.phone, isNull);
+      }
+      await t.ensureVisible(find.text('Mantieni il numero visualizzato'));
+      await t.tap(find.text('Mantieni il numero visualizzato'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(save);
+      await t.tap(save);
+      await t.pumpAndSettle();
+      expect(a.phone, '+390600000000');
+    },
+  );
+
+  testWidgets(
+    'riconosce 00 digitato cifra per cifra e conserva lo zero nazionale',
+    (t) async {
+      final api = Fixture();
+      await t.pumpWidget(MaterialApp(home: AccountProfilePage(api: api)));
+      await t.pumpAndSettle();
+      final field = find.byType(TextField);
+      final save = find.widgetWithText(FilledButton, 'Salva numero');
+      final controller = t.widget<TextField>(field).controller!;
+      for (final (input, country, canonical) in [
+        ('0033100000000', 'Francia (+33)', '+33100000000'),
+        ('00390600000001', 'Italia (+39)', '+390600000001'),
+      ]) {
+        await t.enterText(field, '');
+        for (final digit in input.split('')) {
+          await t.enterText(field, controller.text + digit);
+          await t.pump();
+        }
+        expect(find.text(country), findsOneWidget);
+        await t.ensureVisible(save);
+        await t.tap(save);
+        await t.pumpAndSettle();
+        expect(api.phone, canonical);
+      }
+    },
+  );
+
+  testWidgets(
+    'seleziona il paese, riconosce un numero incollato e riapre il prefisso estero',
+    (t) async {
+      final a = Fixture()..phone = '06 0000 0000';
+      await t.pumpWidget(MaterialApp(home: AccountProfilePage(api: a)));
+      await t.pumpAndSettle();
+      final field = find.byType(TextField);
+      final save = find.widgetWithText(FilledButton, 'Salva numero');
+      expect(t.widget<TextField>(field).controller!.text, '06 0000 0000');
+      expect(t.widget<FilledButton>(save).onPressed, isNull);
+      await t.tap(find.text('Italia (+39)'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField).hitTestable(), 'Francia');
+      await t.pumpAndSettle();
+      await t.tap(find.text('Francia (+33)'));
+      await t.pumpAndSettle();
+      expect(find.text('Francia (+33)'), findsOneWidget);
+      await t.enterText(field, '0033 1 00 00 00 00');
+      await t.pump();
+      expect(t.widget<TextField>(field).controller!.text, '100000000');
+      await t.ensureVisible(save);
+      await t.tap(save);
+      await t.pumpAndSettle();
+      expect(a.phone, '+33100000000');
+      await t.pumpWidget(const SizedBox.shrink());
+      await t.pumpWidget(MaterialApp(home: AccountProfilePage(api: a)));
+      await t.pumpAndSettle();
+      expect(find.text('Francia (+33)'), findsOneWidget);
+      expect(t.widget<TextField>(field).controller!.text, '100000000');
+      expect(t.widget<FilledButton>(save).onPressed, isNull);
+      await t.enterText(field, '+39 06 0000 0001');
+      await t.pump();
+      expect(find.text('Italia (+39)'), findsOneWidget);
+      expect(t.widget<TextField>(field).controller!.text, '0600000001');
+      await t.tap(find.text('Italia (+39)'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField).hitTestable(), 'Vaticano');
+      await t.pumpAndSettle();
+      await t.tap(find.text('Città del Vaticano (+39)'));
+      await t.pumpAndSettle();
+      await t.enterText(field, '+39 06 0000 0002');
+      await t.pump();
+      expect(find.text('Città del Vaticano (+39)'), findsOneWidget);
+      expect(t.widget<TextField>(field).controller!.text, '0600000002');
+      await t.enterText(field, '+1 202 555 0100');
+      await t.pump();
+      expect(find.text('Altro prefisso internazionale'), findsOneWidget);
+      expect(t.widget<TextField>(field).controller!.text, '+1 202 555 0100');
+      await t.enterText(field, '+800 1234 5678');
+      await t.pump();
+      await t.ensureVisible(save);
+      await t.tap(save);
+      await t.pumpAndSettle();
+      expect(a.phone, '+80012345678');
+      await t.ensureVisible(find.text('Altro prefisso internazionale'));
+      await t.tap(find.text('Altro prefisso internazionale'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField).hitTestable(), 'Francia');
+      await t.pumpAndSettle();
+      await t.tap(find.text('Francia (+33)'));
+      await t.pumpAndSettle();
+      expect(
+        find.text('Inserisci il numero nazionale per il paese scelto.'),
+        findsOneWidget,
+      );
+      expect(t.widget<TextField>(field).controller!.text, '+80012345678');
+      expect(t.widget<FilledButton>(save).onPressed, isNull);
+      expect(a.phone, '+80012345678');
+    },
+  );
 }
