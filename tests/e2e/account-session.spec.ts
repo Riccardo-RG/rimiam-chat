@@ -1,5 +1,45 @@
 import { test, expect } from "@playwright/test";
 
+test("the login logo opens the project separately and preserves the form", async ({
+  context,
+  page,
+}) => {
+  const repository = "https://github.com/Riccardo-RG/rimiam-chat";
+  await context.route(repository, (route) =>
+    route.fulfill({ contentType: "text/plain", body: "Repository fixture" }),
+  );
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/");
+  const link = page.getByRole("link", { name: /RIMIAM su GitHub/ });
+  await expect(link).toHaveAttribute("href", repository);
+  await expect(link).toHaveAttribute("rel", /noreferrer/);
+  const email = page.getByLabel("Email", { exact: true });
+  await email.fill("prova@example.test");
+  const [project] = await Promise.all([
+    page.waitForEvent("popup"),
+    link.press("Enter"),
+  ]);
+  await expect(project).toHaveURL(repository);
+  await project.close();
+  await expect(email).toHaveValue("prova@example.test");
+});
+
+test("the account email identifies saved credentials in login and registration", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const email = page.getByLabel("Email", { exact: true });
+  const password = page.getByLabel("Password", { exact: true });
+  await expect(email).toHaveAttribute("type", "email");
+  await expect(email).toHaveAttribute("autocomplete", "username");
+  await expect(password).toHaveAttribute("autocomplete", "current-password");
+  await page
+    .getByRole("button", { name: "Crea un account", exact: true })
+    .click();
+  await expect(email).toHaveAttribute("autocomplete", "username");
+  await expect(password).toHaveAttribute("autocomplete", "new-password");
+});
+
 test("registration keeps its form and verification notice through an anonymous session recheck", async ({
   page,
 }) => {

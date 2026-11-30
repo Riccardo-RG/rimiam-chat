@@ -5,10 +5,11 @@ import 'dart:io';
 
 import 'package:app_links/app_links.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/services.dart' show PlatformException, TextInput;
 
 import 'api.dart';
 import 'chat_journal.dart';
+import 'installation.dart';
 import 'social_signin.dart';
 
 enum _Mode { signIn, register, recover, verify }
@@ -70,6 +71,15 @@ class _AccountEntryState extends State<AccountEntry> {
   String _message = '';
   bool _isError = false;
   final _feedbackKey = GlobalKey();
+  // The same binary can connect to unrelated installations. A native password
+  // manager identifies the app, so only offer its credentials on its own origin.
+  bool get _usePasswordAutofill {
+    final configured = Uri.tryParse(defaultInstallation());
+    return configured != null &&
+        configured.host.isNotEmpty &&
+        (configured.isScheme('https') || configured.isScheme('http')) &&
+        configured.origin == widget.api.origin.origin;
+  }
 
   void _revealFeedback() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -166,6 +176,7 @@ class _AccountEntryState extends State<AccountEntry> {
 
   void _changeMode(_Mode mode) {
     if (_busy) return;
+    TextInput.finishAutofillContext(shouldSave: false);
     setState(() {
       _mode = mode;
       _message = '';
@@ -187,6 +198,7 @@ class _AccountEntryState extends State<AccountEntry> {
       await _social.clear();
       await widget.api.login(email, password);
       if (!mounted) return;
+      TextInput.finishAutofillContext(shouldSave: _usePasswordAutofill);
       _password.clear();
       await widget.authenticated();
       return;
@@ -215,16 +227,18 @@ class _AccountEntryState extends State<AccountEntry> {
     });
     if (result['requested'] != true)
       throw const FormatException('Richiesta non confermata. Riprova.');
-    if (mounted)
-      setState(() {
-        final registering = !resend && _mode == _Mode.register;
-        _mode = registering || (resend && _mode == _Mode.verify)
-            ? _Mode.verify
-            : _Mode.signIn;
-        _password.clear();
-        _showPassword = false;
-        _message = registering ? '' : 'Se la richiesta è applicabile, riceverai un’email con il prossimo passo.';
-      });
+    if (!mounted) return;
+    // A registration receipt can also be returned for an existing account.
+    TextInput.finishAutofillContext(shouldSave: false);
+    setState(() {
+      final registering = !resend && _mode == _Mode.register;
+      _mode = registering || (resend && _mode == _Mode.verify)
+          ? _Mode.verify
+          : _Mode.signIn;
+      _password.clear();
+      _showPassword = false;
+      _message = registering ? '' : 'Se la richiesta è applicabile, riceverai un’email con il prossimo passo.';
+    });
   });
 
   @override
@@ -236,6 +250,7 @@ class _AccountEntryState extends State<AccountEntry> {
       _Mode.verify => 'Verifica il tuo indirizzo',
     });
     return AutofillGroup(
+      onDisposeAction: AutofillContextAction.cancel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -272,7 +287,9 @@ class _AccountEntryState extends State<AccountEntry> {
                 controller: _name,
                 enabled: !_busy,
                 maxLength: 120,
-                autofillHints: const [AutofillHints.name],
+                autofillHints: _usePasswordAutofill
+                    ? const [AutofillHints.name]
+                    : null,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
                   labelText: uiText(context, 'Nome'),
@@ -283,7 +300,9 @@ class _AccountEntryState extends State<AccountEntry> {
               controller: _email,
               enabled: !_busy,
               keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.username],
+              autofillHints: _usePasswordAutofill
+                  ? const [AutofillHints.username]
+                  : null,
               autocorrect: false,
               textInputAction: _mode == _Mode.recover
                   ? TextInputAction.done
@@ -298,11 +317,13 @@ class _AccountEntryState extends State<AccountEntry> {
                 obscureText: !_showPassword,
                 enableSuggestions: false,
                 autocorrect: false,
-                autofillHints: [
-                  _mode == _Mode.register
-                      ? AutofillHints.newPassword
-                      : AutofillHints.password,
-                ],
+                autofillHints: _usePasswordAutofill
+                    ? [
+                        _mode == _Mode.register
+                            ? AutofillHints.newPassword
+                            : AutofillHints.password,
+                      ]
+                    : null,
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _submit(),
                 decoration: InputDecoration(

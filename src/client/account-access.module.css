@@ -11,11 +11,25 @@
   margin-bottom: 1.1rem;
   text-align: center;
 }
+.projectLink {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  margin-bottom: 0.8rem;
+  color: var(--muted);
+  font-size: var(--type-caption);
+  text-underline-offset: 0.15em;
+}
+.projectLink:hover,
+.projectLink:focus-visible {
+  color: var(--ink);
+}
 .entryMark {
   display: block;
   width: clamp(4rem, 10vh, 5.1rem);
   height: auto;
-  margin: 0 auto 0.8rem;
+  margin: 0;
   filter: saturate(1.14) brightness(1.08);
 }
 .entryHeader h1 {

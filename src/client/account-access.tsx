@@ -238,15 +238,26 @@ export function AccountAccess({
       aria-busy={Boolean(busy)}
     >
       <header className={styles.entryHeader}>
-        <Image
-          className={styles.entryMark}
-          src="/brand/rimiam-mark.svg"
-          alt=""
-          width={88}
-          height={88}
-          unoptimized
-          loading="eager"
-        />
+        <a
+          className={styles.projectLink}
+          href="https://github.com/Riccardo-RG/rimiam-chat"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={uiText("RIMIAM su GitHub (si apre in una nuova scheda)")}
+        >
+          <Image
+            className={styles.entryMark}
+            src="/brand/rimiam-mark.svg"
+            alt=""
+            width={88}
+            height={88}
+            unoptimized
+            loading="eager"
+          />
+          <span>
+            GitHub <span aria-hidden="true">↗</span>
+          </span>
+        </a>
         <h1 id="account-title">
           {invited
             ? signup
@@ -373,7 +384,7 @@ export function AccountAccess({
             <input
               name="email"
               type="email"
-              autoComplete="email"
+              autoComplete="username"
               autoCapitalize="none"
               spellCheck={false}
               required

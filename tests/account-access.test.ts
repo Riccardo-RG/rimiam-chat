@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { GET as appleCredentialAssociation } from "../src/app/.well-known/apple-app-site-association/route";
 import { AccountAccess, AccountPassword } from "../src/client/account-access";
 import {
   accountErrorMessage,
@@ -9,6 +10,22 @@ import {
   workspaceEntryFromSearch,
   socialCallbackError,
 } from "../src/shared/account-navigation";
+
+it("only associates an explicitly configured iOS app for password autofill", async () => {
+  try {
+    for (const value of [undefined, "", "*", "TEAMID1234.com.*"]) {
+      vi.stubEnv("RIMIAM_IOS_CREDENTIAL_APP_ID", value);
+      expect(appleCredentialAssociation().status).toBe(404);
+    }
+    const app = "TEAMID1234.com.example.rimiam";
+    vi.stubEnv("RIMIAM_IOS_CREDENTIAL_APP_ID", app);
+    const response = appleCredentialAssociation();
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(await response.json()).toEqual({ webcredentials: { apps: [app] } });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
 
 it("resumes the same invitation in an existing session, including a local OAuth return", () => {
   const token = "a".repeat(43);

@@ -27,6 +27,8 @@ Per F2-24 e F2-25 sono passati 11 scenari browser nella verifica conclusiva, su 
 
 ### Ticket precedenti che incidono ancora sulla beta
 
+**Secondo accesso e logo della login · locale.** Il campo email Web identifica l’account per il gestore password sia in accesso sia in registrazione. Il logo apre il repository GitHub del progetto in una scheda separata e preserva il modulo. Flutter richiede il salvataggio dopo la conferma della sessione sulla propria installazione. Verificati il rifiuto della password, l’uscita dal modulo e il cambio di installazione. Sul Web sono stati provati anche invito, recupero e nuovo accesso. Per il salvataggio reale su iPhone restano la firma della build, l’associazione al dominio pubblico e il collaudo con il portachiavi. Su Android resta il collaudo con il gestore password del telefono. [Istruzioni per la distribuzione e per il collaudo](../../mobile/README.md#password-al-secondo-accesso) · [Prove Web](../../tests/e2e/account-session.spec.ts)
+
 | Stato | Ticket e ambito |
 | --- | --- |
 | Correzioni già incluse nel Web rilasciato | Caricamento e recupero dei pannelli (F2-01/02), nome dello spazio (04), stella, domande sui file e link lunghi (05/09/10), attività proposte (06), ritmo e direttive di Emme (08/14), chat private (12), destinazione dei documenti (13), navigazione Indietro (15). Per i casi provati e gli ambienti vedere i riscontri del 26 e del 29 novembre qui sotto. |

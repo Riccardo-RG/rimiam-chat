@@ -9,10 +9,12 @@ import 'package:material_ui/material_ui.dart';
 import '../lib/account_entry.dart';
 import '../lib/api.dart';
 import '../lib/chat_journal.dart';
+import '../lib/installation.dart';
 import '../lib/social_signin.dart';
 
 class _Api extends RimiamApi {
-  _Api() : super(Uri.parse('https://rimiam.example.test'));
+  _Api([Uri? origin])
+    : super(origin ?? Uri.parse('https://rimiam.example.test'));
   final calls = <Map<String, dynamic>>[];
   final signIn = Completer<void>();
   @override
@@ -58,10 +60,67 @@ class _Vault implements DraftVault {
 }
 
 void main() {
+  Iterable<Object?> autofillFinishes(WidgetTester tester) => tester
+      .testTextInput
+      .log
+      .where((entry) => entry.method == 'TextInput.finishAutofillContext')
+      .map((entry) => entry.arguments);
+
+  for (final ownInstallation in [true, false]) {
+    testWidgets(
+      'only a confirmed password for the configured installation can be saved (own: $ownInstallation)',
+      (tester) async {
+        final api = _Api(
+          ownInstallation ? Uri.parse(defaultInstallation()) : null,
+        );
+        addTearDown(api.close);
+        var authenticated = false;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: AccountEntry(
+                  api: api,
+                  vault: _Vault(),
+                  callbacks: const Stream.empty(),
+                  changeInstallation: () {},
+                  authenticated: () async {
+                    authenticated = true;
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final password = find.widgetWithText(TextField, 'Password');
+        expect(
+          tester.widget<TextField>(password).autofillHints,
+          ownInstallation ? [AutofillHints.password] : null,
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Email'),
+          'giulia@example.test',
+        );
+        await tester.enterText(password, 'Una-password-fittizia');
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+        expect(autofillFinishes(tester), isNot(contains(true)));
+        api.signIn.complete();
+        await tester.pumpAndSettle();
+        expect(authenticated, isTrue);
+        expect(
+          autofillFinishes(tester).where((save) => save == true),
+          hasLength(ownInstallation ? 1 : 0),
+        );
+      },
+    );
+  }
+
   testWidgets(
     'registration, verification and recovery send only the specified account command',
     (tester) async {
-      final api = _Api();
+      final api = _Api(Uri.parse(defaultInstallation()));
       addTearDown(api.close);
       await tester.pumpWidget(
         MaterialApp(
@@ -121,6 +180,7 @@ void main() {
         {'action': 'request-password-reset', 'email': 'giulia@example.test'},
       ]);
       expect(find.textContaining('riceverai un’email'), findsOneWidget);
+      expect(autofillFinishes(tester), isNot(contains(true)));
     },
   );
 
@@ -130,7 +190,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 590);
       addTearDown(tester.view.reset);
-      final api = _Api();
+      final api = _Api(Uri.parse(defaultInstallation()));
       addTearDown(api.close);
       await tester.pumpWidget(
         MaterialApp(
@@ -173,6 +233,9 @@ void main() {
             .onPressed,
         isNotNull,
       );
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(autofillFinishes(tester), contains(false));
+      expect(autofillFinishes(tester), isNot(contains(true)));
     },
   );
 

@@ -9,12 +9,25 @@ import 'ios_simulator_sdk.dart';
 /// local drafts. The host is disposable. Dart sources stay in the repository.
 Future<void> main(List<String> args) async {
   final source = File.fromUri(Platform.script).parent.parent;
-  String? appId, output;
+  String? appId, output, passwordDomain;
   for (final arg in args) {
     if (arg.startsWith('--app-id=') && appId == null) {
       appId = arg.substring('--app-id='.length);
       if (!RegExp(r'^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$').hasMatch(appId)) {
         throw ArgumentError('Identificativo app non valido.');
+      }
+    } else if (arg.startsWith('--ios-password-domain=') &&
+        passwordDomain == null) {
+      passwordDomain = arg
+          .substring('--ios-password-domain='.length)
+          .toLowerCase();
+      final label = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
+      if (passwordDomain.length > 253 ||
+          !passwordDomain.contains('.') ||
+          !passwordDomain.split('.').every(label.hasMatch)) {
+        throw ArgumentError(
+          'Indica il solo dominio HTTPS per le password iOS.',
+        );
       }
     } else if (arg.startsWith('--output=') && output == null) {
       output = arg.substring('--output='.length);
@@ -22,7 +35,7 @@ Future<void> main(List<String> args) async {
         throw ArgumentError('Directory di destinazione vuota.');
     } else {
       throw ArgumentError(
-        'Opzioni consentite: --output=<directory>, --app-id=<identificativo>',
+        'Opzioni consentite: --output=<directory>, --app-id=<identificativo>, --ios-password-domain=<dominio>',
       );
     }
   }
@@ -163,9 +176,13 @@ Future<void> main(List<String> args) async {
     'CODE_SIGN_ENTITLEMENTS = Runner/LocalTest.entitlements;\n\t\t\t\t$bundle',
     3,
   );
+  final passwordEntitlement = passwordDomain == null
+      ? ''
+      : '<key>com.apple.developer.associated-domains</key>'
+            '<array><string>webcredentials:$passwordDomain</string></array>';
   await File('${host.path}/ios/Runner/LocalTest.entitlements').writeAsString(
     '<?xml version="1.0" encoding="UTF-8"?>\n'
-    '<plist version="1.0"><dict><key>keychain-access-groups</key><array/></dict></plist>\n',
+    '<plist version="1.0"><dict><key>keychain-access-groups</key><array/>$passwordEntitlement</dict></plist>\n',
   );
   await configurePushHost(host);
   await configureLegacyStorageHost(host);
