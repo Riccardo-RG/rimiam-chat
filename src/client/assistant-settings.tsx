@@ -356,6 +356,50 @@ function SettingsForm({
         }}
         onChange={() => setNotice("")}
       >
+        <label htmlFor={field + "conn"}>{uiText("Modello o agente")}</label>
+        <select
+          id={field + "conn"}
+          value={connectionId}
+          disabled={!editable || busy}
+          onChange={(e) => setConnection(e.target.value)}
+        >
+          {!selected && (
+            <option value={connectionId} disabled>
+              {uiText("Connessione non disponibile")}
+            </option>
+          )}
+          <ConnectionOptions connections={saved.connections} />
+        </select>
+        {selected && (
+          <p className={styles.hint}>
+            {selected.configured
+              ? uiText("Destinazione: {0}", String(selected.destination))
+              : uiText(
+                  "Connessione non configurata su questa installazione.",
+                )}{" "}
+            {selected.configured && connectionUsage(selected, uiText)}
+          </p>
+        )}
+        {(connectionId !== saved.connectionId || saved.needsReconfirmation) &&
+          selected?.configured && (
+            <p className={styles.hint}>
+              {uiText(
+                "Salvando, le nuove richieste e il contesto necessario saranno inviati a ",
+              )}
+              {selected.destination}.
+            </p>
+          )}
+        {saved.needsReconfirmation && (
+          <p role="status">
+            {editable
+              ? uiText(
+                  "La destinazione è cambiata. Controllala e salva per autorizzare le nuove richieste.",
+                )
+              : uiText(
+                  "La destinazione è cambiata. Chi ha creato lo spazio deve confermarla.",
+                )}
+          </p>
+        )}
         {isShared && (
           <p className={styles.hint}>
             {uiText(
@@ -432,50 +476,6 @@ function SettingsForm({
           <summary>{uiText("Regole fisse di RIMIAM")}</summary>
           <pre lang="en">{saved.baseInstructions}</pre>
         </details>
-        <label htmlFor={field + "conn"}>{uiText("Modello o agente")}</label>
-        <select
-          id={field + "conn"}
-          value={connectionId}
-          disabled={!editable || busy}
-          onChange={(e) => setConnection(e.target.value)}
-        >
-          {!selected && (
-            <option value={connectionId} disabled>
-              {uiText("Connessione non disponibile")}
-            </option>
-          )}
-          <ConnectionOptions connections={saved.connections} />
-        </select>
-        {selected && (
-          <p className={styles.hint}>
-            {selected.configured
-              ? uiText("Destinazione: {0}", String(selected.destination))
-              : uiText(
-                  "Connessione non configurata su questa installazione.",
-                )}{" "}
-            {selected.configured && connectionUsage(selected, uiText)}
-          </p>
-        )}
-        {(connectionId !== saved.connectionId || saved.needsReconfirmation) &&
-          selected?.configured && (
-            <p className={styles.hint}>
-              {uiText(
-                "Salvando, le nuove richieste e il contesto necessario saranno inviati a ",
-              )}
-              {selected.destination}.
-            </p>
-          )}
-        {saved.needsReconfirmation && (
-          <p role="status">
-            {editable
-              ? uiText(
-                  "La destinazione è cambiata. Controllala e salva per autorizzare le nuove richieste.",
-                )
-              : uiText(
-                  "La destinazione è cambiata. Chi ha creato lo spazio deve confermarla.",
-                )}
-          </p>
-        )}
         {editable &&
           !saved.connections.some(
             (c) => c.kind === "agent" && c.configured,

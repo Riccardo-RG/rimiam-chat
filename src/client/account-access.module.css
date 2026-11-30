@@ -7,43 +7,59 @@
   background: transparent;
   color: var(--ink);
 }
-.card h2 {
-  margin: clamp(18px, 2.5vw, 32px) 0 22px;
-  font: 400 clamp(2.1rem, 3.5vw, 3.2rem)/1.08 var(--editorial);
-  letter-spacing: -0.05em;
+.entryHeader {
+  margin-bottom: 1.1rem;
+  text-align: center;
+}
+.entryMark {
+  display: block;
+  width: clamp(4rem, 10vh, 5.1rem);
+  height: auto;
+  margin: 0 auto 0.8rem;
+  filter: saturate(1.14) brightness(1.08);
+}
+.entryHeader h1 {
+  margin: 0;
+  color: var(--ink);
+  font: 650 clamp(1.65rem, 3.6vw, 2.15rem)/1.12 var(--display);
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.purpose {
+  max-inline-size: 38ch;
+  margin: 0.65rem auto 0.2rem;
+  color: var(--soft-ink);
+  font-size: 0.92rem;
+  line-height: 1.5;
+  text-wrap: balance;
 }
 .mode {
-  display: flex;
-  gap: 24px;
-  border-bottom: 1px solid var(--line);
+  margin: 0.2rem 0 0;
+  font-size: 0.89rem;
+  line-height: 1.45;
+  color: var(--muted);
 }
 .mode button {
-  min-height: 40px;
   margin: 0;
-  padding: 8px 1px;
+  padding: 0 0.2rem;
   border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
+  border-radius: 4px;
   background: transparent;
-  color: var(--muted);
-  font-size: 0.875rem;
-  font-weight: 550;
-}
-.mode button[aria-pressed="true"] {
-  border-color: var(--accent);
-  color: var(--accent);
+  color: var(--ink);
+  font-size: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .intro,
 .help,
 .feedback,
-.links,
-.legal {
+.links {
   font-size: 0.875rem;
   line-height: 1.65;
 }
 .intro,
-.help,
-.legal {
+.help {
   color: var(--muted);
 }
 .intro {
@@ -67,7 +83,7 @@
   margin: 7px 0 20px;
   padding: 12px 14px;
   border: 1px solid var(--control-line);
-  border-radius: 5px;
+  border-radius: 9px;
   background: var(--white);
   color: var(--ink);
   font-size: 1rem;
@@ -81,7 +97,7 @@
 .provider {
   width: 100%;
   margin: 0;
-  border-radius: 5px;
+  border-radius: 9px;
   font-size: 0.9375rem;
   font-weight: 600;
 }
@@ -130,7 +146,7 @@
   gap: 0;
   margin: 7px 0 20px;
   border: 1px solid var(--control-line);
-  border-radius: 5px;
+  border-radius: 9px;
   background: var(--white);
 }
 .password input {
@@ -138,13 +154,13 @@
   flex: 1;
   margin: 0;
   border: 0;
-  border-radius: 4px 0 0 4px;
+  border-radius: 8px 0 0 8px;
 }
 .password button {
   background: transparent;
   color: var(--muted);
   border: 0;
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 8px 8px 0;
   margin: 0;
   padding-inline: 12px;
   font-size: var(--type-caption);
@@ -152,13 +168,17 @@
 }
 .links {
   display: flex;
-  gap: 10px 18px;
+  gap: 0 18px;
+  justify-content: center;
   flex-wrap: wrap;
-  margin: 22px 0 0;
+  margin: 12px 0 0;
   font-size: var(--type-caption);
 }
-.links a,
-.legal a {
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--muted);
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
 }
@@ -179,18 +199,6 @@
   color: var(--danger);
   font-size: 0.875rem;
   line-height: 1.65;
-}
-.legal {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
-  margin: 26px 0 0;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
-  font-size: var(--type-caption);
-}
-.legal a {
-  color: var(--muted);
 }
 .recovery {
   width: min(100%, 1080px);
@@ -246,17 +254,7 @@
   .recoveryHeader {
     align-items: flex-start;
   }
-  .links {
-    flex-direction: column;
-    gap: 12px;
-  }
 }
-.card h2 {
-  font-weight: 650;
-  font-size: clamp(1.9rem, 3vw, 2.8rem);
-  letter-spacing: -0.052em;
-}
-
 .providerStatus {
   margin: 12px 0 20px;
   color: var(--muted);

@@ -1,5 +1,33 @@
 # RIMIAM · registro della fase 2
 
+## Dopo il deploy Web del 30 novembre 2026
+
+Il riferimento è il commit Web `54ff5e1`. Il 30 novembre l’endpoint pubblico `/api/release` ha restituito `c429245f-0517-4b5e-9321-d148221d1a84`, lo stesso ID del rilascio verificato. Il worker usa `e58b07d` e lo schema è alla migrazione 076. I sorgenti Flutter del 30 novembre sono su GitHub con CI superata. La distribuzione sui telefoni è una fase separata. [Registro Railway](RAILWAY_DEPLOYMENT.md#current-setup)
+
+### Ticket nuovi rispetto al rilascio
+
+| Ticket | Stato al 30 novembre | Cosa verificare o decidere |
+| --- | --- | --- |
+| F2-23 · Diario | Proposta registrata. Nei Documenti esiste già «Nuova nota». | Definire perché una persona tornerebbe nel Diario. Un primo uso da valutare con Riccardo è ritrovare per giorno gli appunti personali, partendo dalle note esistenti. Restano da decidere il rapporto con i Documenti e l’eventuale condivisione nello spazio. |
+| F2-24 · Accesso Web e presentazione bilingue | Sviluppato sul ramo locale. | Accesso e registrazione in un’unica colonna, marchio in evidenza, frase italiana e inglese sul lavoro del team e l’uso facoltativo dell’AI. Google compare quando il servizio è abilitato nell’ambiente. Il collaudo locale con il provider di prova copre la partenza del flusso e la destinazione di rientro. |
+| F2-25 · Chat dello spazio utilizzabile senza agente | Sviluppato sul Web locale. Il contratto esistente copre connessioni, disponibilità e ruolo del creatore. | Senza connessione, «Invia» manda il testo al gruppo. «AI da collegare» apre una spiegazione e le impostazioni dello spazio. Il creatore può scegliere una connessione abilitata, il membro può consultarla. Dopo il salvataggio ricompare «Chiedi a Emme» e la bozza si conserva. Percorso verificato con due account di prova. L’equivalente Flutter resta da verificare. [Prova browser](../../tests/e2e/chat-mobile-ask.spec.ts) |
+| F2-26 · Un agente esterno consulta RIMIAM | Proposta tecnica. Serve un server MCP in RIMIAM. | La prima prova proposta è leggere da Codex l’obiettivo e le decisioni di uno spazio di prova con le autorizzazioni della persona che collega l’account. Provare anche l’accesso revocato. Ogni futura scrittura richiede un’azione esplicita e attribuibile. |
+| F2-27 · Emme usa strumenti esterni o personali | Proposta tecnica. Serve un client MCP in RIMIAM. | Iniziare con una singola risorsa in lettura. Per una risorsa sul computer, sperimentare un collegamento locale attivato dalla persona, limitato alla cartella scelta e revocabile. Una variante da approfondire è delegare a Codex un compito da quel computer. Il suo app server ha un protocollo proprio ed è sperimentale. [Guida ufficiale di Codex](https://learn.chatgpt.com/docs/mcp-server) |
+
+F2-26 e F2-27 sono indipendenti. Il pannello attuale permette al creatore di scegliere un modello o un agente HTTP già registrato dal gestore. L’agente riceve il contesto autorizzato e restituisce un contributo secondo `rimiam.contribution.v1`. L’implementazione attuale non espone né consuma strumenti MCP. [Connessioni disponibili](ASSISTANT_CONNECTIONS.md#independent-agent-protocol) · [Architettura MCP](https://modelcontextprotocol.io/docs/learn/architecture)
+
+Per F2-24 e F2-25 sono passati 11 scenari browser nella verifica conclusiva, su PostgreSQL locale con account di prova e connessioni AI e OAuth di test. Nell’anteprima in italiano a 390 × 844 e in inglese a 1440 × 900 la frase era visibile senza scorrimento orizzontale o errori JavaScript. La configurazione pubblica della beta indica Google abilitato, quella locale lo indica disabilitato.
+
+### Ticket precedenti che incidono ancora sulla beta
+
+| Stato | Ticket e ambito |
+| --- | --- |
+| Correzioni già incluse nel Web rilasciato | Caricamento e recupero dei pannelli (F2-01/02), nome dello spazio (04), stella, domande sui file e link lunghi (05/09/10), attività proposte (06), ritmo e direttive di Emme (08/14), chat private (12), destinazione dei documenti (13), navigazione Indietro (15). Per i casi provati e gli ambienti vedere i riscontri del 26 e del 29 novembre qui sotto. |
+| Implementazione verificata, collaudi su telefoni ancora aperti | Prestazioni (F2-03), tastiera e invio al gruppo o a Emme (11/16), apertura delle notifiche (17), allegati e rete instabile (18/19), telefono del profilo con prefisso e rifiuto delle lettere (22). Restano le misure su hardware, l’accessibilità con VoiceOver e TalkBack e la consegna effettiva delle notifiche a due telefoni. |
+| In attesa di un riscontro esterno | Registrazione e recupero superano le prove con posta locale. Per l’email segnalata manca l’esito di consegna in casella. |
+| Rinviati per scelta | Apertura di Google Calendar a chiunque e distribuzione di una beta Flutter su telefoni fisici, incluso TestFlight per iPhone. La registrazione Microsoft resta rinviata. |
+| Proposte aperte precedenti | Collegamento di un abbonamento personale (F2-07), ricezione dal menu «Condividi» di un’altra app (parte di F2-18), biometria (20) e scorciatoie per Oggi (21). |
+
 ## Google Calendar · collegamento bloccato per chi non è tester
 
 **Aperto. Riccardo ha confermato il rinvio il 29 novembre 2026.** Nella beta, dopo «Collega calendario», Google mostra `403 access_denied` e indica che l’app è in fase di test. La segnalazione riguarda il collegamento del calendario personale. [Segnalazione e orario dello screenshot](../design/reviews/2026-11-19-web/INTERVISTA.md#segnalazioni-web-del-21-novembre-2026--condivisi-e-partecipanti)

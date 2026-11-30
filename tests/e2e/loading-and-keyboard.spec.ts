@@ -52,7 +52,8 @@ test("returning Home waits for a throttled session read and recovers other tempo
     name: "Elenco degli spazi disponibili",
   });
   const login = page.getByRole("button", {
-    name: "Accedi con un account esistente",
+    name: "Accedi",
+    exact: true,
   });
   const sessionRoute = "**/api/auth/get-session*";
   const headers = { "content-type": "application/json", "x-retry-after": "1" };

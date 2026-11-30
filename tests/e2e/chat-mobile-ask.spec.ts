@@ -17,6 +17,9 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
     await register(page, "Fabio", crypto.randomUUID() + "@example.test");
     const group = "Studio " + crypto.randomUUID();
     await fillWorkspaceName(page, group);
+    await page
+      .getByLabel("Modello o agente dello spazio")
+      .selectOption("test-agent");
     await page.getByRole("button", { name: "Crea spazio", exact: true }).tap();
     await expect(
       page.getByRole("heading", { name: group, exact: true }),
@@ -163,9 +166,9 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
         workspaceId,
         expectedActorId: session.user.id,
         expectedRevision: settings.revision,
-        connectionId: "default",
+        connectionId: settings.connectionId,
         connectionRevision: settings.connections.find(
-          (c: { id: string }) => c.id === "default",
+          (c: { id: string }) => c.id === settings.connectionId,
         ).revision,
         displayName: "Luce",
         instructions: "",
@@ -194,6 +197,110 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
   }
 });
 
+test("a space can chat without AI and its creator can connect the assistant without losing a draft", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120000);
+  const guest = await browser.newPage();
+  try {
+    // In runs that enable the optional test model, simulate its disconnection.
+    // Keep the real scope, permissions, catalog alternatives and saves.
+    if (process.env.MIRIAM_E2E_CONSULTATION_MODEL === "true") {
+      for (const participant of [page, guest])
+        await participant.route(
+          "**/api/v1/assistant-settings?workspaceId=*",
+          async (route) => {
+            const response = await route.fetch();
+            const view = await response.json();
+            for (const connection of view.connections)
+              if (connection.id === "default") connection.configured = false;
+            await route.fulfill({ response, json: view });
+          },
+        );
+    }
+    await register(page, "Ada", crypto.randomUUID() + "@example.test");
+    const name = "Spazio senza AI " + crypto.randomUUID();
+    await fillWorkspaceName(page, name);
+    await page.getByRole("button", { name: "Crea spazio", exact: true }).tap();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+    await joinTestWorkspace(page, guest, name, "Leo");
+    const posted: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST" && request.url().endsWith("/commands")) {
+        const command = request.postDataJSON()?.command;
+        if (command?.type === "message.send") posted.push(command.content);
+      }
+    });
+    const editor = page.getByRole("textbox", {
+      name: "Messaggio",
+      exact: true,
+    });
+    const setup = page.getByRole("button", {
+      name: "AI da collegare",
+      exact: true,
+    });
+    const popup = page.getByRole("dialog", {
+      name: "AI da collegare",
+      exact: true,
+    });
+    await editor.tap();
+    await setup.tap();
+    await expect(popup).toContainText("La chat funziona anche senza AI");
+    await popup.getByRole("button", { name: "Chiudi" }).tap();
+    await editor.fill("Il gruppo può già scrivere.");
+    await page.getByRole("button", { name: "Invia", exact: true }).tap();
+    await expect(guest.locator(".messages")).toContainText(
+      "Il gruppo può già scrivere.",
+    );
+
+    await guest
+      .getByRole("textbox", { name: "Messaggio", exact: true })
+      .click();
+    await guest
+      .getByRole("button", { name: "AI da collegare", exact: true })
+      .click();
+    const guestPrompt = guest.getByRole("dialog", {
+      name: "AI da collegare",
+      exact: true,
+    });
+    await expect(guestPrompt).toContainText("Solo chi ha creato lo spazio");
+    await guestPrompt
+      .getByRole("button", { name: "Apri impostazioni dello spazio" })
+      .click();
+    await expect(
+      guest.getByLabel("Modello o agente", { exact: true }),
+    ).toBeDisabled();
+    await guest
+      .getByRole("dialog")
+      .getByRole("button", { name: "Chiudi" })
+      .click();
+
+    await editor.fill("Una domanda ancora in bozza");
+    await setup.tap();
+    await popup.getByRole("button", { name: "Scegli modello o agente" }).tap();
+    const settings = page.getByRole("dialog", { name: "Configura Emme" });
+    const selector = settings.getByLabel("Modello o agente", { exact: true });
+    await expect(selector).toBeInViewport();
+    await selector.selectOption("test-agent");
+    await settings.getByRole("button", { name: "Salva impostazioni" }).tap();
+    await expect(settings.getByRole("status")).toHaveText(
+      "Impostazioni salvate.",
+    );
+    await settings.getByRole("button", { name: "Chiudi" }).tap();
+    await editor.tap();
+    await expect(editor).toHaveValue("Una domanda ancora in bozza");
+    await expect(
+      page.getByRole("button", { name: "Chiedi a Emme", exact: true }),
+    ).toBeEnabled();
+    expect(posted).toEqual(["Il gruppo può già scrivere."]);
+  } finally {
+    await guest.close();
+  }
+});
+
 test.describe("Short desktop window", () => {
   test.use({
     viewport: { width: 390, height: 440 },
@@ -206,6 +313,9 @@ test.describe("Short desktop window", () => {
     await register(page, "Adele", crypto.randomUUID() + "@example.test");
     const name = "Studio finestra bassa";
     await fillWorkspaceName(page, name);
+    await page
+      .getByLabel("Modello o agente dello spazio")
+      .selectOption("test-agent");
     await page
       .getByRole("button", { name: "Crea spazio", exact: true })
       .click();

@@ -38,6 +38,9 @@
   padding: 1rem 1.2rem 1.25rem;
   overflow-wrap: anywhere;
 }
+.noticeReason {
+  margin: 0 0 1rem;
+}
 .scope {
   display: block;
   margin: 0 0 0.9rem;

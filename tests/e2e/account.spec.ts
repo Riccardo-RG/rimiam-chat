@@ -33,20 +33,15 @@ test("a new invitee verifies, explicitly joins, recovers access and invalidates 
     });
     await owner.goto("/");
     await expect(
-      owner.getByRole("heading", { name: "Entra in RIMIAM", exact: true }),
+      owner.getByRole("heading", {
+        level: 1,
+        name: "Accedi a RIMIAM",
+        exact: true,
+      }),
     ).toBeVisible();
-    const coverTitle = owner.getByRole("heading", {
-      name: "La chat di progetto.",
-    });
-    for (const colorScheme of ["dark", "light"] as const) {
-      await owner.emulateMedia({ colorScheme });
-      await expect(coverTitle).toHaveCSS(
-        "color",
-        await coverTitle.evaluate(
-          (node) => getComputedStyle(node.parentElement!).color,
-        ),
-      );
-    }
+    await expect(
+      owner.getByRole("link", { name: "Regole della beta ↗" }),
+    ).toHaveAttribute("href", "/beta");
     await owner.screenshot({ path: info.outputPath("web-account-access.png") });
     await owner
       .getByRole("button", { name: "Crea un account", exact: true })

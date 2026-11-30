@@ -69,6 +69,11 @@ test("an English phone gets English on first visit and can choose Italian before
     await page.goto("/");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(
+      page.getByText(
+        "Achieve goals as a team, talk to people, use AI when you need it, and organize your life and work.",
+      ),
+    ).toBeVisible();
+    await expect(
       page.getByRole("button", { name: "Sign in", exact: true }).first(),
     ).toBeVisible();
     await page
@@ -86,7 +91,12 @@ test("an English phone gets English on first visit and can choose Italian before
       .getByRole("combobox", { name: "Language", exact: true })
       .selectOption("it");
     await expect(
-      page.getByRole("heading", { name: "Entra in RIMIAM" }),
+      page.getByRole("heading", { name: "Accedi a RIMIAM" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(
+        "Realizza obiettivi in team, parla con le persone, utilizza l'AI quando ti serve, organizza la tua vita e il tuo lavoro.",
+      ),
     ).toBeVisible();
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("lang", "it");

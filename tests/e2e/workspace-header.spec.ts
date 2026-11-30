@@ -79,10 +79,13 @@ test("workspace activity keeps tablet controls reachable and mobile conversation
         parseFloat(getComputedStyle(el).lineHeight),
     ),
   ).toBeLessThanOrEqual(2.05);
-  const desktopStatus = page.locator(".composer-availability");
-  await expect(desktopStatus).toHaveText("Emme non disponibile");
+  const connectionAction = page.getByRole("button", {
+    name: "AI da collegare",
+    exact: true,
+  });
+  await expect(connectionAction).toBeEnabled();
   expect(
-    await desktopStatus.evaluate((element) => {
+    await connectionAction.locator("span").evaluate((element) => {
       const text = document.createRange();
       text.selectNodeContents(element);
       return new Set(
@@ -135,7 +138,7 @@ test("workspace activity keeps tablet controls reachable and mobile conversation
   await expect(trigger).toHaveAccessibleDescription(/Emme non disponibile/);
   const editor = page.getByRole("textbox", { name: "Messaggio", exact: true });
   await editor.focus();
-  await expect(desktopStatus).toHaveCount(0);
+  await expectControl(connectionAction);
   await expectControl(page.getByRole("button", { name: "Invia", exact: true }));
   await trigger.click();
   await expect(

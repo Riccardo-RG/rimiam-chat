@@ -1,4 +1,5 @@
 {
+  "Realizza obiettivi in team, parla con le persone, utilizza l'AI quando ti serve, organizza la tua vita e il tuo lavoro.": "Achieve goals as a team, talk to people, use AI when you need it, and organize your life and work.",
   "Connessione inattiva. Nessun consumo.": "Connection inactive. No usage.",
   "L’uso è a carico dell’account API configurato per questa installazione. Gli abbonamenti personali alla chat sono separati.": "Usage is billed to the API account configured for this installation. Personal chat subscriptions are separate.",
   "Le richieste usano il server Ollama scelto dal gestore. I costi dipendono da chi ospita il modello.": "Requests use the configured Ollama server. Costs depend on who hosts the model.",
@@ -40,6 +41,8 @@
   " · omonimo, usa l’email": " · same name, use the email address",
   "(facoltativo)": "(optional)",
   ", e riavvia Web e worker. Le chiavi restano sul server.": ", then restarts the web app and worker. Keys stay on the server.",
+  "Hai già un account?": "Already have an account?",
+  "Non hai un account?": "Don’t have an account?",
   "Accedi": "Sign in",
   "Accedi all’app RIMIAM": "Sign in to the RIMIAM app",
   "Accedi con": "Sign in with",

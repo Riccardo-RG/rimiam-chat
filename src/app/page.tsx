@@ -7,8 +7,10 @@ import {
 
 import { ChatSketch } from "@/client/chat-sketch";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { WorkspaceIcon } from "@/client/workspace-icon";
+import { WorkspaceAssistantAction } from "@/client/workspace-assistant-action";
 import { LoadingStatus } from "@/client/loading-status";
 import { SessionUnavailable } from "@/client/session-unavailable";
 import {
@@ -672,7 +674,10 @@ function WorkspaceApp({
             ? currentAssistant
             : undefined
         }
-        close={() => setAssistantScope(null)}
+        close={() => {
+          setAssistantScope(null);
+          if (assistantSettings.error) assistantSettings.retry();
+        }}
         onSaved={assistantSettings.retry}
         onScope={setAssistantScope}
       />
@@ -1519,28 +1524,7 @@ function WorkspaceApp({
   if (!session)
     return (
       <main className={entryStyles.access}>
-        <div className={entryStyles.cover}>
-          <button
-            type="button"
-            className={entryStyles.signature}
-            aria-label={uiText("RIMIAM — Home")}
-            onClick={() => choose("")}
-          >
-            <BrandSignature />
-          </button>
-          <div className={entryStyles.coverText}>
-            <h1>{uiText("La chat di progetto.")}</h1>
-            <p>
-              {uiText(
-                "Parla con il tuo gruppo. Con Emme puoi ritrovare una decisione, confrontare le fonti e riprendere il lavoro da dove l’avete lasciato.",
-              )}
-            </p>
-          </div>
-        </div>
         <div className={entryStyles.accessPane}>
-          <div className={entryStyles.appearance}>
-            <AppearanceControl />
-          </div>
           {isPending && (
             <LoadingStatus label={uiText("Verifica della sessione…")} />
           )}
@@ -1559,6 +1543,28 @@ function WorkspaceApp({
             />
           </div>
         </div>
+        <footer className={entryStyles.accessFooter}>
+          <div className={entryStyles.footerLinks}>
+            <Link href="/beta" target="_blank" rel="noopener noreferrer">
+              {uiText("Regole della beta ↗")}
+            </Link>
+            <Link
+              href="/connessioni-e-dati"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {uiText("Account, calendari e dati ↗")}
+            </Link>
+            {localMail && (
+              <Link href="/local-mail">
+                {uiText("Casella email locale di sviluppo")}
+              </Link>
+            )}
+          </div>
+          <div className={entryStyles.appearance}>
+            <AppearanceControl />
+          </div>
+        </footer>
       </main>
     );
   const navigationToggle = (
@@ -3683,30 +3689,13 @@ function WorkspaceApp({
                             open={() => composerInput.current?.showActions()}
                           />
                           <ConversationAudioActions />
-                          {emmeUnconfigured && !compactActivity && (
-                            <span
-                              className="composer-availability"
-                              role="status"
-                            >
-                              {assistantName}
-                              {uiText(" non disponibile")}
-                            </span>
-                          )}
                           <div className="composer-delivery">
-                            {" "}
-                            <button
-                              type="submit"
-                              className="quiet ask-miriam composer-ask"
-                              data-target="miriam"
-                              title={[
-                                uiText("Chiedi a {0}", assistantName),
-                                activeConnection &&
-                                  connectionUsage(activeConnection, uiText),
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                              disabled={
-                                busy ||
+                            <WorkspaceAssistantAction
+                              key={workspaceId}
+                              settings={currentAssistant}
+                              readFailed={Boolean(assistantSettings.error)}
+                              busy={busy}
+                              sendDisabled={
                                 attachments.preparing ||
                                 !canContribute ||
                                 !focusWritable ||
@@ -3714,13 +3703,13 @@ function WorkspaceApp({
                                 feedbackDraft !== null ||
                                 !messageDraft.text.trim()
                               }
-                            >
-                              <WorkspaceIcon name="spark" />
-                              <span>
-                                {uiText("Chiedi a ")}
-                                {assistantName}
-                              </span>
-                            </button>
+                              configure={() =>
+                                setAssistantScope({
+                                  workspaceId,
+                                  name: snapshot.workspace.name,
+                                })
+                              }
+                            />
                             <button
                               type="submit"
                               data-primary-send

@@ -2479,22 +2479,6 @@ button.goal-compass > .nav-icon:last-child {
     --reading-width: 780px;
   }
 }
-.composer-availability {
-  display: inline-flex;
-  white-space: nowrap;
-  align-items: center;
-  gap: 5px;
-  margin-inline-start: auto;
-  color: var(--muted);
-  font-size: var(--type-caption);
-}
-.composer-availability::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-}
 .composer-field textarea::placeholder {
   color: var(--muted);
   opacity: 1;
@@ -2549,9 +2533,6 @@ button.goal-compass > .nav-icon:last-child {
   .workspace[data-short-composer] .composer-field textarea {
     height: 44px;
     max-height: 44px;
-  }
-  .workspace[data-short-composer] .composer-availability {
-    display: none;
   }
   /* Keep the full writing line above its controls, including a short iOS keyboard viewport. */
   .workspace[data-short-composer] > :not(.workspace-stage) {
@@ -2732,6 +2713,11 @@ body {
 }
 .workspace .conversation-composer :is(.composer-ask, .composer-ask:hover) {
   color: var(--voice);
+}
+.workspace .conversation-composer .composer-ask[data-connection-notice] {
+  color: var(--attention);
+  background: var(--attention-surface);
+  border-radius: 2rem;
 }
 .layer-dialog::backdrop,
 .invitation-dialog::backdrop {

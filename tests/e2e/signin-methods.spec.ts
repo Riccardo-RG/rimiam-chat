@@ -26,10 +26,8 @@ test("signed-out login and signed-in linking show the real provider state and ke
   ] as const;
   if (!configured) {
     await expect(
-      page.getByText("L’accesso con Google e Microsoft non è ancora attivo.", {
-        exact: false,
-      }),
-    ).toBeVisible();
+      page.getByRole("button", { name: "Accedi", exact: true }),
+    ).toBeEnabled();
     await expect(
       page.getByRole("button", { name: /Continua con/ }),
     ).toHaveCount(0);
@@ -117,10 +115,8 @@ test("email login stays available when the sign-in configuration must be retried
     ).toBeVisible();
   else
     await expect(
-      page.getByText("L’accesso con Google e Microsoft non è ancora attivo.", {
-        exact: false,
-      }),
-    ).toBeVisible();
+      page.getByRole("button", { name: "Accedi", exact: true }),
+    ).toBeEnabled();
 });
 
 test("device identity start and verified account linking use the configured provider and the same member", async ({

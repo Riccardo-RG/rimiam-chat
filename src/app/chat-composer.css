@@ -117,11 +117,6 @@
   .workspace .composer-dock:not([data-editing]) .conversation-composer {
     padding-block: 0;
   }
-  .workspace .composer-availability {
-    flex: 1;
-    min-width: 0;
-    line-height: 1.2;
-  }
 }
 /* A portrait phone with its keyboard up can have less than 320px of content
    height. Yield the two-row header while the person is actually composing. */

@@ -93,12 +93,10 @@ it("exposes Google only when configured and keeps invitation acceptance separate
   expect(enabled).toContain("Continua con Google");
   expect(disabled).toContain("Accedi per aprire l’invito");
   expect(disabled).not.toContain("Continua con Google");
-  expect(disabled).toContain(
-    "L’accesso con Google e Microsoft non è ancora attivo",
-  );
+  expect(disabled).not.toContain("Microsoft");
+  expect(disabled).not.toContain("Google");
   expect(enabled).toContain("leggere e accettare l’invito");
   expect(enabled).toContain("returnTo=%2F%3Finvite%3D");
-  expect(enabled).toContain('href="/beta"');
   expect(disabled).toContain('type="email"');
   expect(disabled).toContain('autoComplete="current-password"');
 });

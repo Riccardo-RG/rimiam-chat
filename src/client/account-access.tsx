@@ -10,6 +10,7 @@ import {
   type Ref,
 } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { auth } from "./auth-client";
 import { IdentityProviderMark } from "./identity-provider-mark";
 import {
@@ -236,38 +237,45 @@ export function AccountAccess({
       aria-labelledby="account-title"
       aria-busy={Boolean(busy)}
     >
-      <div
-        className={styles.mode}
-        role="group"
-        aria-label={uiText("Modalità di accesso")}
-      >
-        <button
-          type="button"
-          aria-label={uiText("Accedi con un account esistente")}
-          aria-pressed={!signup}
-          disabled={Boolean(busy)}
-          onClick={() => chooseMode(false)}
-        >
-          {uiText("Accedi")}
-        </button>
-        <button
-          type="button"
-          aria-pressed={signup}
-          disabled={Boolean(busy)}
-          onClick={() => chooseMode(true)}
-        >
-          {uiText("Crea un account")}
-        </button>
-      </div>
-      <h2 id="account-title">
-        {invited
-          ? signup
-            ? uiText("Crea un account per aprire l’invito")
-            : uiText("Accedi per aprire l’invito")
-          : signup
-            ? uiText("Crea il tuo account")
-            : uiText("Entra in RIMIAM")}
-      </h2>
+      <header className={styles.entryHeader}>
+        <Image
+          className={styles.entryMark}
+          src="/brand/rimiam-mark.svg"
+          alt=""
+          width={88}
+          height={88}
+          unoptimized
+          loading="eager"
+        />
+        <h1 id="account-title">
+          {invited
+            ? signup
+              ? uiText("Crea un account per aprire l’invito")
+              : uiText("Accedi per aprire l’invito")
+            : signup
+              ? uiText("Crea il tuo account")
+              : uiText("Accedi a RIMIAM")}
+        </h1>
+        {!invited && !signup && (
+          <p className={styles.purpose}>
+            {uiText(
+              "Realizza obiettivi in team, parla con le persone, utilizza l'AI quando ti serve, organizza la tua vita e il tuo lavoro.",
+            )}
+          </p>
+        )}
+        <p className={styles.mode}>
+          {signup
+            ? uiText("Hai già un account?")
+            : uiText("Non hai un account?")}{" "}
+          <button
+            type="button"
+            disabled={Boolean(busy)}
+            onClick={() => chooseMode(!signup)}
+          >
+            {signup ? uiText("Accedi") : uiText("Crea un account")}
+          </button>
+        </p>
+      </header>
       {signup && (
         <p className={styles.intro}>
           {googleAvailable || microsoftAvailable
@@ -321,19 +329,6 @@ export function AccountAccess({
           </button>
         </div>
       )}
-      {providerConfig === "ready" &&
-        (!googleAvailable || !microsoftAvailable) && (
-          <p className={styles.providerStatus}>
-            {!googleAvailable && !microsoftAvailable
-              ? uiText(
-                  "L’accesso con Google e Microsoft non è ancora attivo. Puoi usare email e password.",
-                )
-              : uiText(
-                  "L’accesso con {0} non è ancora attivo.",
-                  String(googleAvailable ? "Microsoft" : "Google"),
-                )}
-          </p>
-        )}
       {(googleAvailable || microsoftAvailable) && (
         <div className={styles.divider}>{uiText("oppure con email")}</div>
       )}
@@ -438,25 +433,6 @@ export function AccountAccess({
           {uiText("Reinvia verifica email")}
         </Link>
       </div>
-      <p className={styles.legal}>
-        <Link href="/beta" target="_blank" rel="noopener noreferrer">
-          {uiText("Regole della beta ↗")}
-        </Link>
-        <Link
-          href="/connessioni-e-dati"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {uiText("Account, calendari e dati ↗")}
-        </Link>
-      </p>
-      {localMail && (
-        <p className={styles.help}>
-          <Link href="/local-mail">
-            {uiText("Casella email locale di sviluppo")}
-          </Link>
-        </p>
-      )}
     </section>
   );
 }
