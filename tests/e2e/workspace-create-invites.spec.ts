@@ -2,7 +2,13 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./backend-fixture";
 import { pool } from "../../src/server/db";
 import { decryptAccountLink } from "../../src/server/account-delivery";
-import { fillWorkspaceName, openMessageComposer, register } from "./helpers";
+import {
+  fillWorkspaceName,
+  openMessageComposer,
+  openWithSession,
+  register,
+  reloadWithSession,
+} from "./helpers";
 
 test.use({ hasTouch: true });
 
@@ -134,10 +140,10 @@ test("two verified people create spaces with an email invitation and then their 
         .click();
     }
 
-    await owner.goto("/");
+    await openWithSession(owner, "/");
     await expect(
       owner.getByRole("region", { name: "Elenco degli spazi disponibili" }),
-    ).toBeVisible({ timeout: 75000 });
+    ).toBeVisible();
     await owner
       .getByRole("button", { name: "Crea un nuovo spazio", exact: true })
       .click();
@@ -278,7 +284,7 @@ test("a lost creation response recovers the original workspace and its single in
     .getByRole("button", { name: "Crea spazio e invita", exact: true })
     .click();
   await expect.poll(() => committed).toBe(true);
-  await page.reload();
+  await reloadWithSession(page);
   const pending = page.getByRole("region", {
     name: "Operazioni da verificare",
   });
@@ -330,7 +336,7 @@ test("several incoming invitations leave the mobile Home and chat readable", asy
     route.fulfill({ json: { invitations } }),
   );
   for (const path of ["/", original.pathname + original.search]) {
-    await page.goto(path);
+    await openWithSession(page, path);
     const inbox = page.getByRole("region", { name: "Inviti ricevuti" });
     const toggle = inbox.getByRole("button", { name: "Mostra 2 inviti" });
     await expect(toggle).toBeVisible();

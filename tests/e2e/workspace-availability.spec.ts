@@ -2,8 +2,11 @@ import { test, expect } from "./backend-fixture";
 import {
   fillWorkspaceName,
   messageComposer,
+  navigateWithSession,
   openMessageComposer,
+  openWithSession,
   register,
+  reloadWithSession,
 } from "./helpers";
 
 test("a tool that fails to load leaves the existing chat draft usable", async ({
@@ -71,7 +74,7 @@ test("Home distinguishes pending and failed reads from an empty list, and connec
     else await route.continue();
   });
   try {
-    await page.reload();
+    await reloadWithSession(page);
     const list = page.getByRole("region", { name: "Elenco degli spazi" });
     await expect(list.getByRole("status")).toHaveText(
       "Caricamento dei tuoi spazi…",
@@ -216,7 +219,7 @@ test("invitation and list retries preserve the selected Workspace, and a real lo
     expect(invitation.ok()).toBe(true);
     const { token } = await invitation.json();
     // Changing accounts on an invitation must retain the URL without disclosing its recipient.
-    await owner.goto(`/?invite=${token}`);
+    await openWithSession(owner, `/?invite=${token}`);
     const denied = owner.getByRole("region", { name: "Invito allo spazio" });
     await expect(denied.getByRole("alert")).toContainText("email invitata");
     await expect(denied).not.toContainText(guestEmail);
@@ -227,14 +230,16 @@ test("invitation and list retries preserve the selected Workspace, and a real lo
         exact: true,
       }),
     ).not.toBeVisible();
-    await denied
-      .getByRole("button", { name: "Accedi con un altro account" })
-      .click();
+    await navigateWithSession(owner, () =>
+      denied
+        .getByRole("button", { name: "Accedi con un altro account" })
+        .click(),
+    );
     await expect(
       owner.getByRole("heading", { name: "Accedi per aprire l’invito" }),
     ).toBeVisible();
     expect(new URL(owner.url()).searchParams.get("invite")).toBe(token);
-    await owner.goto("/?invite=incompleto");
+    await openWithSession(owner, "/?invite=incompleto");
     await expect(
       owner.getByRole("heading", { name: "Link d’invito incompleto" }),
     ).toBeVisible();
@@ -291,7 +296,10 @@ test("invitation and list retries preserve the selected Workspace, and a real lo
         await route.continue();
       }
     });
-    await guest.goto(`/?returnTo=${encodeURIComponent(`/?invite=${token}`)}`);
+    await openWithSession(
+      guest,
+      `/?returnTo=${encodeURIComponent(`/?invite=${token}`)}`,
+    );
     const invitationRead = guest.getByRole("region", {
       name: "Invito allo spazio",
     });
