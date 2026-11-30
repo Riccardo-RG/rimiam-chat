@@ -6,7 +6,7 @@
 
 People and Emme work in a shared Conversation. The server preserves sources, accepted information, decisions, tasks and work results as distinct, inspectable records. A model can propose a change; it cannot turn its interpretation into another person's consent or permission to act.
 
-**Web beta · 26 November 2026.** Railway runs the Web app and worker from commit `e58b07d` with database migration 076. The release check confirmed worker readiness and authenticated access boundaries. [Open the beta](https://rimiam-chat-web-production.up.railway.app/) · [Deployment record](docs/development/RAILWAY_DEPLOYMENT.md#current-setup).
+**Web beta · 30 November 2026.** Railway serves the bilingual sign-in and workspace AI connection update from `f82d6c5`. The worker runs `e58b07d` with database migration 076. [Open the beta](https://rimiam-chat-web-production.up.railway.app/) · [Deployment record](docs/development/RAILWAY_DEPLOYMENT.md#current-setup).
 
 **Clients.** On the Web, you can open the daily agenda, browse shared files by date or type and return to the original message. The iOS and Android app uses Flutter and connects to the same installation. You can install a development build on your iPhone from a Mac. Signed distribution to testers and physical-device acceptance are pending. [iPhone guide](docs/development/PROVA_IPHONE.md) · [Verification by platform](docs/development/MULTICLIENT.md) · [Technical case study](docs/development/PORTFOLIO_CASE_STUDY.md).
 
