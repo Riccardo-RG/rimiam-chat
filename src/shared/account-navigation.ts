@@ -59,6 +59,12 @@ export function registrationReturn(raw: string) {
   return target.startsWith("/?invite=") ? target : "/";
 }
 
+export function registrationConfirmationText(localMail = false) {
+  return localMail
+    ? "Controlla la tua email per verificare l’account. In locale usa la casella di sviluppo."
+    : "Controlla la tua email e apri il link di verifica per entrare. Dai un’occhiata anche allo spam. Hai già un account? Accedi o recupera la password.";
+}
+
 export function accountReturnFromSearch(search: string) {
   const params = new URLSearchParams(search);
   return safeAccountReturn(

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { register } from "./helpers";
+import { launchSocialAuth, register } from "./helpers";
 
 test("signed-out login and signed-in linking show the real provider state and keep the return destination", async ({
   page,
@@ -33,11 +33,12 @@ test("signed-out login and signed-in linking show the real provider state and ke
     ).toHaveCount(0);
   } else {
     for (const [name, domain] of providers) {
-      const request = page.waitForRequest(
-        (r) => new URL(r.url()).pathname === "/api/auth/sign-in/social",
+      const request = await launchSocialAuth(
+        page,
+        `Continua con ${name}`,
+        "/api/auth/sign-in/social",
       );
-      await page.getByRole("button", { name: `Continua con ${name}` }).click();
-      expect((await request).postDataJSON().callbackURL).toBe(destination);
+      expect(request.postDataJSON().callbackURL).toBe(destination);
       await expect(page).toHaveURL((u) => u.hostname === domain);
       const url = new URL(page.url());
       expect(url.searchParams.get("scope")?.split(" ").sort()).toEqual([
@@ -71,11 +72,12 @@ test("signed-out login and signed-in linking show the real provider state and ke
   }
   const settingsPage = page.url();
   for (const [name, domain] of providers) {
-    const launch = page.waitForRequest(
-      (r) => new URL(r.url()).pathname === "/api/auth/link-social",
+    const launch = await launchSocialAuth(
+      page,
+      `Collega ${name}`,
+      "/api/auth/link-social",
     );
-    await page.getByRole("button", { name: `Collega ${name}` }).click();
-    const request = (await launch).postDataJSON();
+    const request = launch.postDataJSON();
     const callback = new URL(request.callbackURL, baseURL);
     expect(callback.pathname).toBe("/account/access");
     expect(callback.searchParams.get("returnTo")).toBe(workspaceDestination);
@@ -145,12 +147,13 @@ test("device identity start and verified account linking use the configured prov
     ).toBeVisible();
     return;
   }
-  const social = page.waitForRequest(
-    (r) => new URL(r.url()).pathname === "/api/auth/sign-in/social",
+  const social = await launchSocialAuth(
+    page,
+    "Continua con Google",
+    "/api/auth/sign-in/social",
   );
-  await page.getByRole("button", { name: "Continua con Google" }).click();
   const callback = new URL(
-    (await social).postDataJSON().callbackURL,
+    social.postDataJSON().callbackURL,
     "https://example.test",
   );
   expect(callback.pathname).toBe("/account/native/return");
@@ -191,11 +194,11 @@ test("device identity start and verified account linking use the configured prov
     .getByLabel("Password", { exact: true })
     .fill("Local-test-password-2026!");
   await page.getByRole("button", { name: "Accedi con password" }).click();
-  const link = page.waitForRequest(
-    (r) => new URL(r.url()).pathname === "/api/auth/link-social",
+  const request = await launchSocialAuth(
+    page,
+    "Collega Microsoft",
+    "/api/auth/link-social",
   );
-  await page.getByRole("button", { name: "Collega Microsoft" }).click();
-  const request = await link;
   expect(request.headers()["x-rimiam-link-account"]).toBe(session.user.id);
   await expect(page).toHaveURL(
     (u) => u.hostname === "login.microsoftonline.com",

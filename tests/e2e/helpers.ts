@@ -310,7 +310,37 @@ export async function reloadWithSession(page: Page) {
   return navigateWithSession(page, () => page.reload());
 }
 
-async function navigateWithSession(
+export async function launchSocialAuth(
+  page: Page,
+  button: string,
+  path: "/api/auth/sign-in/social" | "/api/auth/link-social",
+) {
+  async function start() {
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.request().method() === "POST" && new URL(r.url()).pathname === path,
+      ),
+      page.getByRole("button", { name: button, exact: true }).click(),
+    ]);
+    return response;
+  }
+
+  let response = await start();
+  if (response.status() === 429) {
+    // Synthetic accounts share an IP. Only repeat a launch explicitly rejected by the limiter.
+    const headers = response.headers();
+    const seconds = Number(
+      headers["x-retry-after"] ?? headers["retry-after"] ?? 60,
+    );
+    await new Promise((resolve) => setTimeout(resolve, (seconds + 1) * 1000));
+    response = await start();
+  }
+  expect(response.status()).toBe(200);
+  return response.request();
+}
+
+export async function navigateWithSession(
   page: Page,
   navigate: () => Promise<unknown>,
   email?: string,

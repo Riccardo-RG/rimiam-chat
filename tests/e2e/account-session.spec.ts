@@ -61,8 +61,8 @@ test("registration keeps its form and verification notice through an anonymous s
     expect(signupStatus).toBe(200);
     await expect.poll(() => sessionHandlerStarted).toBe(true);
     await expect.poll(() => sessionResponseStatus).toBe(200);
-    await expect(page.getByRole("status")).toHaveText(
-      "Verifica della sessione…",
+    await expect(page.getByRole("status")).toContainText(
+      "Controlla la tua email",
     );
 
     // The actual session response is withheld: the pending state must not

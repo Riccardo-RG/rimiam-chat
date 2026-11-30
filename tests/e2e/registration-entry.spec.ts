@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   fillWorkspaceName,
+  launchSocialAuth,
   openAccountMenu,
   openWithSession,
   register,
@@ -129,12 +130,12 @@ test("OAuth sends returning members to the requested space and new accounts to H
       "href",
       `/account/recovery?verify=1&returnTo=${encodeURIComponent(newAccount)}`,
     );
-    const sending = page.waitForRequest(
-      (request) =>
-        new URL(request.url()).pathname === "/api/auth/sign-in/social",
+    const sending = await launchSocialAuth(
+      page,
+      "Continua con Google",
+      "/api/auth/sign-in/social",
     );
-    await page.getByRole("button", { name: "Continua con Google" }).click();
-    expect((await sending).postDataJSON()).toMatchObject({
+    expect(sending.postDataJSON()).toMatchObject({
       callbackURL: destination,
       newUserCallbackURL: newAccount,
     });

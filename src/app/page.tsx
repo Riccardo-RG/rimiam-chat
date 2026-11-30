@@ -163,6 +163,7 @@ import {
 } from "react";
 import {
   accountReturnFromSearch,
+  registrationConfirmationText,
   workspaceEntryFromSearch,
 } from "@/shared/account-navigation";
 import { auth } from "@/client/auth-client";
@@ -387,35 +388,64 @@ function readableError(error: unknown) {
 
 export default function Home() {
   const state = auth.useSession();
-  if (!state.data && state.error && state.error.status !== 401)
+  const unavailable =
+    !state.data && !!state.error && state.error.status !== 401;
+  return (
+    <>
+      {!unavailable && (
+        <PushIdentityGuard
+          actor={state.data?.user.id ?? null}
+          sessionId={state.data?.session.id ?? null}
+          checking={state.isPending}
+        />
+      )}
+      <WorkspaceSession
+        key={state.data?.session.id ?? "signed-out"}
+        state={state}
+        unavailable={unavailable}
+      />
+    </>
+  );
+}
+
+function WorkspaceSession({
+  state,
+  unavailable,
+}: {
+  state: ReturnType<typeof auth.useSession>;
+  unavailable: boolean;
+}) {
+  // A fresh session resets this public receipt. The form and private workspace
+  // still unmount immediately whenever the identity cannot be verified.
+  const [registrationConfirmed, setRegistrationConfirmed] = useState(false);
+  if (unavailable)
     return (
       <SessionUnavailable
-        throttled={state.error.status === 429}
+        throttled={state.error?.status === 429}
         retry={state.refetch}
+        registrationConfirmed={registrationConfirmed}
       />
     );
   return (
-    <>
-      <PushIdentityGuard
-        actor={state.data?.user.id ?? null}
-        sessionId={state.data?.session.id ?? null}
-        checking={state.isPending}
-      />
-      <WorkspaceApp
-        key={state.data?.session.id ?? "signed-out"}
-        session={state.data}
-        isPending={state.isPending}
-      />
-    </>
+    <WorkspaceApp
+      session={state.data}
+      isPending={state.isPending}
+      registrationConfirmed={registrationConfirmed}
+      onRegistrationConfirmed={setRegistrationConfirmed}
+    />
   );
 }
 
 function WorkspaceApp({
   session,
   isPending,
+  registrationConfirmed,
+  onRegistrationConfirmed,
 }: {
   session: ReturnType<typeof auth.useSession>["data"];
   isPending: boolean;
+  registrationConfirmed: boolean;
+  onRegistrationConfirmed: (confirmed: boolean) => void;
 }) {
   const { locale: uiLocale, t: uiText } = useUiLanguage();
   const router = useRouter();
@@ -1538,11 +1568,19 @@ function WorkspaceApp({
       <main className={entryStyles.access}>
         <div className={entryStyles.accessPane}>
           {isPending && (
-            <LoadingStatus label={uiText("Verifica della sessione…")} />
+            <LoadingStatus
+              label={uiText(
+                registrationConfirmed
+                  ? registrationConfirmationText(localMail)
+                  : "Verifica della sessione…",
+              )}
+            />
           )}
           <div hidden={isPending}>
             <AccountAccess
               returnTo={accountReturn}
+              registrationConfirmed={registrationConfirmed}
+              onRegistrationConfirmed={onRegistrationConfirmed}
               localMail={localMail}
               googleAvailable={googleSignInAvailable}
               microsoftAvailable={microsoftSignInAvailable}

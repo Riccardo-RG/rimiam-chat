@@ -16,6 +16,7 @@ import { IdentityProviderMark } from "./identity-provider-mark";
 import {
   accountErrorMessage,
   accountOAuthErrorReturn,
+  registrationConfirmationText,
   registrationReturn,
   safeAccountReturn,
   socialCallbackError,
@@ -112,6 +113,8 @@ export function AccountAccess({
   sessionPending = false,
   providerConfig = "ready",
   retryConfig,
+  registrationConfirmed = false,
+  onRegistrationConfirmed,
 }: {
   returnTo: string;
   localMail: boolean;
@@ -120,6 +123,8 @@ export function AccountAccess({
   sessionPending?: boolean;
   providerConfig?: "loading" | "ready" | "error";
   retryConfig?: () => void;
+  registrationConfirmed?: boolean;
+  onRegistrationConfirmed?: (confirmed: boolean) => void;
 }) {
   const { t: uiText } = useUiLanguage();
   const callbackURL = safeAccountReturn(returnTo);
@@ -134,7 +139,8 @@ export function AccountAccess({
   const [signup, setSignup] = useState(false);
   const [busy, setBusy] = useState<"" | "email" | "google" | "microsoft">("");
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const notice =
+    registrationConfirmed && uiText(registrationConfirmationText(localMail));
   const [nameError, setNameError] = useState(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const nameErrorId = useId();
@@ -163,7 +169,7 @@ export function AccountAccess({
   }, [nameError, sessionPending]);
   const clearFeedback = () => {
     setError("");
-    setNotice("");
+    onRegistrationConfirmed?.(false);
     setDismissedCallback(true);
     setNameError(false);
   };
@@ -210,16 +216,7 @@ export function AccountAccess({
           setError(
             uiText(accountErrorMessage(result.error.code, result.error.status)),
           );
-        else if (signup)
-          setNotice(
-            localMail
-              ? uiText(
-                  "Controlla la tua email per verificare l’account. In locale usa la casella di sviluppo.",
-                )
-              : uiText(
-                  "Controlla la tua email e apri il link di verifica per entrare. Dai un’occhiata anche allo spam. Hai già un account? Accedi o recupera la password.",
-                ),
-          );
+        else if (signup) onRegistrationConfirmed?.(true);
       }
     } catch {
       setError(

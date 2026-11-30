@@ -1,5 +1,10 @@
 import { test, expect } from "./backend-fixture";
-import { fillWorkspaceName, openAccountMenu, register } from "./helpers";
+import {
+  fillWorkspaceName,
+  navigateWithSession,
+  openAccountMenu,
+  register,
+} from "./helpers";
 import type { Page } from "@playwright/test";
 
 async function enterSpace(page: Page) {
@@ -82,9 +87,11 @@ test("optional notifications recover without asking permission or blocking logou
     .getByRole("button", { name: "Chiudi pannello", exact: true })
     .click();
   await openAccountMenu(page);
-  await page
-    .getByRole("button", { name: "Esci dall’account", exact: true })
-    .click();
+  await navigateWithSession(page, () =>
+    page
+      .getByRole("button", { name: "Esci dall’account", exact: true })
+      .click(),
+  );
   await expect(
     page.getByRole("button", { name: "Crea un account", exact: true }),
   ).toBeVisible();
