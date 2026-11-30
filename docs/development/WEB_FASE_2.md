@@ -12,7 +12,7 @@ Il riferimento iniziale di questo elenco è il commit Web `54ff5e1`. Il 30 novem
 
 ### Ticket nuovi rispetto al rilascio
 
-**F2-23 · Bozze durante un aggiornamento Web, correzione locale.** Nel Diario dello spazio, Chromium ha riprodotto la perdita del testo premendo «Aggiorna ora». Con la correzione, il Diario personale e quello dello spazio riaprono la bozza nella stessa scheda e sessione dopo la verifica del permesso di scrittura. Il testo resta da salvare. Il collaudo ha coperto annullamento, cambio di account nello stesso spazio e ripetizione del salvataggio dopo una conferma persa. [Scenari browser](../../tests/e2e/diary.spec.ts)
+**F2-23 · Bozze durante un aggiornamento Web, pubblicato in `e6c7f33`.** Nel Diario dello spazio, Chromium ha riprodotto la perdita del testo premendo «Aggiorna ora». Con la correzione, il Diario personale e quello dello spazio riaprono la bozza nella stessa scheda e sessione dopo la verifica del permesso di scrittura. Il testo resta da salvare. Il collaudo ha coperto annullamento, cambio di account nello stesso spazio e ripetizione del salvataggio dopo una conferma persa. [Scenari browser](../../tests/e2e/diary.spec.ts)
 
 | Ticket | Stato al 30 novembre | Cosa verificare o decidere |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ Per F2-24 e F2-25 sono passati 11 scenari browser nella verifica conclusiva, su 
 
 ### Ticket precedenti che incidono ancora sulla beta
 
-**Secondo accesso e logo della login · locale.** Il campo email Web identifica l’account per il gestore password sia in accesso sia in registrazione. Il logo apre il repository GitHub del progetto in una scheda separata e preserva il modulo. Flutter richiede il salvataggio dopo la conferma della sessione sulla propria installazione. Verificati il rifiuto della password, l’uscita dal modulo e il cambio di installazione. Sul Web sono stati provati anche invito, recupero e nuovo accesso. Per il salvataggio reale su iPhone restano la firma della build, l’associazione al dominio pubblico e il collaudo con il portachiavi. Su Android resta il collaudo con il gestore password del telefono. [Istruzioni per la distribuzione e per il collaudo](../../mobile/README.md#password-al-secondo-accesso) · [Prove Web](../../tests/e2e/account-session.spec.ts)
+**Secondo accesso e logo della login · Web pubblicato in `e6c7f33`, Flutter locale.** Il campo email Web identifica l’account per il gestore password sia in accesso sia in registrazione. Il logo apre il repository GitHub del progetto in una scheda separata e preserva il modulo. Flutter richiede il salvataggio dopo la conferma della sessione sulla propria installazione. Verificati il rifiuto della password, l’uscita dal modulo e il cambio di installazione. Sul Web sono stati provati anche invito, recupero e nuovo accesso. Per il salvataggio reale su iPhone restano la firma della build, l’associazione al dominio pubblico e il collaudo con il portachiavi. Su Android resta il collaudo con il gestore password del telefono. [Istruzioni per la distribuzione e per il collaudo](../../mobile/README.md#password-al-secondo-accesso) · [Prove Web](../../tests/e2e/account-session.spec.ts)
 
 | Stato | Ticket e ambito |
 | --- | --- |
