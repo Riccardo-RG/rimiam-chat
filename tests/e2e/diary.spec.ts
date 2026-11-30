@@ -12,7 +12,19 @@ import {
 
 async function addNote(diary: Locator, body: string) {
   await diary.getByRole("button", { name: "Aggiungi nota" }).click();
-  await diary.getByRole("textbox", { name: "Testo della nota" }).fill(body);
+  const input = diary.getByRole("textbox", { name: "Testo della nota" });
+  await input.fill(body);
+  if (await diary.evaluate(() => matchMedia("(pointer: coarse)").matches)) {
+    const editor = await input.boundingBox();
+    expect(editor).not.toBeNull();
+    for (const label of ["Salva nota", "Annulla"]) {
+      const button = await diary
+        .getByRole("button", { name: label })
+        .boundingBox();
+      expect(button).not.toBeNull();
+      expect(button!.y + button!.height).toBeLessThanOrEqual(editor!.y);
+    }
+  }
   await diary.getByRole("button", { name: "Salva nota" }).click();
   await expect(diary.locator("li").filter({ hasText: body })).toHaveCount(1);
 }
@@ -111,6 +123,7 @@ test("a contributor can write and connect the space journal; personal notes stay
   const { id } = await result.json();
   await openWithSession(page, "/?workspace=" + id);
   const guestContext = await browser.newContext({
+    hasTouch: true,
     locale: "it-IT",
     viewport: { width: 390, height: 844 },
     baseURL: new URL(page.url()).origin,
@@ -238,6 +251,60 @@ test("a contributor can write and connect the space journal; personal notes stay
     await expect(field).toHaveCount(0);
     await personal.getByRole("button", { name: "Aggiungi nota" }).click();
     await expect(field).toHaveValue("");
+    await openWithSession(guest, page.url());
+    await guest.setViewportSize({ width: 390, height: 430 });
+    const smallPersonal = guest.getByRole("region", {
+      name: "Diario personale",
+    });
+    await addNote(smallPersonal, "Nota personale dal telefono.");
+    await guest.reload();
+    await expect(
+      smallPersonal.getByText("Nota personale dal telefono."),
+    ).toBeVisible();
+    await guest.setViewportSize({ width: 320, height: 740 });
+    await guest.addStyleTag({
+      content: "html { font-size: 200% !important; }",
+    });
+    await smallPersonal.getByRole("button", { name: "Aggiungi nota" }).tap();
+    await smallPersonal.getByRole("textbox").fill("Nota a testo ingrandito");
+    const widths = await smallPersonal.locator("form").evaluate((form) => {
+      const label = form.querySelector("label")!;
+      const words = document.createRange();
+      words.selectNodeContents(label);
+      const texts = [...words.getClientRects()];
+      const buttons = [...form.querySelectorAll("button")].map((b) =>
+        b.getBoundingClientRect(),
+      );
+      const bounds = form.getBoundingClientRect();
+      return {
+        fits: [...texts, ...buttons].every(
+          (r) => r.left >= bounds.left - 1 && r.right <= bounds.right + 1,
+        ),
+        clear: !texts.some((a) =>
+          buttons.some(
+            (b) =>
+              a.right > b.left &&
+              a.left < b.right &&
+              a.top < b.bottom &&
+              a.bottom > b.top,
+          ),
+        ),
+        labelWidth: label.clientWidth,
+        labelLines: texts.length,
+        viewport: window.innerWidth,
+      };
+    });
+    expect(widths).toMatchObject({ fits: true, clear: true, viewport: 320 });
+    await test.info().attach("Diario touch · 320 px · testo 200%", {
+      body: await guest.screenshot(),
+      contentType: "image/png",
+    });
+    expect(widths.labelLines).toBeLessThanOrEqual(2);
+    await expect(smallPersonal.getByRole("textbox")).toBeFocused();
+    await smallPersonal.getByRole("button", { name: "Annulla" }).tap();
+    await expect(
+      smallPersonal.getByRole("button", { name: "Aggiungi nota" }),
+    ).toBeFocused();
     expect(errs).toEqual([]);
   } finally {
     await guestContext.close();

@@ -28,6 +28,7 @@ export function WorkspaceDiary({
 }) {
   const { t, locale } = useUiLanguage();
   const explanation = useId();
+  const noteInputId = useId();
   const [pages, setPages] = useState<string[]>([]);
   const before = pages.at(-1);
   const path = `/api/v1/workspaces/${workspace}/diary`;
@@ -175,6 +176,7 @@ export function WorkspaceDiary({
   return (
     <section
       className={styles.diary}
+      data-editing={editing || undefined}
       ref={diary}
       tabIndex={-1}
       aria-busy={saving}
@@ -233,20 +235,19 @@ export function WorkspaceDiary({
                   });
               }}
             >
-              <label>
-                {t("Testo della nota")}
-                <textarea
-                  ref={input}
-                  value={draft.body}
-                  rows={4}
-                  maxLength={2000}
-                  required
-                  readOnly={saving}
-                  onChange={(event) =>
-                    setDraft({ ...draft, body: event.target.value })
-                  }
-                />
-              </label>
+              <label htmlFor={noteInputId}>{t("Testo della nota")}</label>
+              <textarea
+                id={noteInputId}
+                ref={input}
+                value={draft.body}
+                rows={4}
+                maxLength={2000}
+                required
+                readOnly={saving}
+                onChange={(event) =>
+                  setDraft({ ...draft, body: event.target.value })
+                }
+              />
               <div className={styles.actions}>
                 <button disabled={saving || !draft.body.trim()}>
                   {t("Salva nota")}
