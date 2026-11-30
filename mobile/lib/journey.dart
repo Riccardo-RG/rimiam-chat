@@ -29,6 +29,8 @@ import 'workspace_reading.dart';
 import 'workspace_recap.dart';
 import 'file_library.dart';
 import 'assistant_settings.dart';
+import 'assistant_settings_model.dart';
+import 'workspace_assistant_connection.dart';
 import 'assistant_request_feedback.dart';
 import 'workspace_tasks.dart';
 import 'workspace_chat_action_line.dart';
@@ -135,8 +137,10 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
   bool _canInvite = false, _openingActions = false;
   bool get _sending => _journal?.sending == true;
   String _loadProblem = '';
-  String _assistantName = 'Emme';
-  bool _assistantUnconfigured = false;
+  var _connection = const WorkspaceAssistantConnection(null);
+  int _settingsRead = 0;
+  int? _settingsSnapshotRevision;
+  String get _assistantName => _connection.settings?.name ?? 'Emme';
   Set<String> _readingStates = {};
   String? _timeZone;
   late String _name;
@@ -157,7 +161,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
         unawaited(_refresh());
     });
     unawaited(_refresh(force: true));
-    unawaited(_readAssistantName());
+    unawaited(_readConnection());
     unawaited(_readTimeZone());
   }
 
@@ -170,36 +174,52 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     }
   }
 
-  Future<void> _readAssistantName() async {
+  Future<void> _readConnection() async {
+    final read = ++_settingsRead, epoch = _accessEpoch;
+    bool current() =>
+        mounted &&
+        _active &&
+        epoch == _accessEpoch &&
+        read == _settingsRead &&
+        widget.api.actorId == _actor;
     try {
-      final settings = await widget.api.get(
-        '/api/v1/assistant-settings?workspaceId=${Uri.encodeQueryComponent(widget.workspaceId)}',
-      );
-      final name = settings['displayName'];
-      if (mounted &&
-          widget.api.actorId == _actor &&
-          name is String &&
-          name.trim().isNotEmpty) {
-        final connections = (settings['connections'] as List?)
-            ?.whereType<Map>();
-        final selected = connections
-            ?.where((c) => c['id'] == settings['connectionId'])
-            .firstOrNull;
-        setState(() {
-          _assistantName = name;
-          _assistantUnconfigured =
-              settings['needsReconfirmation'] == true ||
-              (connections != null && selected?['configured'] != true);
-        });
-      }
+      final settings = await AssistantSettingsRepository(widget.api)
+          .read(widget.workspaceId);
+      if (current())
+        setState(() => _connection = WorkspaceAssistantConnection(settings));
     } on Object {
-      // Chat is still usable if the separate settings read is unavailable.
+      if (current())
+        setState(
+          () => _connection = const WorkspaceAssistantConnection(
+            null,
+            readFailed: true,
+          ),
+        );
+    }
+  }
+
+  Future<void> _explainConnection() async {
+    final epoch = _accessEpoch;
+    if (!_sameVisit(epoch) || _connection.loading) return;
+    final action = await _connection.explain(
+      context,
+      asking: _journal?.askAssistant == true,
+    );
+    if (!_sameVisit(epoch)) return;
+    if (action == AssistantSetupAction.settings) await _openTool('assistant');
+    if (action == AssistantSetupAction.group && _canPost) {
+      _journal?.quote(_journal?.quoteId, source: _journal?.quoteSource == true);
+      _focus.requestFocus();
     }
   }
 
   void _prepareReply(_Message message, bool ask) {
     if (!_canPost || _journal?.ready != true || widget.api.actorId != _actor)
       return;
+    if (ask && !_connection.ready) {
+      unawaited(_explainConnection());
+      return;
+    }
     _journal!.quote(message.id, ask: ask, source: message.human);
     _focus.requestFocus();
   }
@@ -355,8 +375,12 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
         _focus.requestFocus();
         return;
       }
-      if (invocation != null && _editor.text == invocation) _writeDraft('');
       final id = selected.action!;
+      if ((id == 'ask-emme' || id == 'analyze') && !_connection.ready) {
+        await _explainConnection();
+        return;
+      }
+      if (invocation != null && _editor.text == invocation) _writeDraft('');
       if (id == 'ask-emme' || id == 'analyze') {
         if (journal!.fileReference == null)
           journal.quote(
@@ -673,7 +697,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
       Navigator.pop(context);
       return;
     }
-    if (name == 'assistant') await _readAssistantName();
+    if (name == 'assistant') await _readConnection();
     if (result is String) {
       if (_byId.containsKey(result)) {
         _timeline.currentState?.showMessage(result);
@@ -693,6 +717,10 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
   void _prepareFileQuestion(String sourceId, String filename) {
     if (!_sameVisit(_accessEpoch) || !_canPost || _journal?.ready != true)
       return;
+    if (!_connection.ready) {
+      unawaited(_explainConnection());
+      return;
+    }
     final journal = _journal!;
     if (!_availableSources.contains(sourceId) || journal.pending != null) {
       final reason = journal.pending != null
@@ -774,12 +802,14 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     _active = state == AppLifecycleState.resumed;
     if (_active) {
       unawaited(_readTimeZone());
+      unawaited(_readConnection());
       unawaited(_refresh(force: true));
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       _accessEpoch++;
       setState(() {
         _canPost = false;
+        _connection = const WorkspaceAssistantConnection(null);
         _revision = null;
         _messages = const [];
         _byId = {};
@@ -859,6 +889,13 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
         );
       }
       final milestonesChanged = _revision != workspace['revision'];
+      final settingsRevision = workspace['assistant_settings_revision'] as int?;
+      if (_settingsSnapshotRevision != null &&
+          settingsRevision != _settingsSnapshotRevision &&
+          settingsRevision != _connection.settings?.revision) {
+        unawaited(_readConnection());
+      }
+      _settingsSnapshotRevision = settingsRevision;
       final handoffs = <String, List<GroupRecord>>{};
       for (final item in groupRows(state['handoffs'])) {
         final anchor = item['sourceMessageId'];
@@ -994,6 +1031,10 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
   Future<void> _send() async {
     final journal = _journal;
     if (!_canPost || journal == null || journal.sending) return;
+    if (journal.pending == null && journal.askAssistant && !_connection.ready) {
+      await _explainConnection();
+      return;
+    }
     try {
       final feedback = RegExp(
         r'^/feedback(?:\s+|$)',
@@ -1191,7 +1232,14 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
       if (_canPost)
         PopupMenuItem(
           value: 'ask',
-          child: Text(uiText(context, 'Chiedi a {0}', [_assistantName])),
+          enabled: !_connection.loading,
+          child: Text(
+            uiText(
+              context,
+              _connection.ready ? 'Chiedi a {0}' : _connection.label,
+              [_assistantName],
+            ),
+          ),
         ),
       if (_canPost && _recipients.isNotEmpty)
         PopupMenuItem(
@@ -1263,10 +1311,16 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final setupColor = theme.brightness == Brightness.dark
+        ? const Color(0xffffcd82)
+        : const Color(0xff74470a);
     final availableHeight =
         MediaQuery.sizeOf(context).height -
         MediaQuery.viewInsetsOf(context).bottom;
-    final short = availableHeight < 300;
+    final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
+    final short =
+        availableHeight < 300 * textScale ||
+        MediaQuery.sizeOf(context).width < 240 * textScale;
     final quotedId = _journal?.quoteId;
     final quoted = _byId[quotedId];
     final fileReference = _journal?.fileReference;
@@ -1295,7 +1349,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
               assistant: _assistantName,
               openWork: (id) => _openTool('analyses', workId: id),
               readingStates: _readingStates,
-              unconfigured: _assistantUnconfigured,
+              unconfigured: _connection.settings != null && !_connection.ready,
               openContext: () => _openTool('context'),
             ),
           if (short)
@@ -1955,7 +2009,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                 keyboardType: TextInputType.multiline,
                                 textInputAction: TextInputAction.newline,
                                 decoration: InputDecoration(
-                                  hintText: asking
+                                  hintText: asking && _connection.ready
                                       ? uiText(context, 'Chiedi a {0}…', [
                                           _assistantName,
                                         ])
@@ -1997,11 +2051,18 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                       child: Align(
                                         alignment: Alignment.centerLeft,
                                         child: Semantics(
-                                          selected: asking,
+                                          selected: asking && _connection.ready,
                                           child: TextButton(
                                             style: TextButton.styleFrom(
-                                              foregroundColor: colors.onSurface,
-                                              backgroundColor: asking
+                                              foregroundColor: _connection.ready
+                                                  ? colors.onSurface
+                                                  : setupColor,
+                                              backgroundColor:
+                                                  !_connection.ready
+                                                  ? setupColor.withValues(
+                                                      alpha: .09,
+                                                    )
+                                                  : asking
                                                   ? colors.primary.withValues(
                                                       alpha: .09,
                                                     )
@@ -2013,8 +2074,11 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                             ),
                                             onPressed:
                                                 _sending ||
+                                                    _connection.loading ||
                                                     _journal!.pending != null
                                                 ? null
+                                                : !_connection.ready
+                                                ? _explainConnection
                                                 : () {
                                                     _journal!.quote(
                                                       quotedId,
@@ -2027,13 +2091,21 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                             child: Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                const _EmmeComposerMark(),
+                                                if (_connection.ready)
+                                                  const _EmmeComposerMark()
+                                                else
+                                                  const Icon(
+                                                    Icons.link_outlined,
+                                                    size: 20,
+                                                  ),
                                                 const SizedBox(width: 5),
                                                 Flexible(
                                                   child: Text(
                                                     uiText(
                                                       context,
-                                                      asking
+                                                      !_connection.ready
+                                                          ? _connection.label
+                                                          : asking
                                                           ? '{0} in chat'
                                                           : 'Chiedi a {0}',
                                                       [_assistantName],
@@ -2043,7 +2115,8 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                                         TextOverflow.ellipsis,
                                                   ),
                                                 ),
-                                                if (asking) ...[
+                                                if (asking &&
+                                                    _connection.ready) ...[
                                                   const SizedBox(width: 4),
                                                   const Icon(
                                                     Icons.check_rounded,
@@ -2077,7 +2150,15 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                         }
                                         return IconButton.filled(
                                           key: const Key('workspace-send'),
-                                          tooltip: asking
+                                          style: IconButton.styleFrom(
+                                            minimumSize: const Size.square(48),
+                                          ),
+                                          tooltip: asking && !_connection.ready
+                                              ? uiText(
+                                                  context,
+                                                  _connection.label,
+                                                )
+                                              : asking
                                               ? uiText(
                                                   context,
                                                   'Invia domanda a {0} nella chat del gruppo',
@@ -2089,6 +2170,8 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                                 ),
                                           onPressed:
                                               _sending ||
+                                                  (asking &&
+                                                      _connection.loading) ||
                                                   missingSource ||
                                                   _journal!.mentionProblem !=
                                                       null ||

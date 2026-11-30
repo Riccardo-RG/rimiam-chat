@@ -10,6 +10,7 @@ import '../lib/file_library.dart';
 import '../lib/journey.dart';
 import '../lib/chat_message_layout.dart';
 import '../lib/participant_profile.dart';
+import 'assistant_settings_test.dart' show config;
 
 class _Vault implements DraftVault {
   final items = <String, String>{};
@@ -60,12 +61,18 @@ class _TestApi extends RimiamApi {
   int ids = 0, checks = 0;
   bool loseResponse = false, loseRequest = false;
   int photoReads = 0;
+  Map<String, dynamic> settings = config('work');
+  bool settingsFailed = false;
   Completer<void>? pause;
   @override
   String newId() => 'command-${++ids}';
   @override
   Future<Map<String, dynamic>> get(String path) async {
     if (denied) throw const ApiError(403, 'WORKSPACE_ACCESS_REQUIRED');
+    if (path.startsWith('/api/v1/assistant-settings')) {
+      if (settingsFailed) throw const SocketException('Offline');
+      return settings;
+    }
     if (path == '/api/v1/workspaces/work/diary') {
       return {
         'entries': [],
@@ -85,6 +92,7 @@ class _TestApi extends RimiamApi {
           'id': path.split('/')[4],
           'name': 'Laboratorio',
           'revision': rows.length + 1,
+          'assistant_settings_revision': settings['revision'],
         },
         'members': [
           {'user_id': actorId, 'active': true, 'contributes': writable},
@@ -299,6 +307,156 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  for (final scenario in const [
+    'creator',
+    'member',
+    'no-options',
+    'reconfirm',
+    'failed',
+  ]) {
+    testWidgets('chat di gruppo e guida AI: $scenario', (t) async {
+      final api = _TestApi()..settingsFailed = scenario == 'failed';
+      final s = api.settings = config('work', manager: scenario != 'member');
+      final options = s['connections'] as List;
+      for (final c in options) {
+        c['configured'] = scenario == 'creator' && c['id'] == 'Atelier';
+      }
+      s['needsReconfirmation'] = scenario == 'reconfirm';
+      await open(t, api);
+      final label = switch (scenario) {
+        'failed' => 'Verifica connessione AI',
+        'reconfirm' => 'AI da confermare',
+        _ => 'AI da collegare',
+      };
+      await t.enterText(find.byType(TextField), 'Aggiornamento per tutti');
+      await t.pump();
+      await t.tap(find.text(label));
+      await t.pumpAndSettle();
+      final reason = switch (scenario) {
+        'creator' => 'Per usarla, scegli',
+        'member' => 'Solo chi ha creato',
+        'no-options' => 'deve prima abilitare',
+        'reconfirm' => 'deve confermarla',
+        _ => 'verificare la connessione AI',
+      };
+      expect(find.textContaining(reason), findsOneWidget);
+      expect(
+        find.text(
+          scenario == 'creator'
+              ? 'Scegli modello o agente'
+              : 'Apri impostazioni dello spazio',
+        ),
+        findsOneWidget,
+      );
+      await t.tap(find.text('Chiudi').last);
+      await t.pumpAndSettle();
+      expect(
+        t.widget<TextField>(find.byType(TextField)).controller!.text,
+        'Aggiornamento per tutti',
+      );
+      expect(api.submissions, isEmpty);
+      await t.tap(find.byTooltip('Invia messaggio al gruppo'));
+      await t.pumpAndSettle();
+      expect(
+        api.submissions.single['command']['content'],
+        'Aggiornamento per tutti',
+      );
+      await t.pumpWidget(const SizedBox());
+      await t.pump();
+    });
+  }
+
+  testWidgets(
+    'AI da collegare resta distinta da Invia a 320 px, con tastiera e testo al 200%',
+    (t) async {
+      final api = _TestApi();
+      api.settings['connections'][0]['configured'] = false;
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 568);
+      t.view.viewInsets = const FakeViewPadding(bottom: 230);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: WorkspaceJourney(
+            api: api,
+            vault: api.store,
+            workspaceId: 'work',
+            workspaceName: 'Laboratorio',
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField), 'Ciao gruppo');
+      await t.pumpAndSettle();
+      final setup = find.widgetWithText(TextButton, 'AI da collegare'),
+          send = find.byTooltip('Invia messaggio al gruppo');
+      final setupBox = t.getRect(setup),
+          sendBox = t.getRect(send),
+          editBox = t.getRect(find.byType(TextField));
+      expect(setupBox.right, lessThanOrEqualTo(sendBox.left + 1));
+      expect(sendBox.width, greaterThanOrEqualTo(44));
+      expect(sendBox.bottom, lessThanOrEqualTo(338));
+      expect(editBox.width, greaterThan(270));
+      expect(
+        find.descendant(of: setup, matching: find.byIcon(Icons.link_outlined)),
+        findsOneWidget,
+      );
+      expect(t.takeException(), isNull);
+      await t.tap(send);
+      await t.pumpAndSettle();
+      expect(api.submissions.single['command']['content'], 'Ciao gruppo');
+      await t.pumpWidget(const SizedBox());
+      await t.pump();
+    },
+  );
+
+  testWidgets(
+    'se la connessione cambia la bozza per Emme resta privata finché scelgo e invio al gruppo',
+    (t) async {
+      final api = _TestApi();
+      await open(t, api);
+      await t.enterText(find.byType(TextField), 'Bozza sul preventivo');
+      await t.tap(find.text('Chiedi a Emme'));
+      await t.pumpAndSettle();
+      api.settings['connections'][0]['configured'] = false;
+      api.settings['revision'] = 3;
+      api.rows.add({
+        'id': 'later-message',
+        'author_name': 'Ada',
+        'actor_kind': 'human',
+        'content': 'Preventivo ricevuto',
+        'sequence': 1,
+        'created_at': '2026-11-26T12:00:00Z',
+      });
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+      expect(find.text('AI da collegare'), findsOneWidget);
+      await t.tap(find.byKey(const Key('workspace-send')));
+      await t.pumpAndSettle();
+      expect(api.submissions, isEmpty);
+      await t.tap(find.text('Scrivi al gruppo'));
+      await t.pumpAndSettle();
+      expect(api.submissions, isEmpty);
+      expect(
+        t.widget<TextField>(find.byType(TextField)).controller!.text,
+        'Bozza sul preventivo',
+      );
+      await t.tap(find.byTooltip('Invia messaggio al gruppo'));
+      await t.pumpAndSettle();
+      expect(
+        api.submissions.single['command']['content'],
+        'Bozza sul preventivo',
+      );
+      await t.pumpWidget(const SizedBox());
+      await t.pump();
+    },
+  );
 
   testWidgets('dagli strumenti del gruppo si apre il diario dello spazio', (
     t,

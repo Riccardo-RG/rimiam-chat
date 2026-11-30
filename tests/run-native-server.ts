@@ -30,7 +30,18 @@ Object.assign(process.env, {
   LOCAL_MAIL: "true",
   MAIL_PROVIDER: "unconfigured",
   AI_MODE: "unconfigured",
-  RIMIAM_ASSISTANT_CONNECTIONS: "[]",
+  RIMIAM_ASSISTANT_CONNECTIONS:
+    process.env.RIMIAM_NATIVE_TEST_AGENT === "true"
+      ? JSON.stringify([
+          {
+            id: "test-agent",
+            kind: "agent",
+            label: "Agente di prova",
+            url: "http://127.0.0.1:3102/unused-test-agent",
+            readOnly: true,
+          },
+        ])
+      : "[]",
   RESEARCH_PROVIDER: "unconfigured",
   TRANSCRIPTION_PROVIDER: "unconfigured",
   WEB_PUSH_ENABLED: "false",
