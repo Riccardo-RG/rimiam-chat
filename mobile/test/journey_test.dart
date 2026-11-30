@@ -66,6 +66,15 @@ class _TestApi extends RimiamApi {
   @override
   Future<Map<String, dynamic>> get(String path) async {
     if (denied) throw const ApiError(403, 'WORKSPACE_ACCESS_REQUIRED');
+    if (path == '/api/v1/workspaces/work/diary') {
+      return {
+        'entries': [],
+        'next': null,
+        'canWrite': writable,
+        'linked': false,
+        'version': 0,
+      };
+    }
     if (path.startsWith('/api/v1/identity-photos?')) {
       photoReads++;
       return {'actor': actorId, 'members': <String, dynamic>{}};
@@ -290,6 +299,23 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('dagli strumenti del gruppo si apre il diario dello spazio', (
+    t,
+  ) async {
+    await open(t, _TestApi());
+    await t.tap(find.byTooltip('Strumenti dello spazio'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Diario dello spazio'));
+    await t.pumpAndSettle();
+    expect(find.text('Nessuna nota nel diario.'), findsOneWidget);
+    expect(
+      find.text('Note visibili ai partecipanti dello spazio.'),
+      findsOneWidget,
+    );
+    await t.pumpWidget(const SizedBox());
+    await t.pump();
+  });
 
   testWidgets(
     'compact chat keeps each action and groups consecutive authors between reading intervals',

@@ -3,6 +3,8 @@ import { useUiLanguage } from "./ui-language";
 
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
+import { diaryPageSchema, type DiaryEntry } from "../contracts/diary";
+import diaryStyles from "./workspace-diary.module.css";
 import type {
   ConsultationInput,
   ConsultationReceipt,
@@ -12,6 +14,74 @@ import type {
 } from "../contracts/private-consultation";
 import { EmmeMessageMark } from "./brand-signature";
 import type { Snapshot } from "./types";
+
+function DiarySource({ workspace, id }: { workspace: string; id: string }) {
+  const { locale, t } = useUiLanguage();
+  const [note, setNote] = useState<DiaryEntry | null>(null);
+  const [error, setError] = useState("");
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    void api<unknown>(
+      `/api/v1/workspaces/${workspace}/diary?` +
+        new URLSearchParams({ entry: id }),
+      undefined,
+      controller.signal,
+    )
+      .then((raw) => {
+        const found = diaryPageSchema
+          .parse(raw)
+          .entries.find((entry) => entry.id === id);
+        if (controller.signal.aborted) return;
+        if (found) {
+          setError("");
+          setNote(found);
+        } else
+          setError(t("La fonte citata non è disponibile in questa vista."));
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted) setError(errorText(cause));
+      });
+    return () => controller.abort();
+  }, [workspace, id, attempt, t]);
+  return (
+    <section>
+      <h3>{t("Nota del diario")}</h3>
+      {error ? (
+        <p role="alert">
+          {error}{" "}
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => {
+              setError("");
+              retry((n) => n + 1);
+            }}
+          >
+            {t("Riprova")}
+          </button>
+        </p>
+      ) : note ? (
+        <>
+          <p>
+            <strong dir="auto">{note.authorName}</strong> ·{" "}
+            <time dateTime={note.createdAt}>
+              {new Date(note.createdAt).toLocaleString(locale, {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
+            </time>
+          </p>
+          <p className={diaryStyles.body} dir="auto">
+            {note.body}
+          </p>
+        </>
+      ) : (
+        <p role="status">{t("Caricamento della fonte…")}</p>
+      )}
+    </section>
+  );
+}
 
 export function ConsultationEvidence({
   state,
@@ -69,6 +139,14 @@ export function ConsultationEvidence({
     entry.kind === "candidate" && entry.version === 1
       ? state.candidates.find((c) => c.id === entry.id)
       : undefined;
+  if (entry.kind === "diary_entry" && entry.version === 1)
+    return (
+      <DiarySource
+        key={state.workspace.id + entry.id}
+        workspace={state.workspace.id}
+        id={entry.id}
+      />
+    );
   if (candidate)
     return (
       <section>

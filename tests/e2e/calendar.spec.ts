@@ -14,6 +14,12 @@ test("Calendar web: internal state, explicit proposal/approval, unknown outcome,
   await openWorkspacePanel(page, "calendar");
   const region = page.getByRole("region", { name: "Calendario dello spazio" });
   await expect(region).toBeVisible();
+  await expect(
+    region.getByText("Google Calendar", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    region.getByText("Calendario Outlook", { exact: true }),
+  ).toHaveCount(0);
   const w = new URL(page.url()).searchParams.get("workspace")!;
   const user = (
     await pool.query('SELECT id FROM "user" WHERE email=$1', [email])
@@ -157,7 +163,7 @@ test("Calendar web: internal state, explicit proposal/approval, unknown outcome,
   ).toBe("1");
 });
 
-test("Home offers separate Google and Outlook calendar grants and a private return", async ({
+test("Home offers only Google Calendar and keeps the private agenda available when consent is declined", async ({
   page,
   context,
 }) => {
@@ -172,6 +178,12 @@ test("Home offers separate Google and Outlook calendar grants and a private retu
     .click();
   const grants = page.getByRole("region", { name: "Collega un calendario" });
   await expect(grants).toBeVisible();
+  await expect(
+    grants.getByText("Google Calendar", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    grants.getByText("Calendario Outlook", { exact: true }),
+  ).toHaveCount(0);
   await expect(today).toHaveAttribute("aria-expanded", "false");
   const {
     rows: [member],
@@ -208,51 +220,49 @@ test("Home offers separate Google and Outlook calendar grants and a private retu
   if (process.env.MIRIAM_E2E_MAILBOX_OAUTH !== "true") {
     await expect(
       grants.getByText("Da configurare", { exact: true }),
-    ).toHaveCount(2);
+    ).toHaveCount(1);
     return;
   }
   const origin = new URL(page.url()).origin;
-  const targets = new Map<string, URL>();
   await context.route(
-    origin + "/api/v1/integrations/*/launch?*",
+    origin + "/api/v1/integrations/google/launch?*",
     async (route) => {
       const response = await route.fetch({ maxRedirects: 0 });
       expect(response.status()).toBe(303);
       const target = new URL(response.headers().location);
-      targets.set(new URL(route.request().url()).pathname, target);
+      expect(target.hostname).toBe("accounts.google.com");
+      const scopes = target.searchParams.get("scope")!.split(" ");
+      expect(scopes).toContain(
+        "https://www.googleapis.com/auth/calendar.events.owned.readonly",
+      );
+      expect(scopes).not.toContain(
+        "https://www.googleapis.com/auth/calendar.events.owned",
+      );
+      expect(scopes.join(" ")).not.toContain("gmail.");
+      const callback = new URL(target.searchParams.get("redirect_uri")!);
+      expect(callback.origin).toBe(origin);
+      callback.searchParams.set("state", target.searchParams.get("state")!);
+      callback.searchParams.set("error", "access_denied");
       await route.fulfill({
         status: 200,
         contentType: "text/html",
-        body: "<p>Confine di consenso.</p>",
+        headers: { "set-cookie": response.headers()["set-cookie"] },
+        body: `<a href="${callback.href.replaceAll("&", "&amp;")}">Rifiuta</a>`,
       });
     },
   );
-  for (const [name, provider, host, scope] of [
-    [
-      "Google Calendar",
-      "google",
-      "accounts.google.com",
-      "calendar.events.owned.readonly",
-    ],
-    [
-      "Calendario Outlook",
-      "microsoft",
-      "login.microsoftonline.com",
-      "Calendars.ReadBasic",
-    ],
-  ]) {
-    const [consent] = await Promise.all([
-      context.waitForEvent("page"),
-      grants.getByRole("button", { name: "Collega " + name }).click(),
-    ]);
-    await expect(consent.getByText("Confine di consenso.")).toBeVisible();
-    expect(new URL(consent.url()).origin).toBe(origin);
-    const target = targets.get("/api/v1/integrations/" + provider + "/launch");
-    expect(target?.hostname).toBe(host);
-    expect(target?.searchParams.get("scope")).toContain(scope);
-    expect(target?.searchParams.get("scope")).not.toMatch(/Mail\.Read|gmail\./);
-    await consent.close();
-  }
+  const connect = grants.getByRole("button", {
+    name: "Collega Google Calendar",
+  });
+  const [consent] = await Promise.all([
+    context.waitForEvent("page"),
+    connect.click(),
+  ]);
+  await consent.getByRole("link", { name: "Rifiuta" }).click();
+  await expect(
+    consent.getByRole("heading", { name: "Connessione non completata" }),
+  ).toBeVisible();
+  await consent.close();
   await page.goto("/?calendars=1");
-  await expect(grants).toBeVisible();
+  await expect(connect).toBeEnabled();
 });

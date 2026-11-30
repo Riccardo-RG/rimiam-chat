@@ -82,6 +82,15 @@ export async function productCapabilities(
     available,
     limits,
   });
+  const diary = action(
+    "diary",
+    "existing_ui",
+    personal
+      ? "The account notebook is shared across this owner's private Emme chats. Only a deliberate link lets Emme consult the notes; notes stay separate from group spaces."
+      : "Members can read this space's dated notebook in Tools. Contributors can add a note or link the notebook for future conversation and context requests. Notes are attributed observations.",
+    canContribute,
+    false,
+  );
   const base = {
     guideVersion: PRODUCT_GUIDE_VERSION,
     participation: {
@@ -125,6 +134,7 @@ export async function productCapabilities(
           "existing_ui",
           "Set, revise or stop a personal reminder. Its due message appears in this private space.",
         ),
+        diary,
       ],
       boundaries: [
         "This account-only utility space is independent of shared workspaces. No invitations, shared state adoption, tasks, delegation or external actions. Never claim to execute these from conversation.",
@@ -139,6 +149,7 @@ export async function productCapabilities(
         "conversation",
         "Shared text and contextual product help. An ordinary message does not adopt information or grant authority.",
       ),
+      diary,
       action(
         "workstream.create",
         "conversation",

@@ -54,7 +54,7 @@ export default async function ConnectionDataPage() {
           <strong>{uiText("Collega calendario")}</strong>
           {uiText(", oppure")} <strong>{uiText("Calendari collegati")}</strong>
           {uiText(
-            " se ne usi già uno. Scegli un account Google o Microsoft con lo stesso indirizzo email verificato in RIMIAM, anche se di solito accedi con la password.",
+            " se ne usi già uno. Scegli un account Google con lo stesso indirizzo email verificato in RIMIAM, anche se di solito accedi con la password.",
           )}
         </p>
         <p>
@@ -69,7 +69,7 @@ export default async function ConnectionDataPage() {
         </p>
         <p>
           {uiText(
-            "Il calendario personale e Outlook sono in sola lettura. In uno spazio, Google Calendar può chiedere anche il permesso di scrivere nei calendari di tua proprietà. Ogni pubblicazione esterna richiede una tua autorizzazione sull’operazione nell’app. La posta richiede un collegamento a parte.",
+            "Il calendario personale è in sola lettura. In uno spazio, Google Calendar può chiedere anche il permesso di scrivere nei calendari di tua proprietà. Ogni pubblicazione esterna richiede una tua autorizzazione sull’operazione nell’app. La posta richiede un collegamento a parte.",
           )}
         </p>
         <h2 id="posta">{uiText("Come collegare la posta")}</h2>

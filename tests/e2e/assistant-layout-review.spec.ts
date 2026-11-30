@@ -185,7 +185,7 @@ test("a populated Home, private settings, conversation and shared library fit th
         await expect(
           home.getByRole("button", { name: "Configura Emme" }),
         ).toBeFocused();
-        await page.goto(workspaceURL);
+        await openWithSession(page, workspaceURL);
         await expect(page.locator(".messages")).toContainText(excerpts[5]);
         const stream = page.locator(".messages");
         await stream.evaluate((el) => {

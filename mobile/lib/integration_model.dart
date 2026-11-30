@@ -117,8 +117,11 @@ class WorkspaceIntegration {
       throw const ApiError(403, 'WORKSPACE_ACCESS_DENIED');
     }
     if (!open) await journal.load();
+    final offered = kind == 'calendar'
+        ? const ['google']
+        : const ['google', 'microsoft'];
     final statuses = await Future.wait(
-      ['google', 'microsoft'].map((p) async {
+      offered.map((p) async {
         try {
           return await api.get('/api/v1/integrations/$p/status');
         } on Object {
@@ -132,7 +135,7 @@ class WorkspaceIntegration {
     data = view;
     admission = snap['reading']?['admission'] as int?;
     canWrite = m['contributes'] == true;
-    providers = {'google': statuses[0], 'microsoft': statuses[1]};
+    providers = Map.fromIterables(offered, statuses);
     open = true;
   }
 

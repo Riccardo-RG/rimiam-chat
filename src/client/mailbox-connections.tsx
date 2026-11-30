@@ -15,11 +15,6 @@ const mailboxServices = [
 
 const calendarServices = [
   { id: "google", provider: "google-calendar", name: "Google Calendar" },
-  {
-    id: "microsoft",
-    provider: "microsoft-calendar",
-    name: "Calendario Outlook",
-  },
 ] as const;
 type Service =
   (typeof mailboxServices)[number] | (typeof calendarServices)[number];

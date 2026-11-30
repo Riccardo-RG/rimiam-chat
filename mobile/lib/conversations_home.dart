@@ -11,6 +11,7 @@ import 'assistant_settings.dart';
 import 'participant_profile.dart';
 import 'personal_chat.dart';
 import 'personal_navigation.dart';
+import 'diary.dart';
 import 'studio_theme.dart';
 
 class Conversation {
@@ -384,6 +385,24 @@ class _ConversationsHomeState extends State<ConversationsHome>
                             context,
                             PersonalSection.documents,
                             FileLibrary(api: widget.api),
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.menu_book_outlined),
+                    title: Text(uiText(context, 'Diario personale')),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _visit(() async {
+                      await Navigator.push<void>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PersonalNavigation.page(
+                            context,
+                            PersonalSection.diary,
+                            DiaryPage(api: widget.api),
                           ),
                         ),
                       );

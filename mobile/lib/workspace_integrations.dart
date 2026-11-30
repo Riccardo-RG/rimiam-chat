@@ -373,6 +373,8 @@ class _IntegrationState extends State<_IntegrationPage>
 
   Widget connections() {
     final mail = widget.kind == 'email';
+    final active = groupRows(view['connections'])
+        .where((r) => r['active'] == true);
     return ExpansionTile(
       key: const PageStorageKey('connections'),
       title: Text(
@@ -387,7 +389,11 @@ class _IntegrationState extends State<_IntegrationPage>
             'Collega l’indirizzo verificato del tuo account RIMIAM. Le letture sono personali.',
           ),
         ),
-        for (final name in ['google', 'microsoft'])
+        for (final name in {
+          ...m.providers.keys,
+          if (!mail && active.any((r) => r['provider'] == 'microsoft-calendar'))
+            'microsoft',
+        })
           Builder(
             builder: (_) {
               final provider = name == 'google'
@@ -397,10 +403,8 @@ class _IntegrationState extends State<_IntegrationPage>
                       ? (mail ? 'Gmail' : 'Google Calendar')
                       : (mail ? 'Outlook' : 'Calendario Outlook'),
                   status = m.providers[name];
-              final linked = groupRows(view['connections'])
-                  .where(
-                    (r) => r['provider'] == provider && r['active'] == true,
-                  )
+              final linked = active
+                  .where((r) => r['provider'] == provider)
                   .toList();
               if (linked.isNotEmpty)
                 return Column(

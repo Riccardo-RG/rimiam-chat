@@ -419,6 +419,21 @@ class _ReferenceState extends State<GroupReferencePage>
             if (v['source_message_id'] != null) v['source_message_id'],
           ],
         };
+      } else if (r['kind'] == 'diary_entry') {
+        if (r['version'] != 1) throw const ApiError(404, 'REFERENCE_NOT_FOUND');
+        final view = await g.api.get(
+          '${g.path}/diary?entry=${Uri.encodeQueryComponent(r['id'] as String)}',
+        );
+        final entry = groupRows(view['entries'])
+            .where((e) => e['id'] == r['id'])
+            .firstOrNull;
+        if (entry == null) throw const ApiError(404, 'REFERENCE_NOT_FOUND');
+        result = {
+          'title': r['label'],
+          'content': entry['body'],
+          'authorName': entry['authorName'],
+          'createdAt': entry['createdAt'],
+        };
       } else {
         final uri = Uri(
           queryParameters: {
@@ -471,12 +486,17 @@ class _ReferenceState extends State<GroupReferencePage>
                 d['title'] as String? ?? uiText(context, 'Fonte'),
                 style: Theme.of(context).textTheme.titleLarge,
               ),
-              Text(
-                uiText(context, 'Versione {0}{1}', [
-                  r['version'],
-                  d['current'] == false ? ' · storica' : '',
-                ]),
-              ),
+              if (r['kind'] == 'diary_entry')
+                Text(
+                  '${d['authorName']} · ${groupDate(context, d['createdAt'])}',
+                )
+              else
+                Text(
+                  uiText(context, 'Versione {0}{1}', [
+                    r['version'],
+                    d['current'] == false ? ' · storica' : '',
+                  ]),
+                ),
               if (d['content'] != d['title'])
                 SelectableText(d['content'] as String? ?? ''),
               if ((d['qualification'] as String? ?? '').isNotEmpty)

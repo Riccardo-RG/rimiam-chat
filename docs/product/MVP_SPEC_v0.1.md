@@ -87,7 +87,9 @@ La Conversation è la home e la timeline viva del progetto. Contiene messaggi um
 
 ### 2.3 Shared Context
 
-One Space, One Shared Context. Nell'MVP non esiste una memoria personale nascosta per ciascun membro dentro lo spazio condiviso. Un 1:1 con Emme è un altro spazio con un proprio Context. Nella Home Web, **Personale** raccoglie chat individuale, documenti e promemoria. Questo spazio è riservato all’account e separato dagli spazi condivisi. La Home mostra i prossimi promemoria personali. Task e gestione del Contesto condiviso restano negli spazi di gruppo.
+One Space, One Shared Context. Nell'MVP non esiste una memoria personale nascosta per ciascun membro dentro lo spazio condiviso. Un 1:1 con Emme è un altro spazio con un proprio Context. Nella Home Web, **Personale** raccoglie chat individuale, diario, documenti e promemoria. Questo spazio è riservato all’account e separato dagli spazi condivisi. La Home mostra i prossimi promemoria personali. Task e gestione del Contesto condiviso restano negli spazi di gruppo.
+
+**Diario (30 novembre 2026).** Ogni spazio ha un diario condiviso di note datate e attribuite. L’account ha un diario personale unico, consultabile anche da «Tu ed Emme». Il collegamento al contesto dell’assistente è spento per impostazione iniziale e indipendente per ciascun diario. Chi può contribuire nello spazio può collegare o scollegare quello condiviso. Per il diario personale decide il titolare. Quando il collegamento è attivo, l’assistente può consultare le note presenti e future nell’ambito scelto. Scollegarlo esclude le note dalle richieste successive e conserva le note e le risposte già consegnate. L’autore resta indicato su ogni nota. Adottarla come informazione accettata o prendere una decisione richiede gli atti previsti dallo spazio.
 
 Categorie di default:
 

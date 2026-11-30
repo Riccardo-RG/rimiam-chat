@@ -1,5 +1,6 @@
 import 'ui_language.dart';
 import 'personal_navigation.dart';
+import 'diary.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -311,6 +312,20 @@ class _PersonalChatPageState extends State<PersonalChatPage>
         ),
       );
 
+  void _diary() {
+    if (!_valid) return;
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PersonalNavigation.page(
+          context,
+          PersonalSection.diary,
+          DiaryPage(api: widget.api),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -320,12 +335,41 @@ class _PersonalChatPageState extends State<PersonalChatPage>
             : uiText(context, 'Tu ed Emme'),
       ),
       actions: [
-        if (_thread case final String thread when !_history && _valid)
+        if (MediaQuery.sizeOf(context).width < 480)
+          PopupMenuButton<String>(
+            tooltip: uiText(context, 'Strumenti'),
+            enabled: _valid,
+            icon: const Icon(Icons.tune),
+            onSelected: (value) {
+              if (value == 'diary') _diary();
+              if (value == 'research' && _thread != null) _research(_thread!);
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                value: 'diary',
+                child: Text(uiText(context, 'Diario personale')),
+              ),
+              if (!_history && _thread != null)
+                PopupMenuItem(
+                  value: 'research',
+                  enabled: !_opening,
+                  child: Text(uiText(context, 'Ricerca privata')),
+                ),
+            ],
+          )
+        else ...[
           IconButton(
-            tooltip: uiText(context, 'Ricerca privata'),
-            icon: const Icon(Icons.travel_explore),
-            onPressed: _opening ? null : () => _research(thread),
+            tooltip: uiText(context, 'Diario personale'),
+            icon: const Icon(Icons.menu_book_outlined),
+            onPressed: _valid ? _diary : null,
           ),
+          if (_thread case final String thread when !_history && _valid)
+            IconButton(
+              tooltip: uiText(context, 'Ricerca privata'),
+              icon: const Icon(Icons.travel_explore),
+              onPressed: _opening ? null : () => _research(thread),
+            ),
+        ],
         if (!_history)
           IconButton(
             tooltip: uiText(context, 'Conversazioni precedenti'),

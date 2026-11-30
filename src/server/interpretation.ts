@@ -27,7 +27,12 @@ import { miriamSystemPrompt } from "./miriam-prompt.ts";
 import { productAssistanceContext } from "./product-assistance.ts";
 import { productCapabilities } from "./product-capabilities.ts";
 import { requireAvailableDocuments } from "./sources.ts";
-import { sharedWorkAvailable } from "./active-work-context.ts";
+import {
+  diarySelectionCurrent,
+  selectDiaryContext,
+  type DiarySelection,
+} from "./diary.ts";
+import { sharedWorkAvailable, topicTerms } from "./active-work-context.ts";
 import { organizeSources } from "./attention.ts";
 import {
   messageReferenceContext,
@@ -121,6 +126,7 @@ export interface InterpretationContext {
   information: unknown[];
   commitments: unknown[];
   otherAccounts: unknown[];
+  diaryNotes?: DiarySelection["entries"];
   questions?: unknown[];
   temporal?: unknown[];
   work?: unknown[];
@@ -423,10 +429,19 @@ export async function claimInterpretation(interpretationId: string) {
         .map((s) => s.id),
       visibilityVersions,
     );
+    const diary =
+      humanTurn && !replyOnlyToSource && !forMember && !assistance
+        ? await selectDiaryContext(
+            tx,
+            ws.personal_archive_id ?? w,
+            topicTerms(trigger.content),
+          )
+        : undefined;
     return {
       attempt,
       routing,
       visibilityVersions,
+      diary,
       personal: Boolean(ws.personal_owner_id),
       humanTurn,
       directlyAddressed:
@@ -437,6 +452,7 @@ export async function claimInterpretation(interpretationId: string) {
       context: {
         trigger,
         objectReference,
+        ...(diary?.entries.length ? { diaryNotes: diary.entries } : {}),
         ...(replyOnlyToSource ? { replyOnlyToSource: true } : {}),
         productCapabilities: await productCapabilities(
           tx,
@@ -562,6 +578,7 @@ export async function publishInterpretation(
     if (row.generation !== attempt.generation || row.status !== "running")
       return false;
     if (
+      !(await diarySelectionCurrent(tx, claim.diary)) ||
       !(await turnSettingsCurrent(tx, claim.routing)) ||
       ws.context_revision !== attempt.context_revision ||
       ws.access_revision !== attempt.access_revision ||
@@ -797,6 +814,11 @@ export async function processInterpretation(
           await turnSettingsCurrent(tx, claim.routing),
           "ASSISTANT_CONNECTION_CHANGED",
         );
+        requireThat(
+          await diarySelectionCurrent(tx, claim.diary),
+          "DIARY_LINK_CHANGED",
+          409,
+        );
         const currentAttempt = (
           await tx.query(
             "SELECT generation,status,lease_until FROM interpretation WHERE id=$1",
@@ -862,9 +884,14 @@ export async function processInterpretation(
             JSON.stringify(output),
           ],
         );
-      if (claim.visibilityVersions.size) {
+      if (claim.visibilityVersions.size || claim.diary?.entries.length) {
         await transaction(async (tx) => {
           await lockWorkspace(tx, claim.attempt.workspace_id);
+          requireThat(
+            await diarySelectionCurrent(tx, claim.diary),
+            "DIARY_LINK_CHANGED",
+            409,
+          );
           await requireAvailableDocuments(
             tx,
             claim.attempt.workspace_id,
@@ -885,6 +912,24 @@ export async function processInterpretation(
       const byId = new Map(claim.context.sources.map((s) => [s.id, s]));
       for (const source of additional) byId.set(source.id, source);
       claim.context.sources = [...byId.values()];
+      if (claim.diary?.entries.length) {
+        const previous = claim.diary;
+        const more = await transaction(async (tx) => {
+          requireThat(
+            await diarySelectionCurrent(tx, previous),
+            "DIARY_LINK_CHANGED",
+            409,
+          );
+          return selectDiaryContext(tx, previous.scope, output.needsMore);
+        });
+        claim.context.diaryNotes = [
+          ...new Map(
+            [...(claim.context.diaryNotes ?? []), ...more.entries].map(
+              (note) => [note.id, note],
+            ),
+          ).values(),
+        ];
+      }
       const additionalWork = await transaction((tx) =>
         workContext(tx, claim.attempt.workspace_id, output.needsMore),
       );

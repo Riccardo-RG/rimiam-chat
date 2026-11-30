@@ -192,6 +192,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byTooltip('Altre azioni'));
       await t.pumpAndSettle();
+      expect(find.textContaining('Diario'), findsNothing);
       await t.tap(find.text('Crea uno spazio con Matteo'));
       await t.pumpAndSettle();
       expect(find.byTooltip('Rimuovi Matteo'), findsOneWidget);

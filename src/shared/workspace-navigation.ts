@@ -5,6 +5,7 @@ export const destinations = {
   context: ["Contesto", "context"],
   work: ["In programma", "work"],
   artifacts: ["Condivisi", "files"],
+  diary: ["Diario", "diary"],
   attention: ["Attività e argomenti", "branch"],
   sources: ["Fonti e ricerca", "files"],
   calendar: ["Calendario", "calendar"],
@@ -17,6 +18,7 @@ export type Destination = keyof typeof destinations;
 
 export const tools: readonly Destination[] = [
   "work",
+  "diary",
   "context",
   "people",
   "goal",
@@ -35,7 +37,7 @@ export const index: readonly {
   { title: "Spazio condiviso", views: ["goal", "people", "context"] },
   {
     title: "Lavoro e materiali",
-    views: ["attention", "work", "artifacts", "sources"],
+    views: ["attention", "work", "artifacts", "diary", "sources"],
   },
   {
     title: "Strumenti",

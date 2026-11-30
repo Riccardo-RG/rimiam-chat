@@ -104,6 +104,7 @@ export async function openWorkspacePanel(
     | "goal"
     | "attention"
     | "context"
+    | "diary"
     | "work"
     | "sources"
     | "artifacts"
@@ -124,6 +125,7 @@ export async function openWorkspacePanel(
     goal: "Direzione",
     attention: "Attività e argomenti",
     context: "Contesto",
+    diary: "Diario",
     work: "In programma",
     sources: "Fonti e ricerca",
     artifacts: "Condivisi",

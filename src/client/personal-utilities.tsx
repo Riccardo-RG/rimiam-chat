@@ -60,9 +60,10 @@ import { WorkspaceArtifacts } from "./workspace-artifacts";
 import { WorkspaceIcon } from "./workspace-icon";
 import type { DocumentExitGuard } from "./workspace-layer";
 import { WorkspaceTasks } from "./workspace-tasks";
+import { WorkspaceDiary } from "./workspace-diary";
 import styles from "./personal-utilities.module.css";
 
-export type PersonalTab = "chat" | "documents" | "reminders";
+export type PersonalTab = "chat" | "documents" | "diary" | "reminders";
 type Props = {
   state: Snapshot;
   requestedMessage?: string;
@@ -90,6 +91,7 @@ type Props = {
 const tabs = {
   chat: ["Tu ed Emme", "chat"],
   documents: ["Documenti", "files"],
+  diary: ["Diario", "diary"],
   reminders: ["Promemoria", "bell"],
 } as const;
 type MessageRequest = PendingCommand & {
@@ -126,6 +128,7 @@ function PrivateSource({
     null,
   );
   const temporal = reference?.kind === "temporal_commitment";
+  const diary = reference?.kind === "diary_entry";
   const candidate = reference?.kind === "candidate";
   useEffect(() => {
     const element = dialog.current;
@@ -133,7 +136,7 @@ function PrivateSource({
     return () => element?.close();
   }, []);
   useEffect(() => {
-    if (temporal) return;
+    if (temporal || diary) return;
     const controller = new AbortController();
     if (candidate) {
       void api<Snapshot>(
@@ -168,7 +171,7 @@ function PrivateSource({
         if (!controller.signal.aborted) setError(errorText(cause));
       });
     return () => controller.abort();
-  }, [workspace, id, attempt, reference, candidate, temporal]);
+  }, [workspace, id, attempt, reference, candidate, temporal, diary]);
   return (
     <dialog
       ref={dialog}
@@ -199,7 +202,9 @@ function PrivateSource({
             {uiText("Riprova")}
           </button>
         </p>
-      ) : reference && openOrigin && (temporal || (candidate && candidates)) ? (
+      ) : reference &&
+        openOrigin &&
+        (temporal || diary || (candidate && candidates)) ? (
         <ConsultationEvidence
           state={{ workspace: { id: workspace }, candidates: candidates ?? [] }}
           entry={reference}
@@ -572,7 +577,7 @@ export function PersonalUtilities({
             }}
           >
             <WorkspaceIcon name={tabs[key][1]} />
-            {tabs[key][0]}
+            {uiText(tabs[key][0])}
           </button>
         ))}
       </nav>
@@ -594,7 +599,7 @@ export function PersonalUtilities({
       />
       <section className={styles.content} aria-labelledby="personal-heading">
         <h2 tabIndex={-1} id="personal-heading" ref={heading}>
-          {tabs[tab][0]}
+          {uiText(tabs[tab][0])}
         </h2>
         {tab === "chat" && (
           <>
@@ -936,6 +941,14 @@ export function PersonalUtilities({
             action={action}
             busy={busy}
             openSource={inspect}
+          />
+        )}
+        {tab === "diary" && (
+          <WorkspaceDiary
+            key={actor + ":" + archive}
+            actor={actor}
+            workspace={archive}
+            personal
           />
         )}
         {tab === "reminders" && (

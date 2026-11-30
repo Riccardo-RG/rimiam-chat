@@ -16,6 +16,7 @@ import { IdentityProviderMark } from "./identity-provider-mark";
 import {
   accountErrorMessage,
   accountOAuthErrorReturn,
+  registrationReturn,
   safeAccountReturn,
   socialCallbackError,
 } from "../shared/account-navigation";
@@ -122,6 +123,7 @@ export function AccountAccess({
 }) {
   const { t: uiText } = useUiLanguage();
   const callbackURL = safeAccountReturn(returnTo);
+  const newUserCallbackURL = registrationReturn(callbackURL);
   const invited = callbackURL.startsWith("/?invite=");
   const callbackError = useSyncExternalStore(
     subscribeNavigation,
@@ -184,6 +186,7 @@ export function AccountAccess({
         const result = await auth.signIn.social({
           provider: method,
           callbackURL,
+          newUserCallbackURL,
           errorCallbackURL: accountOAuthErrorReturn(callbackURL, method),
         });
         if (result.error)
@@ -200,7 +203,7 @@ export function AccountAccess({
               name: String(data.get("name") ?? "").trim(),
               email,
               password,
-              callbackURL,
+              callbackURL: newUserCallbackURL,
             })
           : await auth.signIn.email({ email, password, callbackURL });
         if (result.error)
@@ -428,7 +431,7 @@ export function AccountAccess({
           </Link>
         )}
         <Link
-          href={`/account/recovery?verify=1&returnTo=${encodeURIComponent(callbackURL)}`}
+          href={`/account/recovery?verify=1&returnTo=${encodeURIComponent(newUserCallbackURL)}`}
         >
           {uiText("Reinvia verifica email")}
         </Link>

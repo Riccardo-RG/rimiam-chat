@@ -1,3 +1,9 @@
+import {
+  diaryInputSchema,
+  diaryPageSchema,
+  diaryReceiptSchema,
+} from "../contracts/diary.ts";
+import { diaryPage, writeDiary } from "./diary.ts";
 import { attachmentResponse } from "./attachment-preview.ts";
 import { nativePushRequest } from "./native-push.ts";
 import {
@@ -450,7 +456,7 @@ export async function handleAPI(request: Request): Promise<Response> {
         } else throw new DomainError("METHOD_NOT_ALLOWED", 405);
       } else {
         const match = url.pathname.match(
-          /^\/api\/v1\/workspaces\/([^/]+)\/(consultation|milestones|reading|ai-usage|beta-feedback|handoffs|activity|reference|calls|call-connect|call-audio|voice|attention|project|access|access-history|workspace|source-file|state|messages|history|changes|events|commands|receipts|calendar|calendar-history|email|email-history|email-attachment|email-compose|schedule|tasks|tasks-history|task-comments|active-work|active-work-history|active-work-presence)(?:\/([^/]+))?$/,
+          /^\/api\/v1\/workspaces\/([^/]+)\/(diary|consultation|milestones|reading|ai-usage|beta-feedback|handoffs|activity|reference|calls|call-connect|call-audio|voice|attention|project|access|access-history|workspace|source-file|state|messages|history|changes|events|commands|receipts|calendar|calendar-history|email|email-history|email-attachment|email-compose|schedule|tasks|tasks-history|task-comments|active-work|active-work-history|active-work-presence)(?:\/([^/]+))?$/,
         );
         requireThat(match, "ROUTE_NOT_FOUND", 404);
         const w = z.uuid().parse(match[1]),
@@ -474,6 +480,7 @@ export async function handleAPI(request: Request): Promise<Response> {
             "state",
             "history",
             "consultation",
+            "diary",
           ].includes(resource)
         )
           requireThat(
@@ -486,7 +493,26 @@ export async function handleAPI(request: Request): Promise<Response> {
             "PERSONAL_SPACE_UNSUPPORTED",
             403,
           );
-        if (resource === "consultation" && request.method === "GET") {
+        if (resource === "diary" && request.method === "GET") {
+          const before = z
+            .uuid()
+            .nullable()
+            .parse(url.searchParams.get("before"));
+          const entry = z
+            .uuid()
+            .nullable()
+            .parse(url.searchParams.get("entry"));
+          requireThat(!before || !entry, "INVALID_REQUEST", 400);
+          result = diaryPageSchema.parse(
+            await diaryPage(a, session.session.id, w, before, entry),
+          );
+        } else if (resource === "diary" && request.method === "POST") {
+          const input = diaryInputSchema.parse(await body(request, 16_384));
+          requireThat(input.expectedActorId === a, "AUTH_CONTEXT_CHANGED", 409);
+          result = diaryReceiptSchema.parse(
+            await writeDiary(a, session.session.id, w, input),
+          );
+        } else if (resource === "consultation" && request.method === "GET") {
           const kind = z
             .enum(["recap", "context"])
             .parse(url.searchParams.get("kind") ?? "context");

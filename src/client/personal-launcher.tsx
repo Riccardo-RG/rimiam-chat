@@ -18,6 +18,7 @@ const shortcuts: {
 }[] = [
   { tab: "chat", label: "Tu ed Emme", icon: "chat" },
   { tab: "documents", label: "Documenti", icon: "files" },
+  { tab: "diary", label: "Diario", icon: "diary" },
   { tab: "reminders", label: "Promemoria", icon: "bell" },
 ];
 const when = localizedDate({

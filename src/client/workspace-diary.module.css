@@ -1,0 +1,97 @@
+.diary {
+  min-inline-size: 0;
+  max-inline-size: 52rem;
+  color: var(--ink);
+}
+.header,
+.actions,
+.settings label,
+.header button,
+.day li header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.7rem;
+}
+.header {
+  justify-content: space-between;
+  margin-block-end: 0.8rem;
+}
+.header p,
+.settings p,
+.empty,
+.day time {
+  color: var(--muted);
+  line-height: 1.5;
+}
+.header p,
+.settings p {
+  margin: 0;
+}
+.form label,
+.settings label {
+  font-weight: 600;
+}
+.form textarea {
+  display: block;
+  margin-block: 0.4rem;
+  inline-size: 100%;
+  min-inline-size: 0;
+  resize: vertical;
+  box-sizing: border-box;
+}
+.settings {
+  padding-block: 0.75rem;
+  border-block: 1px solid var(--line);
+}
+.settings label {
+  flex-wrap: nowrap;
+  min-block-size: 44px;
+}
+.settings input {
+  margin: 0;
+  flex: none;
+  inline-size: 1.2rem;
+  block-size: 1.2rem;
+  accent-color: var(--accent);
+}
+.settings p,
+.day time {
+  font-size: var(--type-caption, 0.875rem);
+}
+.day {
+  margin-block: 1.3rem;
+}
+.day h3 {
+  margin: 0;
+  padding-block-end: 0.35rem;
+  font-size: 1rem;
+}
+.day ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.day li {
+  padding-block: 0.7rem;
+  border-block-start: 1px solid var(--line);
+}
+.day li p {
+  margin: 0.3rem 0 0;
+}
+.body,
+.day li p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.day strong,
+.diary button {
+  overflow-wrap: anywhere;
+}
+.diary button {
+  min-block-size: 44px;
+}
+.actions {
+  margin-block: 0.5rem;
+}

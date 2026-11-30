@@ -10,6 +10,7 @@ import 'account_entry.dart';
 import 'agenda.dart';
 import 'conversations_home.dart';
 import 'direct_contacts.dart';
+import 'diary.dart';
 import 'direct_conversation.dart';
 import 'journey.dart';
 import 'installation_gate.dart';
@@ -175,6 +176,7 @@ class _EntryState extends State<Entry> {
             buildSection: (next) => switch (next) {
               PersonalSection.emme => PersonalChatPage(api: api),
               PersonalSection.documents => FileLibrary(api: api),
+              PersonalSection.diary => DiaryPage(api: api),
               PersonalSection.settings => AssistantSettingsScreen(api: api),
               PersonalSection.today => AgendaPage(api: api),
               PersonalSection.home => throw StateError(

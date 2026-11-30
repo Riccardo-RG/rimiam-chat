@@ -279,6 +279,11 @@ const WorkspaceContext = dynamic(
     ),
   { loading: PanelLoading },
 );
+const WorkspaceDiary = dynamic(
+  () =>
+    import("@/client/workspace-diary").then((module) => module.WorkspaceDiary),
+  { loading: PanelLoading },
+);
 const WorkspaceArtifacts = dynamic(
   () =>
     import("@/client/workspace-artifacts").then(
@@ -357,6 +362,7 @@ const panelTitles: Record<string, string> = {
   calendar: "Calendario",
   email: "Email",
   sources: "Fonti e ricerca",
+  diary: "Diario",
   artifacts: "Condivisi",
   feedback: "Feedback beta",
   notifications: "Notifiche su questo dispositivo",
@@ -430,7 +436,9 @@ function WorkspaceApp({
         ? null
         : new URLSearchParams(window.location.search).get("panel");
     return entry.workspace &&
-      (requested === "email" || requested === "calendar")
+      (requested === "email" ||
+        requested === "calendar" ||
+        requested === "diary")
       ? requested
       : "";
   });
@@ -618,7 +626,9 @@ function WorkspaceApp({
       typeof window === "undefined"
         ? null
         : new URLSearchParams(window.location.search).get("utility");
-    return tab === "documents" || tab === "reminders" ? tab : "chat";
+    return tab === "documents" || tab === "reminders" || tab === "diary"
+      ? tab
+      : "chat";
   });
   const [snapshotData, setSnapshot] = useState<Snapshot | null>(null);
   const [inviteToken, setInviteToken] = useState(entry.invitation);
@@ -1067,8 +1077,10 @@ function WorkspaceApp({
       await disablePushBeforeLogout(actor);
       const result = await auth.signOut();
       if (result.error) throw new Error("SIGN_OUT_FAILED");
-      // Reload this exact route so a different account can resume its personal invitation.
-      window.location.reload();
+      // Only a pending personal invitation should survive the account change.
+      window.location.replace(
+        inviteToken ? `/?invite=${encodeURIComponent(inviteToken)}` : "/",
+      );
     });
   }
   useEffect(() => {
@@ -3960,6 +3972,13 @@ function WorkspaceApp({
                         open={openConsulted}
                         anchor={recap.anchor}
                         startId={recap.id}
+                      />
+                    )}
+                    {panel === "diary" && (
+                      <WorkspaceDiary
+                        key={actor + ":" + workspaceId}
+                        actor={actor!}
+                        workspace={workspaceId}
                       />
                     )}
                     {panel === "context" && (

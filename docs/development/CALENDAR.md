@@ -49,9 +49,9 @@ Targeted checks: `npm test -- tests/calendar.test.ts`, `npm run test:e2e -- test
 
 The [Google adapter and OAuth boundary](GOOGLE_INTEGRATIONS.md) implement discovery, encrypted credentials and refresh, protected connections and conditional writes. The hosted beta has a configured Google Calendar client in external testing. Personal consent, a real event synchronization and verification of conditional writes against Google are still pending. Self-hosted installations can use internal appointments before configuring a provider.
 
-## External calendars on the Web · 20 November 2026
+## Connecting an external calendar
 
-In **I tuoi spazi**, **Collega calendario** opens the private Google Calendar and Outlook connections even when **Oggi** is collapsed. After the first connection the entry reads **Calendari collegati**. In a shared space, open **Strumenti → Calendario**. Each connection belongs to its person and workspace. Home uses the private personal archive. A calendar grant is separate from signing in and connecting email.
+In **I tuoi spazi**, **Collega calendario** opens private calendar connections even when **Oggi** is collapsed. Web and Flutter offer Google Calendar for new connections. Existing Outlook calendars can still be opened and disconnected. After the first connection the entry reads **Calendari collegati**. In a shared space, open **Strumenti → Calendario**. Each connection belongs to its person and workspace. Home uses the private personal archive. A calendar grant is separate from signing in and connecting email.
 
 Choose a calendar, a date and **Sincronizza eventi** or **Solo disponibilità**. The worker retrieves that 30-day window and records a dated, private observation. **Continua lettura** loads a further page. Refreshing is explicit. Earlier observations retain their provenance. Disconnecting hides the observations and prevents queued reads from contacting that provider. Checking a calendar never publishes incoming events or sends invitations. Google events in Home and all Outlook calendars are read-only. Shared spaces retain the separate Google proposal and exact authorization workflow for owned calendars.
 

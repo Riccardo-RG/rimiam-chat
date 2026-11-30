@@ -9,6 +9,7 @@ Updated 2026-11-20 (Web entry points); navigation only. Current scope, verificat
 For a user journey, start with the [Web workflow map](WEB_WORKFLOWS.md). The [verification checkpoint](WEB_REDESIGN.md) distinguishes the local redesign from the deployed beta.
 
 - **Interface language and input:** [IT/EN behavior and adapters](INTERFACE_LANGUAGES.md), [shared command palette](../../src/shared/composer-actions.ts), [drawing/attachment flow](RICH_INPUTS.md#draw-in-a-workspace-conversation).
+- **Diario di spazio e personale:** [contratto](../../src/contracts/diary.ts), [persistenza e selezione del contesto](../../src/server/diary.ts), [Web](../../src/client/workspace-diary.tsx), [Flutter](../../mobile/lib/diary.dart), [verifiche di isolamento e revoca](../../tests/diary.test.ts).
 - **Home and private tools:** [Web Home](../../src/app/page.tsx) / [native Home](../../mobile/lib/conversations_home.dart) / [interface copy and ordering](../design/INTERFACE_COPY.md); [daily agenda](../../src/client/home-today.tsx) → [visibility and scheduling](../../src/server/agenda.ts); [personal conversations, archive and private research](PERSONAL_CHAT.md).
 - **Shared files and private readings:** [file library](../../src/client/shared-file-library-view.tsx), [composer attachments](../../src/client/message-attachments.tsx), [private reading and explicitly generated documents](../../src/server/private-consultation.ts).
 - **Assistant connections, editable guidance and latency (proposal):** [settings review and measured limits](EMME_MODEL_CONFIGURATION_REVIEW.md).

@@ -277,7 +277,7 @@ describe.sequential("lazy account-only utility space", () => {
     );
     expect(claim?.personal).toBe(true);
     expect(claim!.context.productCapabilities.actions.map((x) => x.id)).toEqual(
-      ["conversation", "artifacts", "sources.upload", "followup"],
+      ["conversation", "artifacts", "sources.upload", "followup", "diary"],
     );
     expect(JSON.stringify(claim!.context)).not.toContain(otherText);
     await publishInterpretation(claim!, {

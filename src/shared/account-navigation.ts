@@ -36,8 +36,10 @@ export function safeAccountReturn(raw: string | null | undefined): string {
   if (url.origin !== "https://miriam.invalid" || url.pathname !== "/")
     return "/";
   const invite = url.searchParams.get("invite");
-  if (invite && isInvitationToken(invite))
-    return `/?invite=${encodeURIComponent(invite)}`;
+  if (invite !== null)
+    return isInvitationToken(invite)
+      ? `/?invite=${encodeURIComponent(invite)}`
+      : "/";
   const workspace = url.searchParams.get("workspace");
   const { reminder, message } = notificationEntry(url.searchParams);
   if (workspace && uuid.test(workspace))
@@ -50,9 +52,20 @@ export function safeAccountReturn(raw: string | null | undefined): string {
 function isInvitationToken(token: string) {
   return /^[A-Za-z0-9_-]{43}$/.test(token);
 }
+
+// New accounts start on Home. A personal invitation opens its own acceptance screen.
+export function registrationReturn(raw: string) {
+  const target = safeAccountReturn(raw);
+  return target.startsWith("/?invite=") ? target : "/";
+}
+
 export function accountReturnFromSearch(search: string) {
   const params = new URLSearchParams(search);
-  return safeAccountReturn(params.get("returnTo") ?? `/${search}`);
+  return safeAccountReturn(
+    params.has("invite")
+      ? `/${search}`
+      : (params.get("returnTo") ?? `/${search}`),
+  );
 }
 
 export function workspaceEntryFromSearch(search: string) {

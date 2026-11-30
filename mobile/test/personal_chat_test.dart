@@ -57,6 +57,23 @@ class _Api extends RimiamApi {
   @override
   Future<_Map> get(String path) async {
     final uri = Uri.parse(path);
+    if (path == '/api/v1/workspaces/initial-$actorId/diary') {
+      return {
+        'entries': [
+          {
+            'id': 'diary-1',
+            'authorId': actorId,
+            'authorName': actorId,
+            'body': 'Un appunto di $actorId',
+            'createdAt': '2026-11-30T13:00:00Z',
+          },
+        ],
+        'next': null,
+        'canWrite': true,
+        'linked': false,
+        'version': 0,
+      };
+    }
     if (uri.path.endsWith('/personal-chats')) {
       final thread = uri.queryParameters['thread'];
       if (thread == null) {
@@ -162,6 +179,7 @@ class _Api extends RimiamApi {
   @override
   Future<_Map> post(String path, _Map input) async {
     expect(input['expectedActorId'], actorId);
+    if (path == '/api/v1/personal-space') return {'id': initial};
     if (path.endsWith('/personal-chats')) {
       final action = input['action'];
       final thread =
@@ -307,6 +325,38 @@ void main() {
     await t.tap(find.byTooltip('Invia'));
     await t.pumpAndSettle();
   }
+
+  testWidgets(
+    'Tu ed Emme riapre lo stesso diario anche cambiando conversazione',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(1024, 850);
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      await show(t);
+      for (var i = 0; i < 2; i++) {
+        if (i == 0) {
+          await t.tap(find.byTooltip('Diario personale'));
+        } else {
+          t.view.physicalSize = const Size(390, 844);
+          await t.pumpAndSettle();
+          await t.tap(find.byTooltip('Strumenti'));
+          await t.pumpAndSettle();
+          await t.tap(find.text('Diario personale'));
+        }
+        await t.pumpAndSettle();
+        expect(find.text('Un appunto di alice'), findsOneWidget);
+        await t.pageBack();
+        await t.pumpAndSettle();
+        if (i == 0) {
+          await t.tap(find.byTooltip('Nuova conversazione'));
+          await t.pumpAndSettle();
+        }
+      }
+      expect(db.owners.length, 2);
+      await close(t);
+    },
+  );
 
   testWidgets(
     'allegato personale visibile una sola volta, anteprima e azioni tornano alla stessa chat e conservano la bozza',

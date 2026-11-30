@@ -19,6 +19,15 @@ class _Directory extends RimiamApi {
   int accepted = 0;
   @override
   Future<Map<String, dynamic>> get(String path) async {
+    if (path == '/api/v1/workspaces/personal-archive/diary') {
+      return {
+        'entries': [],
+        'next': null,
+        'canWrite': true,
+        'linked': false,
+        'version': 0,
+      };
+    }
     if (path == '/api/v1/invitations')
       return {
         'invitations': [
@@ -49,6 +58,10 @@ class _Directory extends RimiamApi {
     String path,
     Map<String, dynamic> body,
   ) async {
+    if (path == '/api/v1/personal-space') {
+      expect(body, {'expectedActorId': actorId});
+      return {'id': 'personal-archive'};
+    }
     expect(path, '/api/v1/invitations/invite/accept');
     expect(body, {'fullHistoryAccepted': true});
     invited = false;
@@ -114,7 +127,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final api = _Directory();
+      final api = _Directory()..actorId = 'member';
       addTearDown(api.close);
       var personalOpened = false;
       await tester.pumpWidget(
@@ -150,6 +163,15 @@ void main() {
       await tester.tap(personal);
       await tester.pumpAndSettle();
       expect(personalOpened, isTrue);
+      final diary = find.text('Diario personale');
+      await tester.scrollUntilVisible(
+        diary.hitTestable(),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(diary);
+      await tester.pumpAndSettle();
+      expect(find.text('Note visibili solo a te.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

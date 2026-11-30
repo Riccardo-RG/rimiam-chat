@@ -28,6 +28,7 @@ class _Api extends RimiamApi {
     actorId = 'p';
   }
   bool allowed = true, writer = true, lose = false, linked = false;
+  String calendarProvider = 'google-calendar';
   int admission = 1;
   final posts = <GroupRecord>[],
       gets = <String>[],
@@ -80,12 +81,13 @@ class _Api extends RimiamApi {
           if (linked)
             {
               'id': 'conn',
+              'version': 1,
               'sender': 'p@example.test',
               'active': true,
               'canSend': true,
               'canRead': true,
               'provider': path.contains('calendar')
-                  ? 'google-calendar'
+                  ? calendarProvider
                   : 'google-gmail',
               'label': 'Personale',
               'resources': [
@@ -118,6 +120,7 @@ class _Api extends RimiamApi {
       };
     if (!path.endsWith('/commands')) throw UnsupportedError(path);
     final cmd = body['command'] as GroupRecord;
+    if (cmd['type'] == 'calendar.disconnect') linked = false;
     if (cmd['type'] == 'email.draft.create')
       drafts.add({
         'id': 'd',
@@ -215,6 +218,7 @@ void main() {
       );
     }
     await m.load(DateTime(2026, 11, 1), null);
+    expect(m.providers.keys, ['google']);
     expect((await m.connect('google')).queryParameters['ticket'], 'test');
     expect(api.posts, [
       {'capability': 'calendar'},
@@ -222,6 +226,44 @@ void main() {
     api.actorId = 'peer';
     await expectLater(m.connect('google'), throwsA(isA<ApiError>()));
   });
+  testWidgets(
+    'only Google is offered for new calendars; a previously linked Outlook calendar can be disconnected',
+    (t) async {
+      final api = _Api();
+      addTearDown(api.close);
+      await _open(
+        t,
+        WorkspaceCalendarScreen(
+          api: api,
+          workspaceId: 'w',
+          workspaceName: 'Lancio',
+          vault: _Vault(),
+        ),
+      );
+      await _tap(t, 'Calendari collegati');
+      expect(find.text('Google Calendar'), findsOneWidget);
+      expect(find.text('Collega'), findsOneWidget);
+      expect(find.text('Calendario Outlook'), findsNothing);
+
+      api.linked = true;
+      api.calendarProvider = 'microsoft-calendar';
+      await t.tap(find.byTooltip('Aggiorna'));
+      await t.pumpAndSettle();
+      expect(find.text('Collega'), findsOneWidget);
+      final disconnect = find.byTooltip('Scollega Calendario Outlook');
+      await t.ensureVisible(disconnect);
+      await t.tap(disconnect);
+      await t.pumpAndSettle();
+      await _tap(t, 'Scollega');
+      expect(api.posts.single['command'], {
+        'type': 'calendar.disconnect',
+        'connectionId': 'conn',
+        'expectedVersion': 1,
+      });
+      expect(find.text('Calendario Outlook'), findsNothing);
+      expect(api.gets, isNot(contains('/api/v1/integrations/microsoft/status')));
+    },
+  );
   testWidgets(
     'a local draft with no mailbox saves privately; no sending or linking action is implicit',
     (t) async {

@@ -37,6 +37,11 @@ import {
 } from "./participant-profile.ts";
 import { conversationHandoffsSchema } from "./conversation-handoff.ts";
 import { betaFeedbackViewSchema } from "./beta-feedback.ts";
+import {
+  diaryPageSchema,
+  diaryInputSchema,
+  diaryReceiptSchema,
+} from "./diary.ts";
 import { aiUsageViewSchema } from "./ai-usage.ts";
 import { betaRulesViewSchema, acceptBetaRulesSchema } from "./beta-rules.ts";
 import { activitySchema, referenceDetailSchema } from "./activity.ts";
@@ -135,6 +140,9 @@ const schemas = {
   AcceptBetaRules: acceptBetaRulesSchema,
   BetaFeedback: betaFeedbackViewSchema,
   AIUsage: aiUsageViewSchema,
+  DiaryPage: diaryPageSchema,
+  DiaryInput: diaryInputSchema,
+  DiaryReceipt: diaryReceiptSchema,
   Handoffs: conversationHandoffsSchema,
   Activity: activitySchema,
   Reference: referenceDetailSchema,
@@ -744,6 +752,14 @@ export const openAPI = {
     },
     "/workspaces/{workspaceId}/beta-feedback": {
       get: operation("BetaFeedback", undefined, [workspace]),
+    },
+    "/workspaces/{workspaceId}/diary": {
+      get: operation("DiaryPage", undefined, [
+        workspace,
+        parameter("before", "query", false, { type: "string", format: "uuid" }),
+        parameter("entry", "query", false, { type: "string", format: "uuid" }),
+      ]),
+      post: operation("DiaryReceipt", "DiaryInput", [workspace]),
     },
     "/workspaces/{workspaceId}/ai-usage": {
       get: operation("AIUsage", undefined, [

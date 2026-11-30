@@ -9,6 +9,7 @@ import 'api.dart';
 import 'answer_recipients.dart';
 import 'message_sources.dart';
 import 'chat_message_layout.dart';
+import 'diary.dart';
 import 'participant_profile.dart' show IdentityAvatar;
 import 'workspace_handoff_review.dart';
 import 'workspace_governance.dart';
@@ -561,6 +562,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
         : null;
     if (!mounted || api.actorId != _actor) return;
     final page = switch (name) {
+      'diary' => DiaryPage(api: api, workspaceId: workspace),
       'research' => ResearchScreen(
         api: api,
         workspaceId: workspace,
@@ -1321,6 +1323,10 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
               PopupMenuItem(
                 value: 'context',
                 child: Text(uiText(context, 'Contesto condiviso')),
+              ),
+              PopupMenuItem(
+                value: 'diary',
+                child: Text(uiText(context, 'Diario dello spazio')),
               ),
               PopupMenuItem(
                 value: 'goal',

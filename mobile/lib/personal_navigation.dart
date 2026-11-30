@@ -12,6 +12,7 @@ enum PersonalSection {
   home('I tuoi spazi', Icons.home_outlined),
   emme('Tu ed Emme', Icons.chat_bubble_outline),
   documents('Documenti personali', Icons.folder_outlined),
+  diary('Diario personale', Icons.menu_book_outlined),
   settings('Configura Emme', Icons.tune),
   today('Oggi', Icons.today_outlined);
 
