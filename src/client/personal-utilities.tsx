@@ -66,6 +66,7 @@ import styles from "./personal-utilities.module.css";
 export type PersonalTab = "chat" | "documents" | "diary" | "reminders";
 type Props = {
   state: Snapshot;
+  sessionId: string;
   requestedMessage?: string;
   actor: string;
   busy: boolean;
@@ -248,6 +249,7 @@ function PrivateSource({
 
 export function PersonalUtilities({
   state,
+  sessionId,
   requestedMessage,
   actor,
   busy,
@@ -947,6 +949,7 @@ export function PersonalUtilities({
           <WorkspaceDiary
             key={actor + ":" + archive}
             actor={actor}
+            sessionId={sessionId}
             workspace={archive}
             personal
           />

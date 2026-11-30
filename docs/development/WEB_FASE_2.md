@@ -12,6 +12,8 @@ Il riferimento iniziale di questo elenco è il commit Web `54ff5e1`. Il 30 novem
 
 ### Ticket nuovi rispetto al rilascio
 
+**F2-23 · Bozze durante un aggiornamento Web, correzione locale.** Nel Diario dello spazio, Chromium ha riprodotto la perdita del testo premendo «Aggiorna ora». Con la correzione, il Diario personale e quello dello spazio riaprono la bozza nella stessa scheda e sessione dopo la verifica del permesso di scrittura. Il testo resta da salvare. Il collaudo ha coperto annullamento, cambio di account nello stesso spazio e ripetizione del salvataggio dopo una conferma persa. [Scenari browser](../../tests/e2e/diary.spec.ts)
+
 | Ticket | Stato al 30 novembre | Cosa verificare o decidere |
 | --- | --- | --- |
 | F2-23 · Diario | Pubblicato su Web e API con la migrazione 077. Flutter verificato in locale. | Da Strumenti si apre il diario dello spazio. Dall’area personale e da «Tu ed Emme» si raggiunge il diario dell’account. Il collegamento facoltativo abilita le note presenti e future per il solo ambito scelto. Verificati isolamento, invio ripetuto, citazione e scollegamento durante una risposta. Il cambio di account scarta la bozza. Collaudo locale su Chromium e Firefox fino a 320 px. Il 30 novembre Safari di sistema su iPhone 13 Pro simulato ha riprodotto la copertura dei comandi da parte della tastiera nel diario personale. La correzione locale è stata verificata con tocchi nativi, salvataggio, annullamento e riapertura di entrambi i diari. [API](../../tests/diary.test.ts) · [Web](../../tests/e2e/diary.spec.ts) · [Flutter](../../mobile/test/diary_test.dart) |

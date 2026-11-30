@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { pool } from "../../src/server/db";
 import { personalChatAct } from "../../src/server/personal-chats";
 import { workspaceConsultation } from "../../src/server/private-consultation";
@@ -27,6 +27,72 @@ async function addNote(diary: Locator, body: string) {
   }
   await diary.getByRole("button", { name: "Salva nota" }).click();
   await expect(diary.locator("li").filter({ hasText: body })).toHaveCount(1);
+}
+
+async function applyWebUpdate(page: Page, whileBlocked?: () => Promise<void>) {
+  const { release } = await (await page.request.get("/api/release")).json();
+  let next = true;
+  const match = "**/api/release";
+  await page.route(match, (route) =>
+    route.fulfill({ json: { release: next ? "diary-update" : release } }),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+  const update = page.getByRole("dialog", { name: "Aggiornamento necessario" });
+  await expect(update).toBeVisible();
+  await whileBlocked?.();
+  next = false;
+  await Promise.all([
+    page.waitForEvent("domcontentloaded"),
+    update.getByRole("button", { name: "Aggiorna ora" }).click(),
+  ]);
+  await page.unroute(match);
+}
+
+for (const personal of [false, true]) {
+  test(`a required Web update preserves an unsaved ${personal ? "personal" : "space"} journal note`, async ({
+    page,
+  }) => {
+    await register(page, "Ada", crypto.randomUUID() + "@example.test");
+    if (personal) {
+      await page
+        .getByRole("region", { name: "Personale", exact: true })
+        .getByRole("button", { name: "Diario", exact: true })
+        .click();
+    } else {
+      const create = await page.request.post("/api/v1/workspaces", {
+        headers: { Origin: new URL(page.url()).origin },
+        data: { name: "Appunti di gruppo", commandId: crypto.randomUUID() },
+      });
+      expect(create.ok()).toBe(true);
+      const { id } = await create.json();
+      await openWithSession(page, "/?workspace=" + id + "&panel=diary");
+    }
+    const diary = page.getByRole("region", {
+      name: personal ? "Diario personale" : "Diario dello spazio",
+    });
+    const note = diary.getByRole("textbox", { name: "Testo della nota" });
+    const body = "Rivedere il preventivo domani.";
+    await diary.getByRole("button", { name: "Aggiungi nota" }).click();
+    await note.fill(body);
+    await applyWebUpdate(page);
+    await expect(
+      diary.getByRole("button", { name: "Aggiungi nota" }),
+    ).toBeVisible();
+    await expect(note).toHaveValue(body, { timeout: 5000 });
+    await expect(diary.getByRole("listitem")).toHaveCount(0);
+    await diary
+      .getByRole("button", { name: personal ? "Annulla" : "Salva nota" })
+      .click();
+    await expect(note).toHaveCount(0);
+    await page.reload();
+    await expect(
+      diary.getByRole("button", { name: "Aggiungi nota" }),
+    ).toBeVisible();
+    await expect(note).toHaveCount(0);
+    await expect(
+      diary.getByRole("listitem").filter({ hasText: body }),
+    ).toHaveCount(personal ? 0 : 1);
+  });
 }
 
 test("the English journal fits a narrow screen, keeps long notes readable and navigates older notes by keyboard", async ({
@@ -201,6 +267,8 @@ test("a contributor can write and connect the space journal; personal notes stay
     await personal.getByRole("button", { name: "Salva nota" }).click();
     await expect(personal.getByRole("alert")).toBeVisible();
     await expect(field).toHaveValue(secret);
+    await applyWebUpdate(page);
+    await expect(field).toHaveValue(secret);
     await personal.getByRole("button", { name: "Salva nota" }).click();
     await expect(field).toHaveCount(0);
     await expect(
@@ -231,6 +299,7 @@ test("a contributor can write and connect the space journal; personal notes stay
     await personal.getByRole("button", { name: "Aggiungi nota" }).click();
     const previousDraft = "Bozza di Anna ancora aperta.";
     await field.fill(previousDraft);
+    const ownerCookies = await page.context().cookies();
     await page.context().addCookies(await guestContext.cookies());
     const rejected = page.waitForResponse(
       (r) => r.request().method() === "POST" && r.url().endsWith("/diary"),
@@ -305,6 +374,17 @@ test("a contributor can write and connect the space journal; personal notes stay
     await expect(
       smallPersonal.getByRole("button", { name: "Aggiungi nota" }),
     ).toBeFocused();
+    // Both accounts may write in this group. A change of session during an
+    // update must still discard the previous person's unpublished note.
+    await openWithSession(guest, "/?workspace=" + id + "&panel=diary");
+    const add = guestDiary.getByRole("button", { name: "Aggiungi nota" });
+    await add.click();
+    await guestDiary.getByRole("textbox").fill("Appunto di Luca in sospeso.");
+    await applyWebUpdate(guest, () => guestContext.addCookies(ownerCookies));
+    await expect(add).toBeVisible();
+    await expect(guestDiary.getByRole("textbox")).toHaveCount(0);
+    await add.click();
+    await expect(guestDiary.getByRole("textbox")).toHaveValue("");
     expect(errs).toEqual([]);
   } finally {
     await guestContext.close();

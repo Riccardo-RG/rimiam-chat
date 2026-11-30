@@ -1654,6 +1654,7 @@ function WorkspaceApp({
         <PersonalUtilities
           key={workspaceId}
           state={snapshot}
+          sessionId={session.session.id}
           requestedMessage={requestedSource?.id}
           actor={session.user.id}
           busy={busy}
@@ -4016,6 +4017,7 @@ function WorkspaceApp({
                       <WorkspaceDiary
                         key={actor + ":" + workspaceId}
                         actor={actor!}
+                        sessionId={session.session.id}
                         workspace={workspaceId}
                       />
                     )}

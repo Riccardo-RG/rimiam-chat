@@ -175,7 +175,8 @@ test("a pending personal invitation survives account switching and still require
   expect(response.ok()).toBe(true);
   const { token } = await response.json();
   const invitation = `/?invite=${token}`;
-  await page.goto(
+  await openWithSession(
+    page,
     `${invitation}&returnTo=${encodeURIComponent(`/?workspace=${workspace}`)}`,
   );
   await page

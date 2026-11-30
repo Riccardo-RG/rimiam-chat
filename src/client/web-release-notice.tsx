@@ -3,7 +3,11 @@ import { useUiLanguage } from "./ui-language";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { releaseId, staleEvent } from "../shared/web-release";
+import {
+  beforeReleaseReload,
+  releaseId,
+  staleEvent,
+} from "../shared/web-release";
 import { finishAttachmentSaves } from "./attachment-draft-store";
 import styles from "./web-release-notice.module.css";
 import { LoadingStatus } from "./loading-status";
@@ -74,10 +78,10 @@ function ReleaseGate({
     function navigate(force = false) {
       if (!expected || !navigator.onLine || !live) return;
       const url = new URL(window.location.href);
-      if (url.searchParams.get(marker) === expected) {
-        if (force) window.location.reload();
-        return;
-      }
+      const sameRelease = url.searchParams.get(marker) === expected;
+      if (sameRelease && !force) return;
+      window.dispatchEvent(new Event(beforeReleaseReload));
+      if (sameRelease) return window.location.reload();
       url.searchParams.set(marker, expected);
       window.location.replace(url.href);
     }

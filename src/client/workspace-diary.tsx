@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { z } from "zod";
 import {
   diaryPageSchema,
   diaryReceiptSchema,
@@ -8,6 +9,7 @@ import {
   type DiaryInput,
 } from "../contracts/diary";
 import { localizedDate } from "../shared/i18n/date";
+import { beforeReleaseReload } from "../shared/web-release";
 import { api, errorText } from "./api";
 import { LoadingStatus } from "./loading-status";
 import { useUiLanguage } from "./ui-language";
@@ -16,14 +18,36 @@ import styles from "./workspace-diary.module.css";
 
 const date = localizedDate({ day: "numeric", month: "long", year: "numeric" });
 const time = localizedDate({ hour: "2-digit", minute: "2-digit" });
+const releaseDraftKey = "rimiam:diary-release-draft";
+const releaseDraft = z.object({
+  sessionId: z.string(),
+  workspace: z.string(),
+  draft: z.object({ id: z.uuid(), body: z.string().min(1).max(2000) }),
+});
+
+function takeReleaseDraft(sessionId: string, workspace: string) {
+  try {
+    const raw = sessionStorage.getItem(releaseDraftKey);
+    if (raw === null) return null;
+    sessionStorage.removeItem(releaseDraftKey);
+    const note = releaseDraft.parse(JSON.parse(raw));
+    if (note.sessionId === sessionId && note.workspace === workspace)
+      return note.draft;
+  } catch {
+    // A restricted browser or an unreadable checkpoint must still open the diary.
+  }
+  return null;
+}
 
 export function WorkspaceDiary({
   workspace,
   actor,
+  sessionId,
   personal = false,
 }: {
   workspace: string;
   actor: string;
+  sessionId: string;
   personal?: boolean;
 }) {
   const { t, locale } = useUiLanguage();
@@ -40,6 +64,7 @@ export function WorkspaceDiary({
   }>();
   const [refresh, setRefresh] = useState(0);
   const [draft, setDraft] = useState<{ id: string; body: string } | null>(null);
+  const firstRead = useRef(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -65,23 +90,47 @@ export function WorkspaceDiary({
     return true;
   }, []);
   useEffect(() => {
+    if (!draft?.body) return;
+    function keepDraft() {
+      try {
+        sessionStorage.setItem(
+          releaseDraftKey,
+          JSON.stringify({ sessionId, workspace, draft }),
+        );
+      } catch {
+        // The release dialog already warns that unsaved edits may be lost.
+      }
+    }
+    window.addEventListener(beforeReleaseReload, keepDraft);
+    return () => window.removeEventListener(beforeReleaseReload, keepDraft);
+  }, [sessionId, workspace, draft]);
+  useEffect(() => {
     const controller = new AbortController();
     void api<unknown>(url, undefined, controller.signal)
       .then((result) => {
         const data = diaryPageSchema.parse(result);
-        if (!controller.signal.aborted) setPage({ url, data });
+        if (controller.signal.aborted) return;
+        const recovered = firstRead.current
+          ? takeReleaseDraft(sessionId, workspace)
+          : null;
+        firstRead.current = false;
+        if (!data.canWrite) setDraft(null);
+        else if (recovered) setDraft(recovered);
+        setPage({ url, data });
       })
       .catch((cause) => {
         if (controller.signal.aborted || resetIfAccountChanged(cause)) return;
         if (
           cause instanceof Error &&
           cause.message === "WORKSPACE_ACCESS_DENIED"
-        )
+        ) {
+          takeReleaseDraft(sessionId, workspace);
           setDraft(null);
+        }
         setPage({ url, error: errorText(cause) });
       });
     return () => controller.abort();
-  }, [url, refresh, resetIfAccountChanged]);
+  }, [url, refresh, resetIfAccountChanged, sessionId, workspace]);
   useEffect(() => () => pending.current?.abort(), []);
   const editing = !!draft;
   useEffect(() => {
