@@ -347,8 +347,8 @@ test("two people exercise admission, history, explicit adherence, context and co
         .getByRole("button", { name: /invita/i }),
     ).toHaveCount(0);
     b.once("dialog", (d) => d.accept());
-    await b.getByText("La mia partecipazione", { exact: true }).click();
     await b
+      .getByRole("group", { name: "Gestione dello spazio" })
       .getByRole("button", { name: "Lascia lo spazio", exact: true })
       .click();
     await expect(

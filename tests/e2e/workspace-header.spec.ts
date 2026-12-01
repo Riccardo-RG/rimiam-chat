@@ -118,12 +118,12 @@ test("workspace activity keeps tablet controls reachable and mobile conversation
   await page.setViewportSize({ width: 390, height: 844 });
   const chatTab = header.getByRole("button", { name: "Chat", exact: true });
   await expect(chatTab).toHaveAttribute("aria-current", "page");
-  await expect(chatTab).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(chatTab).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   expect(
     await chatTab.evaluate(
-      (tab) => getComputedStyle(tab, "::after").borderBottomWidth,
+      (tab) => getComputedStyle(tab, "::before").borderInlineStartWidth,
     ),
-  ).toBe("2px");
+  ).toBe("3px");
   await expectControl(chatTab);
   const trigger = header.getByRole("button", {
     name: "Attività dello spazio",

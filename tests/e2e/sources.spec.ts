@@ -212,8 +212,8 @@ test("two members share a document, accept its interpretation and retrieve gover
     });
     await openWorkspacePanel(b, "people");
     b.once("dialog", (d) => d.accept());
-    await b.getByText("La mia partecipazione", { exact: true }).click();
     await b
+      .getByRole("group", { name: "Gestione dello spazio" })
       .getByRole("button", { name: "Lascia lo spazio", exact: true })
       .click();
     await expect(
