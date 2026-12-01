@@ -1,5 +1,6 @@
 "use client";
 import { useUiLanguage } from "./ui-language";
+import { DismissButton } from "./dismiss-button";
 
 import {
   useEffect,
@@ -18,7 +19,6 @@ import {
 import { api, errorText } from "./api";
 import { IdentityImage } from "./identity-photos";
 import { initials } from "./conversation-presentation";
-import { WorkspaceIcon } from "./workspace-icon";
 import styles from "./participant-profile.module.css";
 import {
   phoneCountries,
@@ -246,14 +246,7 @@ function ProfileCard({
     >
       <header>
         <span>{uiText("Profilo")}</span>
-        <button
-          type="button"
-          className="quiet"
-          onClick={() => dialog.current?.close()}
-        >
-          {uiText("Chiudi ")}
-          <WorkspaceIcon name="close" />
-        </button>
+        <DismissButton onClick={() => dialog.current?.close()} />
       </header>
       <div className={styles.identity}>
         <IdentityImage

@@ -1,4 +1,5 @@
 import 'ui_language.dart';
+import 'studio_theme.dart';
 
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -180,9 +181,9 @@ class _SketchState extends State<ChatSketchPage> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(uiText(c, 'Disegna')),
-          leading: IconButton(
-            icon: const Icon(Icons.close),
-            tooltip: uiText(c, 'Chiudi disegno'),
+          flexibleSpace: const StudioPanelHeaderSurface(),
+          leading: StudioPanelClose(
+            label: uiText(c, 'Chiudi disegno'),
             onPressed: saving ? null : () => Navigator.pop(c),
           ),
         ),

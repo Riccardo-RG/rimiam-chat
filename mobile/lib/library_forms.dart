@@ -207,75 +207,91 @@ class _FiltersState extends State<_Filters> {
 
   @override
   Widget build(BuildContext context) => SafeArea(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            uiText(context, 'Filtri'),
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            initialValue: type,
-            isExpanded: true,
-            decoration: InputDecoration(labelText: uiText(context, 'Tipo')),
-            items: [
-              for (final t in collectionTypes)
-                DropdownMenuItem(value: t, child: Text(t)),
-            ],
-            onChanged: (v) => setState(() => type = v!),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            initialValue: period,
-            isExpanded: true,
-            decoration: InputDecoration(
-              labelText: uiText(context, 'Data di condivisione'),
+    top: false,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        StudioSheetHeader(
+          title: uiText(context, 'Filtri'),
+          onClose: () => Navigator.pop(context),
+        ),
+        Flexible(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: type,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: uiText(context, 'Tipo'),
+                  ),
+                  items: [
+                    for (final t in collectionTypes)
+                      DropdownMenuItem(
+                        value: t,
+                        child: Text(uiText(context, t)),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() => type = v!),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: period,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: uiText(context, 'Data di condivisione'),
+                  ),
+                  items: [
+                    for (final p in [
+                      'Tutto il periodo',
+                      'Ultimi 7 giorni',
+                      'Ultimi 30 giorni',
+                      'Intervallo',
+                    ])
+                      DropdownMenuItem(
+                        value: p,
+                        child: Text(uiText(context, p)),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() => period = v!),
+                ),
+                if (period == 'Intervallo')
+                  TextButton.icon(
+                    icon: const Icon(Icons.date_range),
+                    label: Text(
+                      range == null
+                          ? uiText(context, 'Scegli le date')
+                          : '${MaterialLocalizations.of(context).formatShortDate(range!.start)} – ${MaterialLocalizations.of(context).formatShortDate(range!.end)}',
+                    ),
+                    onPressed: () async {
+                      final value = await showDateRangePicker(
+                        context: context,
+                        firstDate: DateTime(1970),
+                        lastDate: DateTime(DateTime.now().year + 1, 12, 31),
+                        initialDateRange: range,
+                      );
+                      if (mounted && value != null)
+                        setState(() => range = value);
+                    },
+                  ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: period == 'Intervallo' && range == null
+                      ? null
+                      : () => Navigator.pop(context, (
+                          type: type,
+                          period: period,
+                          range: range,
+                        )),
+                  child: Text(uiText(context, 'Applica filtri')),
+                ),
+              ],
             ),
-            items: [
-              for (final p in [
-                'Tutto il periodo',
-                'Ultimi 7 giorni',
-                'Ultimi 30 giorni',
-                'Intervallo',
-              ])
-                DropdownMenuItem(value: p, child: Text(p)),
-            ],
-            onChanged: (v) => setState(() => period = v!),
           ),
-          if (period == 'Intervallo')
-            TextButton.icon(
-              icon: const Icon(Icons.date_range),
-              label: Text(
-                range == null
-                    ? uiText(context, 'Scegli le date')
-                    : '${MaterialLocalizations.of(context).formatShortDate(range!.start)} – ${MaterialLocalizations.of(context).formatShortDate(range!.end)}',
-              ),
-              onPressed: () async {
-                final value = await showDateRangePicker(
-                  context: context,
-                  firstDate: DateTime(1970),
-                  lastDate: DateTime(DateTime.now().year + 1, 12, 31),
-                  initialDateRange: range,
-                );
-                if (mounted && value != null) setState(() => range = value);
-              },
-            ),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: period == 'Intervallo' && range == null
-                ? null
-                : () => Navigator.pop(context, (
-                    type: type,
-                    period: period,
-                    range: range,
-                  )),
-            child: Text(uiText(context, 'Applica filtri')),
-          ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 }

@@ -173,17 +173,47 @@ export function WorkspaceDiary({
       if (change.action === "create") {
         closeDraft();
         setPages([]);
-        setRefresh((n) => n + 1);
         setNotice(t("Nota salvata."));
       } else {
-        setPage({
-          url,
-          data: { ...data, linked: receipt.linked, version: receipt.version },
+        setPage((current) => {
+          if (current?.url !== url || !current.data) return current;
+          const entries =
+            change.action === "link_entry"
+              ? current.data.entries.map((entry) =>
+                  entry.id === receipt.id
+                    ? { ...entry, individuallyLinked: change.linked }
+                    : entry,
+                )
+              : current.data.entries;
+          return {
+            url,
+            data: {
+              ...current.data,
+              entries,
+              linked: receipt.linked,
+              version: receipt.version,
+            },
+          };
         });
-        setNotice(
-          t(receipt.linked ? "Diario collegato." : "Diario scollegato."),
-        );
+        if (change.action === "link_entry") {
+          setNotice(
+            t(
+              change.linked
+                ? "Nota aggiunta al contesto."
+                : "Nota rimossa dal contesto.",
+            ),
+          );
+        } else {
+          setNotice(
+            t(
+              receipt.linked
+                ? "Diario collegato."
+                : "Selezione per nota attiva.",
+            ),
+          );
+        }
       }
+      setRefresh((n) => n + 1);
     } catch (cause) {
       if (controller.signal.aborted || resetIfAccountChanged(cause)) return;
       if (
@@ -202,7 +232,7 @@ export function WorkspaceDiary({
         setError(
           cause instanceof Error && cause.message === "STATE_STALE"
             ? t(
-                "Il collegamento del diario è cambiato. Controlla lo stato aggiornato.",
+                "La selezione delle note è cambiata. Controlla lo stato aggiornato.",
               )
             : errorText(cause),
         );
@@ -239,17 +269,13 @@ export function WorkspaceDiary({
               : "Note visibili ai partecipanti dello spazio.",
           )}
         </p>
-        {data?.canWrite && (
+        {data?.canWrite && !editing && (
           <button
             type="button"
+            data-action="primary"
             ref={addButton}
-            aria-expanded={editing}
             disabled={saving}
             onClick={() => {
-              if (draft) {
-                input.current?.focus();
-                return;
-              }
               setError("");
               setNotice("");
               setDraft({ id: crypto.randomUUID(), body: "" });
@@ -298,7 +324,10 @@ export function WorkspaceDiary({
                 }
               />
               <div className={styles.actions}>
-                <button disabled={saving || !draft.body.trim()}>
+                <button
+                  data-action="primary"
+                  disabled={saving || !draft.body.trim()}
+                >
                   {t("Salva nota")}
                 </button>
                 <button
@@ -314,25 +343,30 @@ export function WorkspaceDiary({
           )}
           <div className={styles.settings}>
             <label>
-              <input
-                type="checkbox"
-                role="switch"
-                aria-describedby={explanation}
-                checked={data.linked}
-                disabled={!data.canWrite || saving}
-                onChange={(event) =>
-                  void save({
-                    action: "link",
-                    linked: event.target.checked,
-                    expectedVersion: data.version,
-                  })
-                }
-              />
-              {t("Usa il diario come contesto per l’assistente")}
+              <span className={styles.toggle}>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-describedby={explanation}
+                  checked={data.linked}
+                  disabled={!data.canWrite || saving}
+                  onChange={(event) =>
+                    void save({
+                      action: "link",
+                      linked: event.target.checked,
+                      expectedVersion: data.version,
+                    })
+                  }
+                />
+                <span className={styles.track} aria-hidden="true" />
+              </span>
+              {t("Collega tutto il diario")}
             </label>
             <p id={explanation}>
               {t(
-                "Quando è collegato, l’assistente può consultare le note presenti e future. Scollegalo per escluderle dalle prossime risposte.",
+                data.linked
+                  ? "L’assistente può consultare tutte le note presenti e future. Scollegando il diario si torna alle note scelte singolarmente."
+                  : "L’assistente può consultare solo le note aggiunte al contesto.",
               )}
             </p>
           </div>
@@ -345,13 +379,52 @@ export function WorkspaceDiary({
               <ul>
                 {entries.map((entry) => (
                   <li key={entry.id}>
-                    <header>
+                    <header id={`${noteInputId}-by-${entry.id}`}>
                       <strong dir="auto">{entry.authorName}</strong>{" "}
                       <time dateTime={entry.createdAt}>
                         {time(locale).format(new Date(entry.createdAt))}
                       </time>
                     </header>
                     <p dir="auto">{entry.body}</p>
+                    {data.canWrite && !data.linked ? (
+                      <button
+                        type="button"
+                        className={`quiet ${styles.noteLink}`}
+                        data-linked={entry.individuallyLinked || undefined}
+                        aria-disabled={saving || undefined}
+                        aria-describedby={`${noteInputId}-by-${entry.id}`}
+                        onClick={() =>
+                          void save({
+                            action: "link_entry",
+                            id: entry.id,
+                            linked: !entry.individuallyLinked,
+                            expectedVersion: data.version,
+                          })
+                        }
+                      >
+                        <WorkspaceIcon
+                          name={entry.individuallyLinked ? "check" : "link"}
+                        />
+                        {t(
+                          entry.individuallyLinked
+                            ? "Rimuovi dal contesto"
+                            : "Aggiungi al contesto",
+                        )}
+                      </button>
+                    ) : (
+                      <span className={styles.noteState}>
+                        {(data.linked || entry.individuallyLinked) && (
+                          <WorkspaceIcon name="check" />
+                        )}
+                        {t(
+                          data.linked
+                            ? "Inclusa con tutto il diario"
+                            : entry.individuallyLinked
+                              ? "Nel contesto"
+                              : "Fuori dal contesto",
+                        )}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

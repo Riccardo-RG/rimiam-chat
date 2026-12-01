@@ -1,5 +1,5 @@
 "use client";
-import { useUiLanguage } from "./ui-language";
+import { DismissButton } from "./dismiss-button";
 
 import {
   useId,
@@ -24,7 +24,6 @@ export function ConversationAudioTool({
   onClose?: () => void;
   children: ReactNode;
 }) {
-  const { t: uiText } = useUiLanguage();
   const dialog = useRef<HTMLDialogElement>(null);
   const [host, setHost] = useState<HTMLElement | null>(null);
   const id = useId();
@@ -72,14 +71,7 @@ export function ConversationAudioTool({
           >
             <header>
               <h2 id={id + "-title"}>{title}</h2>
-              <button
-                type="button"
-                className="quiet"
-                onClick={() => dialog.current?.close()}
-              >
-                <WorkspaceIcon name="close" />
-                {uiText(" Chiudi")}
-              </button>
+              <DismissButton onClick={() => dialog.current?.close()} />
             </header>
             <div className="composer-audio-body">{children}</div>
           </dialog>,

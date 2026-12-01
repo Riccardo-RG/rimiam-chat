@@ -1,5 +1,6 @@
 "use client";
 import { useUiLanguage } from "./ui-language";
+import { DismissButton } from "./dismiss-button";
 
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
@@ -144,9 +145,7 @@ export function GeneratedDocument({
             ? uiText("Anteprima del documento")
             : uiText("Chiedi un documento a Emme")}
         </h2>
-        <button type="button" className="quiet" onClick={close}>
-          {uiText("Chiudi")}
-        </button>
+        <DismissButton onClick={close} />
       </header>
       {result ? (
         <>

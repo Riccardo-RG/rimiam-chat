@@ -13,6 +13,7 @@ import {
 } from "react";
 import styles from "./workspace-layer.module.css";
 import { WorkspaceIcon } from "./workspace-icon";
+import { DismissButton } from "./dismiss-button";
 
 export type DocumentExitGuard = (leave: () => void) => boolean;
 
@@ -169,16 +170,10 @@ export function WorkspaceLayer({
             {docked ? uiText("Sgancia") : uiText("Affianca")}
           </button>
         )}
-        <button
-          type="button"
-          className="icon-button dialog-close"
-          aria-label={uiText("Chiudi pannello")}
-          title={uiText("Torna alla conversazione")}
+        <DismissButton
+          label={uiText("Chiudi pannello")}
           onClick={() => requestExit(close)}
-        >
-          {uiText("Chiudi ")}
-          <WorkspaceIcon name="close" />
-        </button>
+        />
       </header>
       <div className="layer-body">
         <PanelContentBoundary

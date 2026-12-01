@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'personal_navigation.dart';
+import 'studio_theme.dart';
 import 'ui_language.dart';
 import 'workspace_governance.dart' show GroupRecord, groupDate, groupIssue;
 
@@ -99,10 +100,16 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
               as String;
       if (!_current(epoch)) return;
       _workspace = target;
-      final result = await widget.api.get(
+      var result = await widget.api.get(
         older ? '$_path?before=${Uri.encodeQueryComponent(_next!)}' : _path,
       );
       if (!_current(epoch)) return;
+      // Avoid merging per-note selections that came from different revisions.
+      if (older && result['version'] != _version) {
+        older = false;
+        result = await widget.api.get(_path);
+        if (!_current(epoch)) return;
+      }
       final page = (result['entries'] as List).cast<GroupRecord>();
       setState(() {
         _entries = older
@@ -130,7 +137,7 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _save({bool? link}) async {
+  Future<void> _save({bool? link, String? entryId}) async {
     if (!_authorizedSession || !_canWrite || _busy) return;
     final body = _body.text.trim();
     if (link == null && (body.isEmpty || body.length > 2000)) return;
@@ -154,7 +161,8 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
         reload = true;
       } else {
         final result = await widget.api.post(_path, {
-          'action': 'link',
+          'action': entryId == null ? 'link' : 'link_entry',
+          if (entryId != null) 'id': entryId,
           'expectedActorId': _actor,
           'linked': link,
           'expectedVersion': _version,
@@ -165,6 +173,15 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
         setState(() {
           _version = version;
           _linked = linked;
+          if (entryId != null) {
+            _entries = [
+              for (final entry in _entries)
+                if (entry['id'] == entryId)
+                  {...entry, 'individuallyLinked': link}
+                else
+                  entry,
+            ];
+          }
         });
       }
     } catch (error) {
@@ -198,7 +215,7 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
             content: Text(
               uiText(
                 context,
-                'Il collegamento del diario è cambiato. Controlla lo stato aggiornato.',
+                'La selezione delle note è cambiata. Controlla lo stato aggiornato.',
               ),
             ),
           ),
@@ -209,7 +226,9 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
 
   Widget _entry(GroupRecord entry) {
     final theme = Theme.of(context);
+    final linked = entry['individuallyLinked'];
     return Padding(
+      key: ValueKey(entry['id'] as String),
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -220,6 +239,38 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 4),
           SelectableText(entry['body'] as String),
+          if (linked is bool)
+            if (_linked || !_canWrite)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  uiText(
+                    context,
+                    _linked
+                        ? 'Inclusa con tutto il diario'
+                        : linked
+                        ? 'Nel contesto'
+                        : 'Fuori dal contesto',
+                  ),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              )
+            else
+              TextButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () =>
+                          _save(link: !linked, entryId: entry['id'] as String),
+                icon: Icon(linked ? Icons.check_rounded : Icons.link, size: 18),
+                label: Text(
+                  uiText(
+                    context,
+                    linked ? 'Rimuovi dal contesto' : 'Aggiungi al contesto',
+                  ),
+                ),
+              ),
           const SizedBox(height: 12),
           const Divider(height: 1),
         ],
@@ -235,7 +286,10 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
       personal ? 'Diario personale' : 'Diario dello spazio',
     );
     return Scaffold(
-      appBar: AppBar(title: personal ? PersonalNavTitle(title) : Text(title)),
+      appBar: AppBar(
+        title: personal ? PersonalNavTitle(title) : Text(title),
+        flexibleSpace: const StudioPanelHeaderSurface(),
+      ),
       body: !_authorizedSession
           ? const SizedBox.shrink()
           : SafeArea(
@@ -261,26 +315,6 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
                               personal ? 'Note visibili solo a te.' : 'Note visibili ai partecipanti dello spazio.',
                             ),
                           ),
-                          if (_loaded)
-                            SwitchListTile.adaptive(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(
-                                uiText(
-                                  context,
-                                  'Usa il diario come contesto per l’assistente',
-                                ),
-                              ),
-                              subtitle: Text(
-                                uiText(
-                                  context,
-                                  'Quando è collegato, l’assistente può consultare le note presenti e future. Scollegalo per escluderle dalle prossime risposte.',
-                                ),
-                              ),
-                              value: _linked,
-                              onChanged: !_canWrite || _busy
-                                  ? null
-                                  : (value) => _save(link: value),
-                            ),
                           if (_error != null)
                             Semantics(
                               liveRegion: true,
@@ -295,12 +329,15 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
                             ),
                           if (_busy) const LinearProgressIndicator(),
                           if (_loaded && _canWrite && !_composing)
-                            TextButton.icon(
-                              icon: const Icon(Icons.add),
-                              onPressed: _busy
-                                  ? null
-                                  : () => setState(() => _composing = true),
-                              label: Text(uiText(context, 'Aggiungi nota')),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: FilledButton.icon(
+                                icon: const Icon(Icons.add),
+                                onPressed: _busy
+                                    ? null
+                                    : () => setState(() => _composing = true),
+                                label: Text(uiText(context, 'Aggiungi nota')),
+                              ),
                             ),
                           if (_loaded && _canWrite && _composing) ...[
                             TextField(
@@ -337,6 +374,29 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
                               ],
                             ),
                           ],
+                          if (_loaded)
+                            SwitchListTile.adaptive(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(
+                                uiText(context, 'Collega tutto il diario'),
+                              ),
+                              subtitle: Text(
+                                uiText(
+                                  context,
+                                  _entries.isEmpty ||
+                                          _entries.first['individuallyLinked']
+                                              is! bool
+                                      ? 'Quando è collegato, l’assistente può consultare tutte le note presenti e future.'
+                                      : _linked
+                                      ? 'L’assistente può consultare tutte le note presenti e future. Scollegando il diario si torna alle note scelte singolarmente.'
+                                      : 'L’assistente può consultare solo le note aggiunte al contesto.',
+                                ),
+                              ),
+                              value: _linked,
+                              onChanged: !_canWrite || _busy
+                                  ? null
+                                  : (value) => _save(link: value),
+                            ),
                           if (_loaded && _entries.isEmpty && !_composing)
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 16),

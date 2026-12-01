@@ -1,6 +1,7 @@
 "use client";
 import { connectionName, connectionUsage } from "../shared/connection-name";
 import { useUiLanguage } from "./ui-language";
+import { DismissButton } from "./dismiss-button";
 
 import { useEffect, useId, useRef, useState } from "react";
 import {
@@ -8,7 +9,6 @@ import {
   type AssistantSettings,
 } from "../contracts/assistant-settings";
 import { api, errorText } from "./api";
-import { WorkspaceIcon } from "./workspace-icon";
 import styles from "./assistant-settings.module.css";
 
 const endpoint = "/api/v1/assistant-settings";
@@ -195,10 +195,7 @@ export function AssistantSettingsDialog({
     >
       <header className={styles.header}>
         <h2 id={title}>{uiText("Configura Emme")}</h2>
-        <button type="button" className="quiet dialog-close" onClick={close}>
-          {uiText("Chiudi ")}
-          <WorkspaceIcon name="close" />
-        </button>
+        <DismissButton onClick={close} />
       </header>
       <div className={styles.body}>
         {read.error ? (
@@ -550,6 +547,7 @@ function SettingsForm({
           <div className={styles.actions}>
             <button
               type="submit"
+              data-action="primary"
               disabled={
                 busy ||
                 !dirty ||

@@ -8,6 +8,7 @@ export const diaryEntrySchema = z.object({
   authorName: z.string(),
   body: z.string(),
   createdAt: z.iso.datetime(),
+  individuallyLinked: z.boolean(),
 });
 export type DiaryEntry = z.infer<typeof diaryEntrySchema>;
 const createNote = z
@@ -24,11 +25,16 @@ const setLink = z
     expectedVersion: version,
   })
   .strict();
-export type DiaryInput = z.infer<typeof createNote> | z.infer<typeof setLink>;
+const setEntryLink = setLink.extend({ action: z.literal("link_entry"), id });
+export type DiaryInput =
+  | z.infer<typeof createNote>
+  | z.infer<typeof setLink>
+  | z.infer<typeof setEntryLink>;
 const expectedActorId = z.string().min(1);
 export const diaryInputSchema = z.discriminatedUnion("action", [
   createNote.extend({ expectedActorId }),
   setLink.extend({ expectedActorId }),
+  setEntryLink.extend({ expectedActorId }),
 ]);
 export const diaryReceiptSchema = z.object({
   id,

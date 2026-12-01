@@ -332,9 +332,21 @@ test("the preview cites the selected quote version only after the reader sends a
   await expect(
     imagePreview.getByRole("button", { name: "Chiedi a Emme su questo file" }),
   ).toBeDisabled();
-  await imagePreview
-    .getByRole("button", { name: "Chiudi", exact: true })
-    .click();
+  const closePreview = imagePreview.getByRole("button", {
+    name: "Chiudi",
+    exact: true,
+  });
+  const originalViewport = page.viewportSize()!;
+  await page.setViewportSize({ width: originalViewport.width, height: 300 });
+  expect(
+    await imagePreview.evaluate((dialog) => {
+      dialog.scrollTop = dialog.scrollHeight;
+      return dialog.scrollTop;
+    }),
+  ).toBeGreaterThan(0);
+  await expect(closePreview).toBeInViewport({ ratio: 1 });
+  await closePreview.click();
+  await page.setViewportSize(originalViewport);
   await library
     .getByRole("button", { name: "Apri " + name, exact: true })
     .click();

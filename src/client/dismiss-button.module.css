@@ -1,0 +1,47 @@
+/* The tonal disc is smaller than the pointer target. */
+button.dismiss.dismiss {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--soft-ink);
+  box-shadow: none;
+}
+.dismiss::before,
+.dismiss .mark {
+  grid-area: 1 / 1;
+  pointer-events: none;
+}
+.dismiss::before {
+  content: "";
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.dismiss .mark {
+  position: relative;
+  display: block;
+  width: 25px;
+  height: 25px;
+}
+@media (hover: hover) {
+  .dismiss:hover::before {
+    background: color-mix(in srgb, currentColor 16%, transparent);
+  }
+}
+.dismiss:active::before {
+  background: color-mix(in srgb, currentColor 23%, transparent);
+}
+@media (forced-colors: active) {
+  .dismiss::before {
+    border: 1px solid ButtonText;
+  }
+}

@@ -12,10 +12,11 @@ async function colors(page: Page) {
   return page.evaluate(() => {
     const probe = document.createElement("span");
     document.body.append(probe);
-    const rgb = (token: string) => {
-      probe.style.color = "var(--" + token + ")";
+    const resolve = (value: string) => {
+      probe.style.color = value;
       return getComputedStyle(probe).color;
     };
+    const rgb = (token: string) => resolve("var(--" + token + ")");
     const luminance = (color: string) => {
       const channels = color
         .match(/[\d.]+/g)!
@@ -38,7 +39,12 @@ async function colors(page: Page) {
       ink: rgb("ink"),
       accent: rgb("accent"),
       graphite: rgb("graphite-ink"),
-      wash: rgb("graphite-wash"),
+      railSelection: resolve(
+        "color-mix(in srgb, var(--navigation-ink) 10%, var(--sidebar-surface))",
+      ),
+      tabSelection: resolve(
+        "color-mix(in srgb, var(--navigation-ink) 10%, var(--paper))",
+      ),
       graphiteOnPaper: contrast("graphite-ink", "paper"),
       graphiteOnSelection: contrast("graphite-ink", "graphite-wash"),
       ratio: contrast("accent", "on-accent"),
@@ -121,8 +127,23 @@ test("Grafite follows the selected workspace and shared library tab in both syst
     const palette = await colors(page);
     await expect(title).toHaveCSS("color", palette.graphite);
     await expect(spaceLink.locator("svg")).toHaveCSS("color", palette.graphite);
-    await expect(spaceLink).toHaveCSS("background-color", palette.wash);
-    await expect(tab).toHaveCSS("background-color", palette.wash);
+    await expect(spaceLink).toHaveCSS(
+      "background-color",
+      palette.railSelection,
+    );
+    await expect(tab).toHaveCSS("background-color", palette.tabSelection);
+    for (const active of [spaceLink, tab]) {
+      await expect(active).toHaveCSS("border-inline-start-width", "3px", {
+        pseudo: "before",
+      });
+    }
+    await expect(library.locator(".layer-header")).toHaveCSS(
+      "background-image",
+      /linear-gradient\(106deg,/,
+    );
+    const close = library.getByRole("button", { name: "Chiudi pannello" });
+    await expect(close).toHaveCSS("width", "44px");
+    await expect(close.locator("svg")).toHaveCSS("width", "25px");
     await expect(
       library.getByRole("heading", { name: "Condivisi", exact: true }),
     ).toHaveCSS("color", palette.graphite);

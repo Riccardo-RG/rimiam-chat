@@ -12,6 +12,18 @@
   --line: light-dark(#dedfd9, #41423e);
   --control-line: light-dark(#85887f, #808379);
   --accent: light-dark(#282b27, #eeeee8);
+  --navigation-ink: var(--graphite-ink, var(--accent));
+  --panel-heading-fill: linear-gradient(
+    106deg,
+    color-mix(in srgb, var(--navigation-ink) 23%, var(--white)),
+    color-mix(in srgb, var(--navigation-ink) 9%, var(--white)) 70%,
+    var(--white)
+  );
+  --panel-heading-rule: color-mix(
+    in srgb,
+    var(--navigation-ink) 26%,
+    var(--white)
+  );
   --on-accent: light-dark(#fff, #20211e);
   --accent-night: #eeeee8;
   --soft: light-dark(#f1f2ee, #2e302c);
@@ -119,7 +131,9 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
-summary:focus-visible {
+summary:focus-visible,
+/* Gecko may keep pointer focus styling when Escape restores a menu trigger. */
+:where(:root[data-keyboard-focus]) :is(button, a, summary):focus {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
@@ -208,6 +222,53 @@ small,
   padding: 8px 10px;
   text-decoration: none;
   font-size: var(--type-caption);
+}
+/* A filled action advances the current task. Related tools use a tonal surface. */
+button[data-action] {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.45em;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid transparent;
+  border-radius: 0.6rem;
+  font: 600 var(--type-control)/1.35 var(--display);
+  overflow-wrap: anywhere;
+}
+button[data-action] > svg {
+  flex: none;
+  inline-size: 1em;
+  block-size: 1em;
+}
+button[data-action="primary"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+button[data-action="secondary"] {
+  background: var(--soft);
+  color: var(--ink);
+}
+@media (hover: hover) {
+  button[data-action]:enabled:hover {
+    box-shadow: none;
+    background: color-mix(in srgb, var(--accent) 90%, var(--on-accent));
+  }
+  button[data-action="secondary"]:enabled:hover {
+    background: var(--selected);
+  }
+}
+button[data-action]:enabled:active {
+  background: color-mix(in srgb, var(--accent) 80%, var(--on-accent));
+}
+button[data-action="secondary"]:enabled:active {
+  background: color-mix(in srgb, var(--soft) 86%, var(--ink));
+}
+@media (prefers-reduced-motion: reduce) {
+  button[data-action] {
+    transition: none;
+  }
 }
 @media (hover: hover) {
   .quiet:hover {
@@ -365,9 +426,29 @@ small,
   box-shadow: none;
 }
 .rail-link[aria-current] {
-  background: var(--graphite-wash, var(--selected));
-  color: var(--graphite-ink, var(--ink));
+  background: color-mix(
+    in srgb,
+    var(--navigation-ink) 10%,
+    var(--sidebar-surface)
+  );
+  color: var(--navigation-ink);
   font-weight: 600;
+}
+.rail-link[aria-current],
+.workspace-tabs button[aria-current="page"] {
+  position: relative;
+}
+.rail-link[aria-current]::before,
+.workspace-tabs button[aria-current="page"]::before {
+  position: absolute;
+  content: "";
+  inset-inline-start: 2px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  block-size: 15px;
+  border-inline-start: 3px solid currentColor;
+  border-radius: 2px;
+  pointer-events: none;
 }
 .rail-icon.rail-create {
   width: 26px;
@@ -541,25 +622,6 @@ small,
 }
 .account-identity > button:first-child {
   flex: 1;
-}
-.account-identity .account-close {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: 50%;
-  color: var(--muted);
-  background: transparent;
-}
-.account-identity .account-close:hover {
-  color: var(--ink);
-  background: var(--selected);
-}
-.account-identity .account-close .nav-icon {
-  width: 0.95rem;
-  height: 0.95rem;
 }
 .account-appearance > summary > .nav-icon:last-child {
   margin-inline-start: auto;
@@ -1259,8 +1321,9 @@ button.goal-compass > .nav-icon:last-child {
 .layer-header {
   gap: 8px;
   padding: 7px 16px;
-  background: var(--white);
-  border-bottom: 1px solid var(--line);
+  background: var(--white) var(--panel-heading-fill);
+  border-bottom: 1px solid var(--panel-heading-rule);
+  --muted: var(--soft-ink);
 }
 .layer-header h2 {
   min-width: 0;
@@ -2688,7 +2751,6 @@ body {
   letter-spacing: 0.01em;
 }
 .messages .message-details > summary,
-.dialog-close,
 .layer-dialog,
 .workspace .card {
   border-radius: 6px;
@@ -2723,29 +2785,7 @@ body {
 .invitation-dialog::backdrop {
   background: #18141d7d;
 }
-.layer-header {
-  background: var(--paper);
-}
-.dialog-close,
-.layer-header .icon-button.dialog-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  width: auto;
-  min-height: 38px;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--white);
-  color: var(--ink);
-  font: 600 var(--type-caption)/1.2 var(--display);
-}
-.dialog-close .nav-icon {
-  width: 1rem;
-  height: 1rem;
-}
-.layer-body button:not(.quiet):not(.icon-button),
+.layer-body button:not(.quiet):not(.icon-button):not([data-action]),
 .conversation .prompt-button {
   border-radius: 6px;
 }
@@ -2774,10 +2814,6 @@ body {
   }
   .workspace[data-view="conversation"] > .workspace-header h1 {
     font-size: clamp(1rem, 3.5vw, 1.45rem);
-  }
-  .dialog-close,
-  .layer-header .icon-button.dialog-close {
-    min-height: 44px;
   }
 }
 @media (forced-colors: active) {
@@ -3020,8 +3056,8 @@ body {
   font: 520 var(--type-caption)/1.3 var(--display);
 }
 .workspace-tabs button[aria-current="page"] {
-  background: var(--graphite-wash, var(--soft));
-  color: var(--graphite-ink, var(--ink));
+  background: color-mix(in srgb, var(--navigation-ink) 10%, var(--paper));
+  color: var(--navigation-ink);
   font-weight: 610;
 }
 @media (hover: hover) {
@@ -3182,17 +3218,6 @@ body {
     min-height: 44px;
     font-size: var(--type-caption);
   }
-  .workspace-tabs button[aria-current="page"] {
-    background: transparent;
-  }
-  .workspace-tabs button[aria-current="page"]::after {
-    content: "";
-    position: absolute;
-    inset-inline: 11px;
-    bottom: 3px;
-    border-bottom: 2px solid currentColor;
-    pointer-events: none;
-  }
   .workspace-header-actions {
     grid-column: 3;
     grid-row: 1;
@@ -3229,8 +3254,7 @@ body {
 }
 
 .source-row-heading,
-.source-file-actions,
-.source-photo-dialog header {
+.source-file-actions {
   display: flex;
   align-items: center;
   gap: 0.65rem;
@@ -3285,8 +3309,10 @@ body {
   background: rgb(0 0 0 / 45%);
 }
 .source-photo-dialog header {
-  justify-content: space-between;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.65rem;
   overflow-wrap: anywhere;
 }
 .source-photo-dialog > img {

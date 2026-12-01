@@ -211,9 +211,7 @@ class _PersonalNavigationState extends State<PersonalNavigation>
         if (!wide)
           Align(
             alignment: Alignment.centerRight,
-            child: IconButton(
-              tooltip: uiText(context, 'Chiudi'),
-              icon: const Icon(Icons.close),
+            child: StudioPanelClose(
               onPressed: scaffold.currentState?.closeDrawer,
             ),
           ),

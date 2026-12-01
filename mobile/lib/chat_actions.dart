@@ -1,4 +1,5 @@
 import 'ui_language.dart';
+import 'studio_theme.dart';
 
 import 'dart:convert';
 
@@ -142,11 +143,7 @@ class _ActionSheetState extends State<_ActionSheet> {
                         },
                       ),
                     ),
-                    IconButton(
-                      tooltip: uiText(context, 'Chiudi'),
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close),
-                    ),
+                    StudioPanelClose(onPressed: () => Navigator.pop(context)),
                   ],
                 ),
               ),

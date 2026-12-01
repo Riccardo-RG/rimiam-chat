@@ -523,7 +523,7 @@ void main() {
       await t.pumpAndSettle();
       expect(latest.map((f) => f.filename), ['schermata.png']);
       expect(preview.reads, 1);
-      await t.tap(find.text('Chiudi'));
+      await t.tap(find.byTooltip('Chiudi'));
       await t.pumpAndSettle();
       expect(find.text('Scatta foto'), findsNothing);
     },

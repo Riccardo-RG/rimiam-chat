@@ -545,6 +545,38 @@ void main() {
     },
   );
 
+  testWidgets(
+    'chiudere i filtri lascia la raccolta invariata, Applica usa la nuova selezione',
+    (t) async {
+      await t.pumpWidget(
+        MaterialApp(
+          theme: studioTheme(Brightness.light, accent: StudioAccent.plum),
+          home: FileLibrary(api: _Api(), vault: _Vault(), workspaceId: 'group'),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.widgetWithText(FilledButton, 'Allega file'), findsOneWidget);
+      for (final apply in [false, true]) {
+        await t.tap(find.byTooltip('Filtri'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Tutti').last);
+        await t.pumpAndSettle();
+        await t.tap(find.text('Testo').last);
+        await t.pumpAndSettle();
+        await t.tap(
+          apply ? find.text('Applica filtri') : find.byTooltip('Chiudi'),
+        );
+        await t.pumpAndSettle();
+        expect(
+          find.text('schermata.png'),
+          apply ? findsNothing : findsOneWidget,
+        );
+        expect(find.text('verbale.txt'), findsOneWidget);
+      }
+      expect(t.takeException(), isNull);
+    },
+  );
+
   testWidgets('rejected link stays in editor and retry names its destination', (
     t,
   ) async {
@@ -641,7 +673,7 @@ void main() {
           allowed ? findsOneWidget : findsNothing,
         );
         if (allowed) {
-          await t.tap(find.text('Chiudi'));
+          await t.tap(find.byTooltip('Chiudi'));
           await t.pumpAndSettle();
           expect(find.text('Scegli file'), findsNothing);
         }

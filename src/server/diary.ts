@@ -9,10 +9,11 @@ import {
 } from "./workspace-state.ts";
 
 type LinkState = { linked: boolean; version: number };
+type Note = Omit<DiaryEntry, "individuallyLinked">;
 export type DiarySelection = {
   scope: string;
   version: number;
-  entries: DiaryEntry[];
+  entries: Note[];
 };
 
 async function linkState(tx: Tx, scope: string): Promise<LinkState> {
@@ -60,9 +61,9 @@ async function access(
 
 const fields =
   'd.id,d.author_id AS "authorId",u.name AS "authorName",d.body,d.created_at AS "createdAt"';
-type EntryRow = Omit<DiaryEntry, "createdAt"> & { createdAt: Date };
-function entry(row: EntryRow): DiaryEntry {
-  return { ...row, createdAt: row.createdAt.toISOString() };
+type EntryRow = Omit<Note, "createdAt"> & { createdAt: Date };
+function entry<T extends EntryRow>({ createdAt, ...fields }: T) {
+  return { ...fields, createdAt: createdAt.toISOString() };
 }
 
 export function diaryPage(
@@ -74,8 +75,12 @@ export function diaryPage(
 ) {
   return transaction(async (tx) => {
     const { scope, canWrite } = await access(tx, w, actor, session);
-    const { rows } = await tx.query<EntryRow>(
-      `SELECT ${fields} FROM diary_entry d JOIN "user" u ON u.id=d.author_id
+    const { rows } = await tx.query<EntryRow & { individuallyLinked: boolean }>(
+      `SELECT ${fields},coalesce((
+         SELECT l.entry_linked FROM diary_link_version l
+         WHERE (l.workspace_id,l.entry_id)=(d.workspace_id,d.id) ORDER BY l.version DESC LIMIT 1
+       ),false) AS "individuallyLinked"
+       FROM diary_entry d JOIN "user" u ON u.id=d.author_id
        WHERE d.workspace_id=$1 AND ($3::uuid IS NULL OR d.id=$3) AND ($2::uuid IS NULL OR (d.created_at,d.id) <
          (SELECT created_at,id FROM diary_entry WHERE workspace_id=$1 AND id=$2))
        ORDER BY d.created_at DESC,d.id DESC LIMIT 31`,
@@ -113,38 +118,70 @@ export function writeDiary(
       } else await changed(tx, scope, "diary.created", state.linked);
       return { id: input.id, ...state };
     }
+    const entryId = input.action === "link_entry" ? input.id : null;
+    let current = state.linked;
+    if (entryId) {
+      const { rows } = await tx.query<{ selected: boolean }>(
+        `SELECT coalesce((
+           SELECT l.entry_linked FROM diary_link_version l
+           WHERE (l.workspace_id,l.entry_id)=(d.workspace_id,d.id) ORDER BY l.version DESC LIMIT 1
+         ),false) AS selected FROM diary_entry d WHERE d.workspace_id=$1 AND d.id=$2`,
+        [scope, entryId],
+      );
+      requireThat(rows[0], "DIARY_ENTRY_NOT_FOUND", 404);
+      current = rows[0].selected;
+    }
     if (state.version !== input.expectedVersion) {
-      // A lost acknowledgement can repeat the same change, but never restore an older setting.
+      // Only a retry of the latest change to the same target may reuse its acknowledgement.
       requireThat(
         state.version === input.expectedVersion + 1 &&
-          state.linked === input.linked,
+          current === input.linked &&
+          (
+            await tx.query(
+              "SELECT 1 FROM diary_link_version WHERE workspace_id=$1 AND version=$2 AND entry_id IS NOT DISTINCT FROM $3::uuid",
+              [scope, state.version, entryId],
+            )
+          ).rowCount,
         "STATE_STALE",
         409,
       );
-    } else if (state.linked !== input.linked) {
+    } else if (current !== input.linked) {
       state.version++;
-      state.linked = input.linked;
+      if (!entryId) state.linked = input.linked;
       await tx.query(
-        "INSERT INTO diary_link_version(workspace_id,version,linked,changed_by) VALUES($1,$2,$3,$4)",
-        [scope, state.version, state.linked, actor],
+        "INSERT INTO diary_link_version(workspace_id,version,linked,changed_by,entry_id,entry_linked) VALUES($1,$2,$3,$4,$5,$6)",
+        [
+          scope,
+          state.version,
+          state.linked,
+          actor,
+          entryId,
+          entryId ? input.linked : null,
+        ],
       );
       await changed(tx, scope, "diary.link_changed", true);
     }
-    return { id: scope, ...state };
+    return { id: entryId ?? scope, ...state };
   });
 }
 
-// Work within the assistant's already-authorized workspace. Search the linked
-// notebook only, prioritising matching notes and then recent entries.
+// Limit the candidate set before ranking, including on expanded model requests.
 export async function selectDiaryContext(
   tx: Tx,
   scope: string,
   terms: string[],
 ): Promise<DiarySelection> {
   const state = await linkState(tx, scope);
-  if (!state.linked) return { scope, version: state.version, entries: [] };
+  if (!state.version) return { scope, version: 0, entries: [] };
+  const selectedOnly = state.linked
+    ? ""
+    : `JOIN (
+      SELECT DISTINCT ON (entry_id) entry_id,entry_linked FROM diary_link_version
+      WHERE workspace_id=$1 AND entry_id IS NOT NULL ORDER BY entry_id,version DESC
+    ) l ON l.entry_id=d.id AND l.entry_linked`;
   const { rows } = await tx.query<EntryRow>(
     `SELECT ${fields} FROM diary_entry d JOIN "user" u ON u.id=d.author_id
+     ${selectedOnly}
      WHERE d.workspace_id=$1 ORDER BY
        (SELECT count(*) FROM unnest($2::text[]) term WHERE strpos(lower(d.body),lower(term))>0 OR d.id::text=term) DESC,
        d.created_at DESC,d.id DESC LIMIT 6`,
@@ -163,5 +200,5 @@ export async function diarySelectionCurrent(
     selection.scope,
   ]);
   const state = await linkState(tx, selection.scope);
-  return state.linked && state.version === selection.version;
+  return state.version === selection.version;
 }

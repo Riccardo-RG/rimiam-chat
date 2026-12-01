@@ -1,5 +1,7 @@
 "use client";
 import { useUiLanguage } from "./ui-language";
+import { DismissButton } from "./dismiss-button";
+import { WorkspaceIcon } from "./workspace-icon";
 
 import Image from "next/image";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -225,9 +227,7 @@ export function FilePreviewButton({
           <div className={styles.wrap}>
             <header>
               <strong id={heading}>{name}</strong>
-              <button type="button" className="quiet" onClick={close}>
-                {uiText("Chiudi")}
-              </button>
+              <DismissButton onClick={close} />
             </header>
             <FilePreviewBody path={path} original={original} />
             <footer>
@@ -237,12 +237,13 @@ export function FilePreviewButton({
               {onMessage && (
                 <button
                   type="button"
-                  className="quiet"
+                  data-action="primary"
                   onClick={() => {
                     close();
                     onMessage();
                   }}
                 >
+                  <WorkspaceIcon name="chat" />
                   {uiText("Vai al messaggio")}
                 </button>
               )}

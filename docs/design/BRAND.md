@@ -20,7 +20,13 @@ On November 19, 2026 the computed token contrast for Emme’s text against the r
 
 The Web type scale follows the browser’s preferred font size. With the usual 16 CSS pixel setting, the base grows from 17 to 18 pixels across phone and desktop widths. Dates and captions use a 0.83rem minimum; avatar initials and graphic marks have their own optical sizes. Primary touch controls aim for 44 CSS pixels. Keyboard outlines stay visible; touching a button does not add a second ring. These sizes are product choices. The acceptance references are [WCAG text resizing](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html), [reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html), [target size](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html) and [visible focus](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html).
 
-**Account → Aspetto** defaults to Grafite. Its cool charcoal in light mode and silver grey in dark mode mark Home, Workspace and panel titles. The same ink marks the selected navigation icons, active tabs and starred files. The active rail item and Workspace tab also have a soft graphite background. Blu oceano, Verde bosco and Prugna tint actions and selected icons in either theme. Reading surfaces, conversation text and warnings retain their established colors.
+**Account → Aspetto** defaults to Grafite. The active sidebar item and Workspace tab use the selected accent for a short vertical mark and a light tint. Workspace panel headings, file previews, assistant settings and the personal journal use a shallow single-color gradient. It fades from a 23% mix of the accent into the panel surface to 9% at the second stop, then to the panel surface. Grafite, Blu oceano, Verde bosco and Prugna each have distinct light- and dark-mode inks. Primary actions have a solid fill. The conversation keeps its neutral reading surface and Emme’s signature ink.
+
+### Panel and action controls
+
+The close control uses a small cross on a neutral disc at the end of the panel heading. On the Web, the glyph occupies a 25 CSS pixel box inside a 32 pixel disc and a 44 pixel target. The Flutter icon is 21 logical pixels inside a 48 pixel target. Its accessible name describes what closes. A back arrow navigates within a view. Keep explicit verbs such as Cancel, Discard or Remove when a choice affects a draft or shared content. See the [Web dismiss control](../../src/client/dismiss-button.tsx) and [Flutter panel controls](../../mobile/lib/studio_theme.dart).
+
+Give the next action a filled button. In a shared file preview, **Go to message** returns to the source conversation. Asking Emme about the file uses a quieter tonal action. In the journal, opening the note editor gives **Save note** the emphasis. On touch screens, keep actions reachable while the keyboard is open and allow labels to wrap when text is enlarged.
 
 ## Earlier Web presentation — 2026-11-18
 

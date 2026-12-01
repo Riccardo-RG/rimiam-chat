@@ -36,11 +36,18 @@ test("two existing contacts message privately, give separate consent, and create
     await expect(
       page.getByRole("status").filter({ hasText: "Invia scrive a Matteo." }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Apri il tuo riepilogo" }).click();
+    const recapTrigger = page.getByRole("button", {
+      name: "Apri il tuo riepilogo",
+    });
+    await recapTrigger.click();
     await expect(
       page.getByRole("button", { name: "Riassumi per me" }),
     ).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(recapTrigger).toBeFocused();
+    await recapTrigger.press("Enter");
     await page.getByRole("button", { name: "Chiudi", exact: true }).click();
+    await expect(recapTrigger).toBeFocused();
     await expect(directInput).toHaveValue("/task");
     await directInput.fill("Privato tra noi");
     await page.getByLabel("Messaggio privato").press("Enter");

@@ -1,5 +1,6 @@
 "use client";
 import { useUiLanguage } from "./ui-language";
+import { DismissButton } from "./dismiss-button";
 
 import {
   useEffect,
@@ -235,14 +236,7 @@ export function EmmePresence({
       >
         <div className={styles.panelHeading}>
           <h2>{title}</h2>
-          <button
-            type="button"
-            onClick={dismiss}
-            aria-label={uiText("Chiudi attività")}
-            title={uiText("Chiudi")}
-          >
-            <WorkspaceIcon name="close" />
-          </button>
+          <DismissButton label={uiText("Chiudi attività")} onClick={dismiss} />
         </div>
         {connectionUsage && <p>{connectionUsage}</p>}
         {overview && (

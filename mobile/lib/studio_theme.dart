@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'ui_language.dart';
+
 enum StudioAccent {
   neutral('Grafite', Color(0xff282b27), Color(0xffeeeee8)),
   ocean('Oceano', Color(0xff255486), Color(0xffa6c7ee)),
@@ -30,6 +32,10 @@ ThemeData studioTheme(
         onSurface: text,
         onPrimary: canvas,
         secondary: secondary,
+        secondaryContainer: dark
+            ? const Color(0xff393c36)
+            : const Color(0xffe9ebe5),
+        onSecondaryContainer: text,
         onSurfaceVariant: dark
             ? const Color(0xffa5a79f)
             : const Color(0xff646660),
@@ -48,7 +54,127 @@ ThemeData studioTheme(
       foregroundColor: text,
       centerTitle: false,
     ),
+    bottomSheetTheme: BottomSheetThemeData(
+      modalBackgroundColor: dark ? const Color(0xff292b27) : canvas,
+      surfaceTintColor: Colors.transparent,
+      dragHandleColor: colors.onSurfaceVariant,
+      dragHandleSize: const Size(32, 4),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        minimumSize: const Size(64, 44),
+      ),
+    ),
     dividerColor: colors.outlineVariant,
+  );
+}
+
+/// A compact neutral mark inside a full-size, keyboard-focusable touch target.
+/// Use for dismissing a surface. Navigation, removal and cancellation keep
+/// their own icons or action labels.
+class StudioPanelClose extends StatelessWidget {
+  const StudioPanelClose({super.key, required this.onPressed, this.label});
+  final VoidCallback? onPressed;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return IconButton(
+      tooltip: label ?? uiText(context, 'Chiudi'),
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        minimumSize: const Size.square(48),
+        padding: EdgeInsets.zero,
+        foregroundColor: MediaQuery.highContrastOf(context)
+            ? colors.onSurface
+            : colors.onSurfaceVariant,
+      ),
+      icon: Ink(
+        width: 30,
+        height: 30,
+        decoration: ShapeDecoration(
+          shape: const CircleBorder(),
+          color: colors.secondaryContainer,
+        ),
+        child: const Icon(Icons.close_rounded, size: 21),
+      ),
+    );
+  }
+}
+
+/// Adds the chosen accent at the heading while keeping the reading area neutral.
+class StudioPanelHeaderSurface extends StatelessWidget {
+  const StudioPanelHeaderSurface({super.key, this.child});
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final highContrast = MediaQuery.highContrastOf(context);
+    final base = colors.surface;
+    final accent = colors.primary;
+    final decoration = BoxDecoration(
+      color: base,
+      gradient: highContrast
+          ? null
+          : LinearGradient(
+              begin: AlignmentDirectional.centerStart,
+              end: AlignmentDirectional.centerEnd,
+              colors: [
+                Color.alphaBlend(accent.withValues(alpha: .23), base),
+                Color.alphaBlend(accent.withValues(alpha: .09), base),
+                base,
+              ],
+              stops: const [0, .7, 1],
+            ),
+      border: Border(
+        bottom: BorderSide(
+          color: highContrast
+              ? colors.onSurface
+              : Color.alphaBlend(accent.withValues(alpha: .26), base),
+        ),
+      ),
+    );
+    return DecoratedBox(
+      decoration: decoration,
+      child: child == null
+          ? const SizedBox.expand()
+          : Material(type: MaterialType.transparency, child: child),
+    );
+  }
+}
+
+class StudioSheetHeader extends StatelessWidget {
+  const StudioSheetHeader({
+    super.key,
+    required this.title,
+    required this.onClose,
+  });
+  final String title;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) => StudioPanelHeaderSurface(
+    child: Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(20, 2, 8, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+            ),
+          ),
+          StudioPanelClose(onPressed: onClose),
+        ],
+      ),
+    ),
   );
 }
 

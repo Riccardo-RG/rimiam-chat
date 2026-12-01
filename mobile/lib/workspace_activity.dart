@@ -1,4 +1,5 @@
 import 'ui_language.dart';
+import 'studio_theme.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -267,13 +268,9 @@ class _ChoiceListState extends State<_ChoiceList> {
         heightFactor: .76,
         child: Column(
           children: [
-            ListTile(
-              title: Text(widget.title),
-              trailing: IconButton(
-                tooltip: uiText(context, 'Chiudi'),
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.pop(context),
-              ),
+            StudioSheetHeader(
+              title: widget.title,
+              onClose: () => Navigator.pop(context),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),

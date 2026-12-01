@@ -41,13 +41,6 @@
   font-size: 1.1rem;
   overflow-wrap: anywhere;
 }
-.preview button {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 44px;
-  flex-shrink: 0;
-}
 .preview img {
   width: min(100%, 256px);
   height: auto;

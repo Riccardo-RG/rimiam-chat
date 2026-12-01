@@ -23,9 +23,9 @@
   position: sticky;
   z-index: 1;
   top: 0;
-  background: var(--white);
+  background: var(--white) var(--panel-heading-fill);
   justify-content: space-between;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--panel-heading-rule);
 }
 .header h2 {
   margin: 0;

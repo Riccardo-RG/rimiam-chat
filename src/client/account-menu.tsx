@@ -1,5 +1,6 @@
 "use client";
 import { useUiLanguage } from "./ui-language";
+import { DismissButton } from "./dismiss-button";
 
 import Link from "next/link";
 import { AppearanceControl } from "./appearance-control";
@@ -68,11 +69,8 @@ export function AccountMenu({
         ) : (
           identity
         )}
-        <button
-          type="button"
-          className="account-close"
-          aria-label={uiText("Chiudi menu account")}
-          title={uiText("Chiudi")}
+        <DismissButton
+          label={uiText("Chiudi menu account")}
           onClick={(event) => {
             const menu = event.currentTarget.closest("details");
             if (menu) {
@@ -80,9 +78,7 @@ export function AccountMenu({
               menu.querySelector("summary")?.focus({ preventScroll: true });
             }
           }}
-        >
-          <WorkspaceIcon name="close" />
-        </button>
+        />
       </div>
       <Link
         className="account-option"

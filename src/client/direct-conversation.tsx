@@ -27,6 +27,7 @@ import { ProfileLink } from "./participant-profile";
 import { initials } from "./conversation-presentation";
 import styles from "./direct-conversation.module.css";
 import { FilePreviewButton } from "./file-preview";
+import { DismissButton } from "./dismiss-button";
 
 export function DirectConversation({ id }: { id: string }) {
   const { t: uiText } = useUiLanguage();
@@ -89,6 +90,15 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
     ),
     [sendError, setSendError] = useState("");
   const page = useRef<HTMLElement>(null);
+  const recapHeading = useRef<HTMLHeadingElement>(null);
+  const recapTrigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (showRecap) recapHeading.current?.focus({ preventScroll: true });
+  }, [showRecap]);
+  function closeRecap() {
+    setShowRecap(false);
+    recapTrigger.current?.focus({ preventScroll: true });
+  }
   useChatViewport(page);
   const writingForm = useRef<HTMLFormElement>(null);
   const interaction = useComposerInteraction(writingForm);
@@ -333,7 +343,8 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
               type="button"
               className="quiet"
               aria-expanded={showRecap}
-              onClick={() => {
+              onClick={(event) => {
+                recapTrigger.current = event.currentTarget;
                 setShowRecap(!showRecap);
                 setCreating(false);
               }}
@@ -351,15 +362,22 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
             )}
           </nav>
           {showRecap && (
-            <section className={styles.panel}>
-              <button
-                type="button"
-                className="quiet"
-                onClick={() => setShowRecap(false)}
-              >
-                {uiText("Chiudi")}
-              </button>
-              <h2>{uiText("Il tuo riepilogo")}</h2>
+            <section
+              className={styles.panel}
+              aria-labelledby="direct-recap-title"
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && !event.defaultPrevented) {
+                  event.preventDefault();
+                  closeRecap();
+                }
+              }}
+            >
+              <header className={styles.recapHeader}>
+                <h2 id="direct-recap-title" tabIndex={-1} ref={recapHeading}>
+                  {uiText("Il tuo riepilogo")}
+                </h2>
+                <DismissButton onClick={closeRecap} />
+              </header>
               <p>
                 {uiText(
                   "Con il consenso di entrambi, ciascuno può chiedere a Emme una sintesi dell’intera chat, compresi i messaggi precedenti. Ogni sintesi rimane privata per chi la richiede.",
@@ -612,7 +630,8 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
                 <button
                   type="button"
                   className="quiet"
-                  onClick={() => {
+                  onClick={(event) => {
+                    recapTrigger.current = event.currentTarget;
                     setShowRecap(true);
                     setCreating(false);
                   }}

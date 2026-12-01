@@ -1,5 +1,6 @@
 "use client";
 import { useUiLanguage } from "./ui-language";
+import { DismissButton } from "./dismiss-button";
 
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import {
@@ -104,9 +105,7 @@ export function ChatSketch({
     >
       <header>
         <h2 id="sketch-heading">{uiText("Disegna")}</h2>
-        <button type="button" className="quiet" onClick={onClose}>
-          {uiText("Chiudi")}
-        </button>
+        <DismissButton onClick={onClose} />
       </header>
       <div className={css.tools} role="group" aria-label={uiText("Penne")}>
         {Object.entries(sketchInks).map(([name, color]) => (

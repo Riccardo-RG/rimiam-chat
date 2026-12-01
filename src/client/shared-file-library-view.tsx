@@ -1,5 +1,6 @@
 "use client";
 import { useUiLanguage } from "./ui-language";
+import { DismissButton } from "./dismiss-button";
 
 import Image from "next/image";
 import { FilePreviewBody } from "./file-preview";
@@ -500,6 +501,7 @@ export function SharedFileLibrary(props: Props) {
             <button
               ref={attachButton}
               className={styles.attach}
+              data-action="primary"
               type="button"
               disabled={props.busy}
               onClick={(event) => {
@@ -843,9 +845,7 @@ export function SharedFileLibrary(props: Props) {
         >
           <header>
             <strong>{preview.filename ?? preview.title}</strong>
-            <button type="button" onClick={dismissPreview}>
-              {uiText("Chiudi")}
-            </button>
+            <DismissButton onClick={dismissPreview} />
           </header>
           {preview.withdrawn ? (
             <p>{uiText("File ritirato")}</p>
@@ -855,9 +855,6 @@ export function SharedFileLibrary(props: Props) {
               original={fileBase + preview.id + "?preview=1"}
             />
           )}
-          {!preview.withdrawn && (
-            <CopyDocument key={preview.id} {...props} file={preview} />
-          )}
           {preview.document_version && (
             <small>
               {uiText("Versione {0}", String(preview.document_version))}
@@ -866,18 +863,6 @@ export function SharedFileLibrary(props: Props) {
           {reading && !preview.withdrawn && (
             <p role="status">{uiText(reading)}</p>
           )}
-          {!preview.withdrawn && props.onAskFile && contributes && (
-            <button
-              type="button"
-              disabled={props.busy || !!reading}
-              onClick={() => {
-                dismissPreview();
-                props.onAskFile?.(preview);
-              }}
-            >
-              {uiText("Chiedi a Emme su questo file")}
-            </button>
-          )}
           {!preview.withdrawn &&
             contributes &&
             ["failed", "needs_input", "needs_configuration"].includes(
@@ -885,6 +870,7 @@ export function SharedFileLibrary(props: Props) {
             ) && (
               <button
                 type="button"
+                data-action="secondary"
                 disabled={props.busy}
                 onClick={() =>
                   void props.action(async () => {
@@ -915,13 +901,40 @@ export function SharedFileLibrary(props: Props) {
                 )}
               </button>
             )}
+          <div className={styles.previewActions}>
+            {preview.shared_message_id && (
+              <button
+                type="button"
+                data-action="primary"
+                onClick={() => {
+                  const id = preview.shared_message_id!;
+                  setPreviewId(null);
+                  openSource(id);
+                }}
+              >
+                <WorkspaceIcon name="chat" />
+                {uiText("Vai al messaggio")}
+              </button>
+            )}
+            {!preview.withdrawn && props.onAskFile && contributes && (
+              <button
+                type="button"
+                data-action="secondary"
+                disabled={props.busy || !!reading}
+                onClick={() => {
+                  dismissPreview();
+                  props.onAskFile?.(preview);
+                }}
+              >
+                {uiText("Chiedi a Emme su questo file")}
+              </button>
+            )}
+          </div>
+          {!preview.withdrawn && (
+            <CopyDocument key={preview.id} {...props} file={preview} />
+          )}
           <footer>
             {!preview.withdrawn && favoriteButton(preview)}
-            <FileVisibilityButton
-              {...props}
-              file={preview}
-              libraryAudience={personal ? "personal" : "group"}
-            />
             {!preview.withdrawn && (
               <a
                 href={fileBase + preview.id}
@@ -930,18 +943,11 @@ export function SharedFileLibrary(props: Props) {
                 {uiText("Scarica originale")}
               </a>
             )}
-            {preview.shared_message_id && (
-              <button
-                type="button"
-                onClick={() => {
-                  const id = preview.shared_message_id!;
-                  setPreviewId(null);
-                  openSource(id);
-                }}
-              >
-                {uiText("Vai al messaggio")}
-              </button>
-            )}
+            <FileVisibilityButton
+              {...props}
+              file={preview}
+              libraryAudience={personal ? "personal" : "group"}
+            />
           </footer>
         </dialog>
       )}

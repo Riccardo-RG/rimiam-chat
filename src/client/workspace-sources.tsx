@@ -1,5 +1,6 @@
 "use client";
 import { useUiLanguage } from "./ui-language";
+import { DismissButton } from "./dismiss-button";
 
 import Image from "next/image";
 import { isSharedPhoto, sharedFileType } from "./shared-file-library";
@@ -506,12 +507,13 @@ export function WorkspaceSources({
                     "Apri anteprima di {0}",
                     String(source.title),
                   )}
-                  onClick={() =>
+                  onClick={(event) => {
+                    event.currentTarget.focus({ preventScroll: true });
                     setPreviewId({
                       id: source.id,
                       version: source.visibility_version,
-                    })
-                  }
+                    });
+                  }}
                 >
                   <Image
                     unoptimized
@@ -704,9 +706,7 @@ export function WorkspaceSources({
           className="source-photo-dialog"
           aria-label={preview.title}
           onCancel={(e) => {
-            e.preventDefault();
             e.stopPropagation();
-            setPreviewId(undefined);
           }}
           onClose={(e) => {
             e.stopPropagation();
@@ -715,14 +715,7 @@ export function WorkspaceSources({
         >
           <header>
             <strong>{preview.title}</strong>
-            <button
-              type="button"
-              className="quiet"
-              onClick={() => setPreviewId(undefined)}
-            >
-              {uiText("Chiudi ")}
-              <WorkspaceIcon name="close" />
-            </button>
+            <DismissButton onClick={() => dialog.current?.close()} />
           </header>
           <Image
             unoptimized

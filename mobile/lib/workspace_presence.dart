@@ -180,16 +180,17 @@ class _WorkspacePresenceState extends State<WorkspacePresence> {
       menuChildren: [
         SizedBox(
           width: width - 16,
-          child: Row(
-            children: [
-              const SizedBox(width: 12),
-              Expanded(child: Text(title, style: t.textTheme.titleSmall)),
-              IconButton(
-                tooltip: uiText(context, 'Chiudi attività'),
-                icon: const Icon(Icons.close),
-                onPressed: _menu.close,
-              ),
-            ],
+          child: StudioPanelHeaderSurface(
+            child: Row(
+              children: [
+                const SizedBox(width: 12),
+                Expanded(child: Text(title, style: t.textTheme.titleSmall)),
+                StudioPanelClose(
+                  label: uiText(context, 'Chiudi attività'),
+                  onPressed: _menu.close,
+                ),
+              ],
+            ),
           ),
         ),
         if (widget.unconfigured)

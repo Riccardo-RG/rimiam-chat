@@ -1,6 +1,7 @@
 "use client";
 import { localizedDate } from "../shared/i18n/date";
 import { useUiLanguage } from "./ui-language";
+import { DismissButton } from "./dismiss-button";
 
 import {
   useEffect,
@@ -185,9 +186,7 @@ function PrivateSource({
     >
       <header>
         <h2>{uiText("Fonte originale")}</h2>
-        <button type="button" className="quiet" onClick={close}>
-          {uiText("Chiudi")}
-        </button>
+        <DismissButton onClick={close} />
       </header>
       {error ? (
         <p role="alert">
@@ -600,7 +599,12 @@ export function PersonalUtilities({
         }}
       />
       <section className={styles.content} aria-labelledby="personal-heading">
-        <h2 tabIndex={-1} id="personal-heading" ref={heading}>
+        <h2
+          tabIndex={-1}
+          id="personal-heading"
+          className={tab === "diary" ? styles.diaryHeading : undefined}
+          ref={heading}
+        >
           {uiText(tabs[tab][0])}
         </h2>
         {tab === "chat" && (

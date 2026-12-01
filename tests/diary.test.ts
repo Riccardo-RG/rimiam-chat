@@ -41,6 +41,19 @@ const link = (
   expectedVersion: number,
 ) =>
   writeDiary(a.id, a.session, w, { action: "link", expectedVersion, linked });
+const linkEntry = (
+  a: Account,
+  w: string,
+  id: string,
+  linked: boolean,
+  expectedVersion: number,
+) =>
+  writeDiary(a.id, a.session, w, {
+    action: "link_entry",
+    id,
+    linked,
+    expectedVersion,
+  });
 const page = (a: Account, w: string, before: string | null = null) =>
   diaryPage(a.id, a.session, w, before);
 async function turn(a: Account, w: string) {
@@ -107,6 +120,9 @@ it("keeps entries in chronological pages, makes retries safe, and enforces membe
   expect((await page(b, w)).canWrite).toBe(false);
   await expect(save(b, w, "No")).rejects.toThrow("WORKSPACE_ACCESS_DENIED");
   await expect(link(b, w, true, 2)).rejects.toThrow("WORKSPACE_ACCESS_DENIED");
+  await expect(linkEntry(b, w, id, true, 2)).rejects.toThrow(
+    "WORKSPACE_ACCESS_DENIED",
+  );
   await expect(
     writeDiary(b.id, a.session, w, {
       action: "create",
@@ -114,6 +130,96 @@ it("keeps entries in chronological pages, makes retries safe, and enforces membe
       body: "No",
     }),
   ).rejects.toThrow();
+});
+
+it("includes only selected notes unless the entire diary is linked and preserves explicit choices across group edits", async () => {
+  const a = await account(),
+    b = await account();
+  const { id: w } = await createWorkspace(a.id, "Note scelte", randomUUID());
+  const add = await execute(
+    a.id,
+    w,
+    randomUUID(),
+    {
+      type: "invitation.create",
+      email: b.email,
+      fullHistoryDisclosed: true,
+    },
+    a.session,
+  );
+  await acceptInvitation(b.id, add.token, true, b.session);
+  const selected = await save(a, w, "Una nota collegata.");
+  const other = await save(a, w, "Una nota fuori dal contesto.");
+  const original = await linkEntry(b, w, selected.id, true, 0);
+  expect(original).toEqual({ id: selected.id, linked: false, version: 1 });
+  expect(await linkEntry(b, w, selected.id, true, 0)).toEqual(original);
+  await expect(linkEntry(a, w, other.id, false, 0)).rejects.toThrow(
+    "STATE_STALE",
+  );
+  await expect(link(a, w, false, 0)).rejects.toThrow("STATE_STALE");
+  expect((await page(a, w)).entries).toMatchObject([
+    { id: other.id, individuallyLinked: false },
+    { id: selected.id, individuallyLinked: true },
+  ]);
+  async function visible() {
+    const claim = await turn(a, w);
+    await publishInterpretation(claim, observe);
+    return (claim.context.diaryNotes ?? []).map((n) => n.id).sort();
+  }
+  expect(await visible()).toEqual([selected.id]);
+  await link(a, w, true, 1);
+  const future = await save(b, w, "Nota successiva al collegamento");
+  expect(await visible()).toEqual([selected.id, other.id, future.id].sort());
+  await link(b, w, false, 2);
+  expect(await visible()).toEqual([selected.id]);
+  const pending = await turn(a, w);
+  await linkEntry(b, w, selected.id, false, 3);
+  expect(await publishInterpretation(pending, observe)).toBe(false);
+  expect(await visible()).toEqual([]);
+  expect((await page(b, w)).entries).toHaveLength(3);
+});
+
+it("reuses personal entry selections across the owner's chats, isolates group notes, and serializes conflicting updates", async () => {
+  const a = await account(),
+    outsider = await account(),
+    t = randomUUID();
+  const archive = (await openPersonalSpace(a.id, a.session)).id;
+  await personalChatAct(a.id, a.session, {
+    action: "new",
+    thread: t,
+    expectedActorId: a.id,
+  });
+  const { id: w } = await createWorkspace(a.id, "Altro diario", randomUUID());
+  const personal = await save(a, t, "Personale collegabile"),
+    hidden = await save(a, archive, "Personale separata");
+  const group = await save(a, w, "Dell'altro spazio");
+  await expect(linkEntry(a, t, group.id, true, 0)).rejects.toThrow(
+    "DIARY_ENTRY_NOT_FOUND",
+  );
+  await expect(linkEntry(a, w, personal.id, true, 0)).rejects.toThrow(
+    "DIARY_ENTRY_NOT_FOUND",
+  );
+  await expect(
+    linkEntry(outsider, archive, personal.id, true, 0),
+  ).rejects.toThrow("WORKSPACE_ACCESS_DENIED");
+  const attempts = await Promise.allSettled([
+    linkEntry(a, t, personal.id, true, 0),
+    linkEntry(a, archive, hidden.id, true, 0),
+  ]);
+  expect(attempts.filter((v) => v.status === "fulfilled")).toHaveLength(1);
+  expect(
+    attempts
+      .filter((v) => v.status === "rejected")
+      .map((v) => String(v.reason)),
+  ).toEqual(["Error: STATE_STALE"]);
+  const notes = await page(a, t);
+  expect(notes).toEqual(await page(a, archive));
+  const [picked] = notes.entries.filter((n) => n.individuallyLinked);
+  const pending = await turn(a, t);
+  expect(pending.context.diaryNotes?.map((n) => n.id)).toEqual([picked.id]);
+  expect((await turn(a, w)).context.diaryNotes).toBeUndefined();
+  await linkEntry(a, archive, picked.id, false, notes.version);
+  expect(await publishInterpretation(pending, observe)).toBe(false);
 });
 
 it("shares one personal notebook across the account's chats and fences unlinking before an in-flight answer is published", async () => {
@@ -163,6 +269,7 @@ it("consults only linked notes in the selected group, returns dated attribution 
   await save(a, archive, "Promemoria strettamente personale");
   await link(a, archive, true, 0);
   const note = await save(a, w, "Preventivo approvabile venerdì");
+  await save(a, w, "Preventivo non collegato");
   const ask = (model: StructuredModel) =>
     workspaceConsultation(
       a.id,
@@ -180,6 +287,7 @@ it("consults only linked notes in the selected group, returns dated attribution 
   const check = (visible: boolean, interrupt = false): StructuredModel => ({
     async generateJSON({ schema, prompt }) {
       expect(prompt).not.toContain("Promemoria strettamente personale");
+      expect(prompt).not.toContain("Preventivo non collegato");
       const notes = JSON.parse(prompt).evidence.filter(
         (e: { kind: string }) => e.kind === "diary_entry",
       );
@@ -190,7 +298,7 @@ it("consults only linked notes in the selected group, returns dated attribution 
           content: "Preventivo approvabile venerdì",
           provenance: { authorId: a.id, authorName: a.id },
         });
-      if (interrupt) await link(a, w, false, 1);
+      if (interrupt) await linkEntry(a, w, note.id, false, 1);
       return schema.parse({
         answer: "Lettura privata.",
         keys: notes.map((e: { key: string }) => e.key),
@@ -199,7 +307,7 @@ it("consults only linked notes in the selected group, returns dated attribution 
     },
   });
   await ask(check(false));
-  await link(a, w, true, 0);
+  await linkEntry(a, w, note.id, true, 0);
   expect((await ask(check(true))).references).toMatchObject([
     {
       kind: "diary_entry",

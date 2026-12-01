@@ -34,8 +34,7 @@
   background: rgb(0 0 0 / 52%);
 }
 .card header,
-.identity,
-.card header button {
+.identity {
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -43,9 +42,6 @@
 .card header {
   justify-content: space-between;
   color: var(--soft-ink);
-}
-.card header button {
-  min-height: 44px;
 }
 .identity {
   margin: 0.75rem 0 1.25rem;

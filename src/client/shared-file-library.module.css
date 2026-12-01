@@ -305,6 +305,7 @@
   border: 1px solid var(--line);
   border-radius: 0.65rem;
   padding: 1rem;
+  scroll-padding-block-start: max(64px, 25dvh);
 }
 .previewDialog::backdrop {
   background: rgb(20 22 20 / 45%);
@@ -314,18 +315,42 @@
   justify-content: space-between;
 }
 .previewDialog header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  background: var(--white);
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 0.65rem;
+  background: var(--white) var(--panel-heading-fill);
+  border-block-end: 1px solid var(--panel-heading-rule);
+  margin: -1rem -1rem 0;
+  padding: 0.65rem 1rem;
 }
 .previewDialog header strong {
   overflow-wrap: anywhere;
+  max-block-size: 20dvh;
+  overflow: auto;
 }
 .previewDialog footer {
-  margin-top: 0.8rem;
+  justify-content: flex-start;
+  gap: 0.35rem 0.75rem;
+  margin-top: 0.75rem;
+}
+.previewActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.previewActions:not(:empty) {
+  margin-block-start: 0.85rem;
+}
+.previewDialog footer a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  font-size: var(--type-caption);
+  text-underline-offset: 0.2em;
 }
 .previewDialog pre {
   max-height: 58dvh;

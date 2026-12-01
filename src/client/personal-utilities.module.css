@@ -53,6 +53,12 @@ button.back {
   margin: 0 0 0.75rem;
   font: 500 clamp(1.4rem, 3vw, 1.9rem)/1.2 var(--editorial);
 }
+.diaryHeading {
+  padding: 0.65rem 0.9rem;
+  background: var(--white) var(--panel-heading-fill);
+  border-block-end: 1px solid var(--panel-heading-rule);
+  border-radius: 0.45rem 0.45rem 0 0;
+}
 .empty,
 .meta,
 .day,

@@ -445,6 +445,7 @@ class _FileLibraryState extends State<FileLibrary> with WidgetsBindingObserver {
           context: context,
           isScrollControlled: true,
           showDragHandle: true,
+          useSafeArea: true,
           builder: (c) => _Filters(type: _type, period: _period, range: _range),
         );
     if (result != null && _current)
@@ -763,6 +764,7 @@ class _FileLibraryState extends State<FileLibrary> with WidgetsBindingObserver {
                                     staging: model.transfers.staging,
                                     files: model.transfers.files,
                                     enabled: _newCommand,
+                                    prominent: true,
                                     onChanged: _setFiles,
                                   ),
                                   TextButton.icon(

@@ -1,5 +1,6 @@
 "use client";
 import { useUiLanguage } from "./ui-language";
+import { DismissButton } from "./dismiss-button";
 
 import NextImage from "next/image";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -178,14 +179,7 @@ function PhotoPreview({
           {uiText("Foto di ")}
           {name}
         </h2>
-        <button
-          type="button"
-          className="quiet"
-          onClick={() => dialog.current?.close()}
-        >
-          {uiText("Chiudi ")}
-          <WorkspaceIcon name="close" />
-        </button>
+        <DismissButton onClick={() => dialog.current?.close()} />
       </header>
       {failed ? (
         <p role="status">{uiText("La foto non è disponibile.")}</p>

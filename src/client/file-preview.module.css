@@ -21,12 +21,12 @@
   border-radius: 0.9rem;
   color: var(--ink);
   background: var(--white);
+  overflow: auto;
+  scroll-padding-block-start: max(64px, 25dvh);
 }
 .wrap {
   padding: 1rem;
-  overflow: auto;
 }
-.wrap header,
 .wrap footer {
   display: flex;
   align-items: center;
@@ -34,8 +34,23 @@
   gap: 0.5rem;
   flex-wrap: wrap;
 }
+.wrap header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--white) var(--panel-heading-fill);
+  border-block-end: 1px solid var(--panel-heading-rule);
+  margin: -1rem -1rem 0;
+  padding: 0.65rem 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.5rem;
+}
 .wrap header strong {
   overflow-wrap: anywhere;
+  max-block-size: 20dvh;
+  overflow: auto;
 }
 .body {
   display: grid;

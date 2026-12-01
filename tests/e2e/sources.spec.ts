@@ -298,6 +298,11 @@ test("two sessions can preview a shared photo, withdraw it as its author and res
     await previewButton(b).click();
     const preview = b.getByRole("dialog", { name, exact: true });
     await expect(preview).toBeVisible();
+    await b.keyboard.press("Escape");
+    await expect(preview).toBeHidden();
+    await expect(previewButton(b)).toBeFocused();
+    await b.keyboard.press("Enter");
+    await expect(preview).toBeVisible();
     const previewUrl = await preview
       .getByRole("img", { name })
       .getAttribute("src");

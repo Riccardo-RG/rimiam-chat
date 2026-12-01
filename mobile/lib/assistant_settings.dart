@@ -1,4 +1,5 @@
 import 'ui_language.dart';
+import 'studio_theme.dart';
 import 'personal_navigation.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -605,33 +606,33 @@ Future<String?> _choose(
 }) => showModalBottomSheet<String>(
   context: context,
   useSafeArea: true,
-  builder: (sheet) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      ListTile(
-        title: Text(title, style: Theme.of(context).textTheme.titleMedium),
-        trailing: IconButton(
-          tooltip: uiText(sheet, 'Chiudi'),
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.pop(sheet),
+  isScrollControlled: true,
+  showDragHandle: true,
+  builder: (sheet) => SafeArea(
+    top: false,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        StudioSheetHeader(title: title, onClose: () => Navigator.pop(sheet)),
+        Flexible(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final item in options.entries)
+                ListTile(
+                  title: Text(item.value.$1),
+                  subtitle: Text(item.value.$2),
+                  selected: item.key == selected,
+                  enabled: !disabled.contains(item.key),
+                  trailing: item.key == selected
+                      ? const Icon(Icons.check)
+                      : null,
+                  onTap: () => Navigator.pop(sheet, item.key),
+                ),
+            ],
+          ),
         ),
-      ),
-      Flexible(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final item in options.entries)
-              ListTile(
-                title: Text(item.value.$1),
-                subtitle: Text(item.value.$2),
-                selected: item.key == selected,
-                enabled: !disabled.contains(item.key),
-                trailing: item.key == selected ? const Icon(Icons.check) : null,
-                onTap: () => Navigator.pop(sheet, item.key),
-              ),
-          ],
-        ),
-      ),
-    ],
+      ],
+    ),
   ),
 );

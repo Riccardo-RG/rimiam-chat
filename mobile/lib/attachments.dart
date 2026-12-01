@@ -1,4 +1,5 @@
 import 'ui_language.dart';
+import 'studio_theme.dart';
 
 import 'dart:io';
 
@@ -22,6 +23,7 @@ Future<ComposerSheetAction?> showAttachmentPicker(
 }) => showModalBottomSheet<ComposerSheetAction>(
   context: context,
   showDragHandle: true,
+  useSafeArea: true,
   isScrollControlled: true,
   builder: (_) => _FileSelection(
     staging: staging,
@@ -39,11 +41,12 @@ class AttachmentPicker extends StatelessWidget {
     required this.onChanged,
     this.enabled = true,
     this.compact = false,
+    this.prominent = false,
   });
   final AttachmentStaging staging;
   final List<StagedAttachment> files;
   final Future<void> Function(List<StagedAttachment>) onChanged;
-  final bool enabled, compact;
+  final bool enabled, compact, prominent;
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +56,9 @@ class AttachmentPicker extends StatelessWidget {
       files: files,
       onChanged: onChanged,
     );
-    final title = files.isEmpty ? 'Allega file' : 'Allegati · ${files.length}';
+    final title = files.isEmpty
+        ? uiText(context, 'Allega file')
+        : uiText(context, 'Allegati · {0}', [files.length]);
     if (compact)
       return Semantics(
         container: true,
@@ -74,6 +79,13 @@ class AttachmentPicker extends StatelessWidget {
           ),
         ),
       );
+    if (prominent && files.isEmpty) {
+      return FilledButton.icon(
+        onPressed: enabled ? open : null,
+        icon: const Icon(Icons.attach_file),
+        label: Text(title),
+      );
+    }
     return TextButton.icon(
       onPressed: enabled ? open : null,
       icon: const Icon(Icons.attach_file),
@@ -242,120 +254,123 @@ class _FileSelectionState extends State<_FileSelection> {
         constraints: BoxConstraints(
           maxHeight: MediaQuery.sizeOf(context).height * .82,
         ),
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    uiText(
-                      context,
-                      widget.workspaceActions
-                          ? 'Allegati e azioni'
-                          : 'Allegati',
-                    ),
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-                TextButton(
-                  onPressed: _busy ? null : () => Navigator.pop(context),
-                  child: Text(uiText(context, 'Chiudi')),
-                ),
-              ],
-            ),
-            if (_error.isNotEmpty)
-              Semantics(liveRegion: true, child: Text(uiText(context, _error))),
-            if (_busy) const LinearProgressIndicator(),
-            ListTile(
-              leading: const Icon(Icons.description_outlined),
-              title: Text(uiText(context, 'Scegli file')),
-              onTap: choose ? () => _choose(_Source.documents) : null,
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: Text(uiText(context, 'Scegli foto')),
-              onTap: choose ? () => _choose(_Source.photos) : null,
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: Text(uiText(context, 'Scatta foto')),
-              onTap: choose ? () => _choose(_Source.camera) : null,
-            ),
-            if (widget.workspaceActions) ...[
-              const Divider(),
-              ListTile(
-                leading: const Icon(Icons.mic_none_rounded),
-                title: Text(uiText(context, 'Messaggio vocale')),
-                onTap: _busy
-                    ? null
-                    : () => Navigator.pop(context, ComposerSheetAction.voice),
+            StudioSheetHeader(
+              title: uiText(
+                context,
+                widget.workspaceActions ? 'Allegati e azioni' : 'Allegati',
               ),
-              ListTile(
-                leading: const Icon(Icons.terminal_rounded),
-                title: Text(uiText(context, 'Azioni dello spazio')),
-                onTap: _busy
-                    ? null
-                    : () =>
-                          Navigator.pop(context, ComposerSheetAction.commands),
-              ),
-            ],
-            if (_files.isNotEmpty) const Divider(),
-            for (int i = 0; i < _files.length; i++)
-              Row(
-                key: ValueKey(_files[i].id),
+              onClose: _busy ? null : () => Navigator.pop(context),
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                 children: [
-                  SizedBox(width: 24, child: Text('${i + 1}')),
-                  if (RegExp(
-                    r'\.(?:jpe?g|png|webp)$',
-                    caseSensitive: false,
-                  ).hasMatch(_files[i].filename))
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: _DraftPhoto(
-                        staging: widget.staging,
-                        file: _files[i],
-                      ),
+                  if (_error.isNotEmpty)
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(uiText(context, _error)),
                     ),
-                  Expanded(
-                    child: Text(
-                      _files[i].filename,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                  if (_busy) const LinearProgressIndicator(),
+                  ListTile(
+                    leading: const Icon(Icons.description_outlined),
+                    title: Text(uiText(context, 'Scegli file')),
+                    onTap: choose ? () => _choose(_Source.documents) : null,
                   ),
-                  if (i > 0)
-                    IconButton(
-                      tooltip: uiText(context, 'Sposta prima {0}', [
-                        _files[i].filename,
-                      ]),
-                      icon: const Icon(Icons.arrow_upward, size: 18),
-                      onPressed: _busy
+                  ListTile(
+                    leading: const Icon(Icons.photo_library_outlined),
+                    title: Text(uiText(context, 'Scegli foto')),
+                    onTap: choose ? () => _choose(_Source.photos) : null,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.photo_camera_outlined),
+                    title: Text(uiText(context, 'Scatta foto')),
+                    onTap: choose ? () => _choose(_Source.camera) : null,
+                  ),
+                  if (widget.workspaceActions) ...[
+                    const Divider(),
+                    ListTile(
+                      leading: const Icon(Icons.mic_none_rounded),
+                      title: Text(uiText(context, 'Messaggio vocale')),
+                      onTap: _busy
                           ? null
-                          : () {
-                              final next = [..._files];
-                              final f = next.removeAt(i);
-                              next.insert(i - 1, f);
-                              _update(next);
-                            },
+                          : () => Navigator.pop(
+                              context,
+                              ComposerSheetAction.voice,
+                            ),
                     ),
-                  IconButton(
-                    tooltip: uiText(context, 'Rimuovi {0}', [
-                      _files[i].filename,
-                    ]),
-                    icon: const Icon(Icons.close, size: 18),
-                    onPressed: _busy
-                        ? null
-                        : () => _update([..._files]..removeAt(i)),
+                    ListTile(
+                      leading: const Icon(Icons.terminal_rounded),
+                      title: Text(uiText(context, 'Azioni dello spazio')),
+                      onTap: _busy
+                          ? null
+                          : () => Navigator.pop(
+                              context,
+                              ComposerSheetAction.commands,
+                            ),
+                    ),
+                  ],
+                  if (_files.isNotEmpty) const Divider(),
+                  for (int i = 0; i < _files.length; i++)
+                    Row(
+                      key: ValueKey(_files[i].id),
+                      children: [
+                        SizedBox(width: 24, child: Text('${i + 1}')),
+                        if (RegExp(
+                          r'\.(?:jpe?g|png|webp)$',
+                          caseSensitive: false,
+                        ).hasMatch(_files[i].filename))
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: _DraftPhoto(
+                              staging: widget.staging,
+                              file: _files[i],
+                            ),
+                          ),
+                        Expanded(
+                          child: Text(
+                            _files[i].filename,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (i > 0)
+                          IconButton(
+                            tooltip: uiText(context, 'Sposta prima {0}', [
+                              _files[i].filename,
+                            ]),
+                            icon: const Icon(Icons.arrow_upward, size: 18),
+                            onPressed: _busy
+                                ? null
+                                : () {
+                                    final next = [..._files];
+                                    final f = next.removeAt(i);
+                                    next.insert(i - 1, f);
+                                    _update(next);
+                                  },
+                          ),
+                        IconButton(
+                          tooltip: uiText(context, 'Rimuovi {0}', [
+                            _files[i].filename,
+                          ]),
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: _busy
+                              ? null
+                              : () => _update([..._files]..removeAt(i)),
+                        ),
+                      ],
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(
+                      uiText(context, 'Fino a 10 allegati, 8 MiB in totale.'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
                   ),
                 ],
-              ),
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Text(
-                uiText(context, 'Fino a 10 allegati, 8 MiB in totale.'),
-                style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
           ],

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'ui_language.dart';
+import 'studio_theme.dart';
 
 class WorkspaceToolHost extends StatefulWidget {
   const WorkspaceToolHost({
@@ -181,11 +182,7 @@ class WorkspaceToolHostState extends State<WorkspaceToolHost> {
                       uiText(context, _expanded ? 'Affianca' : 'Allarga'),
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: _close,
-                    icon: const Icon(Icons.close, size: 17),
-                    label: Text(uiText(context, 'Chiudi')),
-                  ),
+                  StudioPanelClose(onPressed: _close),
                   const SizedBox(width: 6),
                 ],
               ),

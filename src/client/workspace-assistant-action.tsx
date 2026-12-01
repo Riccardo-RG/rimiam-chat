@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import type { AssistantSettings } from "../contracts/assistant-settings";
 import { connectionUsage } from "../shared/connection-name";
 import { useUiLanguage } from "./ui-language";
+import { DismissButton } from "./dismiss-button";
 import { WorkspaceIcon } from "./workspace-icon";
 import styles from "./assistant-settings.module.css";
 
@@ -96,7 +97,6 @@ function ConnectionNotice({
   busy: boolean;
   configure: () => void;
 }) {
-  const { t } = useUiLanguage();
   const titleId = useId();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -156,14 +156,7 @@ function ConnectionNotice({
           >
             <header className={styles.header}>
               <h2 id={titleId}>{title}</h2>
-              <button
-                type="button"
-                className="quiet dialog-close"
-                onClick={dismiss}
-              >
-                {t("Chiudi ")}
-                <WorkspaceIcon name="close" />
-              </button>
+              <DismissButton onClick={dismiss} />
             </header>
             <div className={styles.body}>
               <p className={styles.noticeReason} id={titleId + "-reason"}>

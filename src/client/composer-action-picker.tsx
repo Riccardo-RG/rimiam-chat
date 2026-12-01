@@ -1,5 +1,6 @@
 "use client";
 import { useUiLanguage } from "./ui-language";
+import { DismissButton } from "./dismiss-button";
 
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import {
@@ -117,14 +118,7 @@ export function ComposerActionPicker({
     >
       <header className={styles.header}>
         <h3 id={id}>{uiText("Azioni dello spazio")}</h3>
-        <button
-          type="button"
-          className="icon-button"
-          aria-label={uiText("Chiudi azioni")}
-          onClick={cancel}
-        >
-          <WorkspaceIcon name="close" />
-        </button>
+        <DismissButton label={uiText("Chiudi azioni")} onClick={cancel} />
       </header>
       <label className={styles.search}>
         <span aria-hidden="true">/</span>

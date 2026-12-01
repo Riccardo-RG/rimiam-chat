@@ -146,7 +146,7 @@ void main() {
       t.view.physicalSize = const Size(1080, 790);
       await t.pumpAndSettle();
       expect(find.text('Lancio RIMIAM'), findsOneWidget);
-      await t.tap(find.text('Chiudi'));
+      await t.tap(find.byTooltip('Chiudi'));
       await t.pumpAndSettle();
       expect(results, [null]);
       expect(find.text('Testo ancora da inviare'), findsOneWidget);
@@ -257,7 +257,7 @@ void main() {
       await t.pumpWidget(shell());
       open(guard: true);
       await t.pumpAndSettle();
-      await t.tap(find.text('Chiudi'));
+      await t.tap(find.byTooltip('Chiudi'));
       await t.pumpAndSettle();
       expect(find.text('Documenti'), findsOneWidget);
       final attempt = tools.currentState!.open(const Text('Nuovo strumento'));

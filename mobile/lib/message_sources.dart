@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'ui_language.dart';
+import 'studio_theme.dart';
 import 'workspace_governance.dart';
 
 List<GroupRecord> messageSources(
@@ -59,16 +60,31 @@ class MessageSources extends StatelessWidget {
           context: context,
           showDragHandle: true,
           useSafeArea: true,
-          builder: (sheet) => ListView(
-            shrinkWrap: true,
-            children: [
-              for (final item in entries)
-                ListTile(
-                  leading: const Icon(Icons.link),
-                  title: Text(label(item)),
-                  onTap: () => Navigator.pop(sheet, item),
+          isScrollControlled: true,
+          builder: (sheet) => SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                StudioSheetHeader(
+                  title: uiText(sheet, '{0} fonti', [entries.length]),
+                  onClose: () => Navigator.pop(sheet),
                 ),
-            ],
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final item in entries)
+                        ListTile(
+                          leading: const Icon(Icons.link),
+                          title: Text(label(item)),
+                          onTap: () => Navigator.pop(sheet, item),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         );
         if (context.mounted && selected != null) open(selected);

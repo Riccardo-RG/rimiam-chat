@@ -10,6 +10,16 @@ import {
   register,
 } from "./helpers";
 
+function requireTestDatabase() {
+  const local = new URL(process.env.DATABASE_URL!);
+  if (
+    process.env.MIRIAM_E2E !== "true" ||
+    !["localhost", "127.0.0.1"].includes(local.hostname) ||
+    !/^\/miriam_e2e(?:_\d+)?$/.test(local.pathname)
+  )
+    throw new Error("Isolated local test database required");
+}
+
 async function addNote(diary: Locator, body: string) {
   await diary.getByRole("button", { name: "Aggiungi nota" }).click();
   const input = diary.getByRole("textbox", { name: "Testo della nota" });
@@ -75,15 +85,18 @@ for (const personal of [false, true]) {
     await diary.getByRole("button", { name: "Aggiungi nota" }).click();
     await note.fill(body);
     await applyWebUpdate(page);
+    await expect(note).toHaveValue(body, { timeout: 5000 });
     await expect(
       diary.getByRole("button", { name: "Aggiungi nota" }),
-    ).toBeVisible();
-    await expect(note).toHaveValue(body, { timeout: 5000 });
+    ).toHaveCount(0);
     await expect(diary.getByRole("listitem")).toHaveCount(0);
     await diary
       .getByRole("button", { name: personal ? "Annulla" : "Salva nota" })
       .click();
     await expect(note).toHaveCount(0);
+    await expect(
+      diary.getByRole("button", { name: "Aggiungi nota" }),
+    ).toBeFocused();
     await page.reload();
     await expect(
       diary.getByRole("button", { name: "Aggiungi nota" }),
@@ -163,12 +176,33 @@ test("the English journal fits a narrow screen, keeps long notes readable and na
   await expect(
     diary.getByText("Nota originale 0", { exact: true }),
   ).toBeVisible();
+  await diary.getByRole("button", { name: "Add to context" }).press("Enter");
+  await expect(
+    diary.getByRole("button", { name: "Remove from context" }),
+  ).toBeFocused();
+  requireTestDatabase();
+  await pool.query(
+    "UPDATE membership SET contributes=false WHERE workspace_id=$1 AND user_id=$2",
+    [id, actor],
+  );
   const newer = diary.getByRole("button", { name: "Newer notes" });
   await newer.focus();
   await newer.press("Enter");
   await expect(diary.getByRole("listitem")).toHaveCount(30);
   await expect(
     diary.getByText("Nota originale 0", { exact: true }),
+  ).toHaveCount(0);
+  await expect(diary.getByRole("switch")).toBeDisabled();
+  await expect(diary.getByText("Outside context", { exact: true })).toHaveCount(
+    30,
+  );
+  await expect(
+    diary.getByRole("button", { name: "Add to context" }),
+  ).toHaveCount(0);
+  await older.press("Enter");
+  await expect(diary.getByText("In context", { exact: true })).toBeVisible();
+  await expect(
+    diary.getByRole("button", { name: "Remove from context" }),
   ).toHaveCount(0);
 });
 
@@ -212,11 +246,25 @@ test("a contributor can write and connect the space journal; personal notes stay
       name: "Diario dello spazio",
     });
     await expect(guestDiary.getByText(shared)).toBeVisible();
+    const guestNote = guestDiary
+      .getByRole("listitem")
+      .filter({ hasText: shared });
+    await guestNote.getByRole("button", { name: "Aggiungi al contesto" }).tap();
+    await expect(
+      guestNote.getByRole("button", { name: "Rimuovi dal contesto" }),
+    ).toBeVisible();
+    await expect(guestDiary.getByRole("switch")).not.toBeChecked();
     await guestDiary.getByRole("switch").click();
     await expect(guestDiary.getByRole("status")).toHaveText(
       "Diario collegato.",
     );
     await addNote(guestDiary, "Il secondo test è previsto venerdì.");
+    await expect(
+      guestDiary.getByText("Inclusa con tutto il diario"),
+    ).toHaveCount(2);
+    await expect(
+      guestDiary.getByRole("button", { name: /al contesto|dal contesto/ }),
+    ).toHaveCount(0);
     expect(
       await guestDiary.evaluate((node) => node.scrollWidth <= node.clientWidth),
     ).toBe(true);
@@ -224,8 +272,14 @@ test("a contributor can write and connect the space journal; personal notes stay
     // Change the state twice more to distinguish a stale command from a lost acknowledgement.
     await guestDiary.getByRole("switch").click();
     await expect(guestDiary.getByRole("status")).toHaveText(
-      "Diario scollegato.",
+      "Selezione per nota attiva.",
     );
+    await expect(
+      guestNote.getByRole("button", { name: "Rimuovi dal contesto" }),
+    ).toBeVisible();
+    await expect(
+      guestDiary.getByRole("button", { name: "Aggiungi al contesto" }),
+    ).toHaveCount(1);
     await guestDiary.getByRole("switch").click();
     await expect(guestDiary.getByRole("status")).toHaveText(
       "Diario collegato.",
@@ -239,7 +293,13 @@ test("a contributor can write and connect the space journal; personal notes stay
       space.getByText("Il secondo test è previsto venerdì."),
     ).toBeVisible();
     await space.getByRole("switch").click();
-    await expect(space.getByRole("status")).toHaveText("Diario scollegato.");
+    await expect(space.getByRole("status")).toHaveText(
+      "Selezione per nota attiva.",
+    );
+    await row.getByRole("button", { name: "Rimuovi dal contesto" }).click();
+    await expect(
+      row.getByRole("button", { name: "Aggiungi al contesto" }),
+    ).toBeVisible();
 
     await openWithSession(page, "/");
     const home = page.getByRole("region", { name: "Personale", exact: true });
@@ -278,6 +338,12 @@ test("a contributor can write and connect the space journal; personal notes stay
       personal.getByRole("button", { name: "Aggiungi nota" }),
     ).toBeFocused();
     await page.unroute(diaryPath);
+    await personal
+      .getByRole("button", { name: "Aggiungi al contesto" })
+      .click();
+    await expect(
+      personal.getByRole("button", { name: "Rimuovi dal contesto" }),
+    ).toBeVisible();
     const archive = new URL(page.url()).searchParams.get("workspace")!;
     const utilities = page.getByRole("navigation", {
       name: "Utility personali",
@@ -289,6 +355,9 @@ test("a contributor can write and connect the space journal; personal notes stay
       .not.toBe(archive);
     await utilities.getByRole("button", { name: "Diario" }).click();
     await expect(personal.getByText(secret)).toBeVisible();
+    await expect(
+      personal.getByRole("button", { name: "Rimuovi dal contesto" }),
+    ).toBeVisible();
     await expect(personal.getByText(shared)).toHaveCount(0);
     expect(
       (
@@ -395,13 +464,7 @@ test("a cited journal note opens with its author, date and intact text from both
   page,
 }) => {
   test.setTimeout(120_000);
-  const local = new URL(process.env.DATABASE_URL!);
-  if (
-    process.env.MIRIAM_E2E !== "true" ||
-    !["localhost", "127.0.0.1"].includes(local.hostname) ||
-    !/^\/miriam_e2e(?:_\d+)?$/.test(local.pathname)
-  )
-    throw new Error("Isolated local test database required");
+  requireTestDatabase();
   const email = crypto.randomUUID() + "@example.test";
   await register(page, "Giulia", email);
   const {
@@ -439,7 +502,8 @@ test("a cited journal note opens with its author, date and intact text from both
       await page.request.post(url, {
         headers,
         data: {
-          action: "link",
+          action: "link_entry",
+          id: entry,
           expectedActorId: account.id,
           linked: true,
           expectedVersion: 0,

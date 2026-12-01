@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../lib/api.dart';
 import '../lib/diary.dart';
+import '../lib/studio_theme.dart';
 import '../lib/workspace_governance.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -20,6 +21,7 @@ class _Api extends RimiamApi {
     _entry('old', 'Nota di ieri', 'Giulia'),
   ];
   bool linked = false, canWrite = true, denied = false;
+  bool legacy = false;
   bool loseCreateReceipt = false, concurrentChange = false;
   String? serverActor;
   Completer<void>? gate;
@@ -29,6 +31,7 @@ class _Api extends RimiamApi {
     'body': body,
     'authorId': author,
     'authorName': author,
+    'individuallyLinked': false,
     'createdAt': id == 'old' ? '2026-11-29T08:00:00Z' : '2026-11-30T08:00:00Z',
   };
   @override
@@ -60,7 +63,11 @@ class _Api extends RimiamApi {
     final start = before == null
         ? 0
         : rows.indexWhere((r) => r['id'] == before) + 1;
-    final page = rows.skip(start).take(1).toList();
+    final page = rows.skip(start).take(1).map((r) {
+      final copy = Json.from(r);
+      if (legacy) copy.remove('individuallyLinked');
+      return copy;
+    }).toList();
     return {
       'entries': page,
       'next': start + page.length < rows.length ? page.last['id'] : null,
@@ -80,7 +87,7 @@ class _Api extends RimiamApi {
     if (body['expectedActorId'] != (serverActor ?? actorId)) {
       throw const ApiError(409, 'AUTH_CONTEXT_CHANGED');
     }
-    if (body['action'] == 'link') {
+    if (body['action'] == 'link' || body['action'] == 'link_entry') {
       if (concurrentChange) {
         concurrentChange = false;
         linked = true;
@@ -88,8 +95,18 @@ class _Api extends RimiamApi {
         throw const ApiError(409, 'STATE_STALE');
       }
       expect(body['expectedVersion'], version);
-      linked = body['linked'] as bool;
-      return {'id': 'scope', 'version': ++version, 'linked': linked};
+      if (body['action'] == 'link_entry') {
+        expect(legacy, isFalse);
+        final row = rows.singleWhere((r) => r['id'] == body['id']);
+        row['individuallyLinked'] = body['linked'] as bool;
+      } else {
+        linked = body['linked'] as bool;
+      }
+      return {
+        'id': body['id'] ?? 'scope',
+        'version': ++version,
+        'linked': linked,
+      };
     }
     if (!rows.any((r) => r['id'] == body['id'])) {
       rows.insert(0, _entry(body['id'], body['body'], 'me'));
@@ -122,41 +139,170 @@ void main() {
   SwitchListTile toggle(WidgetTester t) =>
       t.widget(find.byType(SwitchListTile));
 
-  testWidgets('diario di gruppo in ordine, opzione unica e pagine precedenti', (
-    t,
-  ) async {
-    final api = _Api();
-    await show(t, api);
-    expect(api.reads, ['/api/v1/workspaces/group/diary']);
-    expect(find.text('Nota di oggi'), findsOneWidget);
-    expect(find.textContaining('Marta · '), findsOneWidget);
-    expect(toggle(t).value, isFalse);
-    await tap(t, 'Note precedenti');
-    expect(api.reads.last, '/api/v1/workspaces/group/diary?before=new');
-    expect(
-      t.getTopLeft(find.text('Nota di oggi')).dy,
-      lessThan(t.getTopLeft(find.text('Nota di ieri')).dy),
-    );
-    expect(find.byType(SwitchListTile), findsOneWidget);
-    await t.tap(find.byType(SwitchListTile));
-    await t.pumpAndSettle();
-    expect(api.commands, [
-      {
+  testWidgets(
+    'la superficie di accento copre la testata del diario su telefono',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 568);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: studioTheme(Brightness.dark, accent: StudioAccent.plum),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: DiaryPage(api: _Api(), workspaceId: 'group'),
+        ),
+      );
+      await t.pumpAndSettle();
+      final bar = t.getRect(find.byType(AppBar));
+      final surface = t.getRect(find.byType(StudioPanelHeaderSurface));
+      expect(surface.width, bar.width);
+      expect(surface.height, greaterThanOrEqualTo(kToolbarHeight));
+      final action = find.text('Aggiungi al contesto').hitTestable();
+      for (var i = 0; i < 6 && action.evaluate().isEmpty; i++) {
+        await t.drag(find.byType(ListView), const Offset(0, -180));
+        await t.pumpAndSettle();
+      }
+      await t.tap(action);
+      await t.pumpAndSettle();
+      expect(find.text('Rimuovi dal contesto'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'diario di gruppo in ordine, collegamento globale e pagine precedenti',
+    (t) async {
+      final api = _Api();
+      await show(t, api);
+      expect(api.reads, ['/api/v1/workspaces/group/diary']);
+      expect(find.text('Nota di oggi'), findsOneWidget);
+      expect(find.textContaining('Marta · '), findsOneWidget);
+      expect(toggle(t).value, isFalse);
+      await tap(t, 'Note precedenti');
+      expect(api.reads.last, '/api/v1/workspaces/group/diary?before=new');
+      expect(
+        t.getTopLeft(find.text('Nota di oggi')).dy,
+        lessThan(t.getTopLeft(find.text('Nota di ieri')).dy),
+      );
+      expect(find.byType(SwitchListTile), findsOneWidget);
+      await t.ensureVisible(find.byType(SwitchListTile));
+      await t.tap(find.byType(SwitchListTile));
+      await t.pumpAndSettle();
+      expect(api.commands, [
+        {
+          'action': 'link',
+          'expectedActorId': 'me',
+          'linked': true,
+          'expectedVersion': 1,
+        },
+      ]);
+      expect(toggle(t).value, isTrue);
+      await t.tap(find.byType(SwitchListTile));
+      await t.pumpAndSettle();
+      expect(api.commands.last, {
         'action': 'link',
+        'expectedActorId': 'me',
+        'linked': false,
+        'expectedVersion': 2,
+      });
+    },
+  );
+
+  testWidgets(
+    'il diario intero conserva la selezione delle singole note di più pagine',
+    (t) async {
+      final api = _Api();
+      await show(t, api);
+      await tap(t, 'Note precedenti');
+      final oldAdd = find.descendant(
+        of: find.byKey(const ValueKey('old')),
+        matching: find.text('Aggiungi al contesto'),
+      );
+      await t.ensureVisible(oldAdd);
+      await t.tap(oldAdd);
+      await t.pumpAndSettle();
+      expect(api.commands.single, {
+        'action': 'link_entry',
+        'id': 'old',
         'expectedActorId': 'me',
         'linked': true,
         'expectedVersion': 1,
-      },
-    ]);
-    expect(toggle(t).value, isTrue);
-    await t.tap(find.byType(SwitchListTile));
-    await t.pumpAndSettle();
-    expect(api.commands.last, {
-      'action': 'link',
-      'expectedActorId': 'me',
-      'linked': false,
-      'expectedVersion': 2,
-    });
+      });
+      expect(toggle(t).value, isFalse);
+      expect(find.text('Aggiungi al contesto'), findsOneWidget);
+      expect(find.text('Rimuovi dal contesto'), findsOneWidget);
+      await tap(t, 'Collega tutto il diario');
+      expect(find.text('Inclusa con tutto il diario'), findsNWidgets(2));
+      expect(find.text('Aggiungi al contesto'), findsNothing);
+      await tap(t, 'Collega tutto il diario');
+      expect(find.text('Aggiungi al contesto'), findsOneWidget);
+      await tap(t, 'Rimuovi dal contesto');
+      expect(api.commands.last, {
+        'action': 'link_entry',
+        'id': 'old',
+        'expectedActorId': 'me',
+        'linked': false,
+        'expectedVersion': 4,
+      });
+      expect(find.text('Aggiungi al contesto'), findsNWidgets(2));
+    },
+  );
+
+  testWidgets('selezione privata riaperta dalla stessa raccolta', (t) async {
+    final api = _Api();
+    await show(t, api, space: null);
+    await tap(t, 'Aggiungi al contesto');
+    expect(api.commands.single['id'], 'new');
+    await t.pumpWidget(const SizedBox.shrink());
+    await show(t, api, space: null);
+    expect(api.reads.last, '/api/v1/workspaces/my-archive/diary');
+    expect(find.text('Rimuovi dal contesto'), findsOneWidget);
+    expect(toggle(t).value, isFalse);
+  });
+
+  testWidgets(
+    'le vecchie risposte del server mostrano solo il comando globale',
+    (t) async {
+      await show(t, _Api()..legacy = true);
+      expect(find.text('Nota di oggi'), findsOneWidget);
+      expect(find.text('Aggiungi al contesto'), findsNothing);
+      await tap(t, 'Collega tutto il diario');
+      expect(toggle(t).value, isTrue);
+    },
+  );
+
+  testWidgets(
+    'la paginazione a una revisione nuova aggiorna le selezioni già lette',
+    (t) async {
+      final api = _Api();
+      await show(t, api);
+      api.rows.first['individuallyLinked'] = true;
+      api.version++;
+      await tap(t, 'Note precedenti');
+      expect(api.reads, [
+        '/api/v1/workspaces/group/diary',
+        '/api/v1/workspaces/group/diary?before=new',
+        '/api/v1/workspaces/group/diary',
+      ]);
+      expect(find.text('Rimuovi dal contesto'), findsOneWidget);
+      await tap(t, 'Note precedenti');
+      expect(find.text('Nota di ieri'), findsOneWidget);
+    },
+  );
+
+  testWidgets('una selezione concorrente scaduta rilegge la scelta effettiva', (
+    t,
+  ) async {
+    final api = _Api()..concurrentChange = true;
+    await show(t, api);
+    await tap(t, 'Aggiungi al contesto');
+    expect(api.reads, hasLength(2));
+    expect(find.text('Inclusa con tutto il diario'), findsOneWidget);
+    expect(api.rows.first['individuallyLinked'], isFalse);
   });
 
   testWidgets(
@@ -199,6 +345,8 @@ void main() {
       final api = _Api()..canWrite = false;
       await show(t, api);
       expect(toggle(t).onChanged, isNull);
+      expect(find.text('Fuori dal contesto'), findsOneWidget);
+      expect(find.text('Aggiungi al contesto'), findsNothing);
       expect(find.text('Aggiungi nota'), findsNothing);
       expect(find.text('Nota di oggi'), findsOneWidget);
       api.denied = true;

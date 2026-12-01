@@ -59,19 +59,24 @@ export function AppearanceRoot() {
   useEffect(() => {
     const root = document.documentElement;
     const pointer = (event: PointerEvent) => {
+      delete root.dataset.keyboardFocus;
       if (event.pointerType === "touch" || event.pointerType === "pen")
         root.dataset.touchFocus = "";
       else delete root.dataset.touchFocus;
     };
-    const keyboard = () => {
+    const keyboard = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing)
+        return;
       delete root.dataset.touchFocus;
+      root.dataset.keyboardFocus = "";
     };
     document.addEventListener("pointerdown", pointer, true);
     document.addEventListener("keydown", keyboard, true);
     return () => {
       document.removeEventListener("pointerdown", pointer, true);
       document.removeEventListener("keydown", keyboard, true);
-      keyboard();
+      delete root.dataset.touchFocus;
+      delete root.dataset.keyboardFocus;
     };
   }, []);
   return null;
