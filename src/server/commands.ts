@@ -96,6 +96,7 @@ import {
   workspaceInvitationsSchema,
   type WorkspaceInvitations,
 } from "../contracts/workspace-invitations.ts";
+import { deleteWorkspace } from "./workspace-deletion.ts";
 import { applyWorkspaceLink } from "./workspace-links.ts";
 
 import {
@@ -546,6 +547,15 @@ export async function execute(
         await lockWorkspace(tx, workspace);
     }
     const ws = await lockWorkspace(tx, w);
+    if (c.type === "workspace.delete")
+      return deleteWorkspace(
+        tx,
+        ws,
+        actor,
+        commandId,
+        tokenHash(JSON.stringify(c)),
+        sessionId,
+      );
     await member(tx, w, actor, false, true);
     if (
       sessionId ||

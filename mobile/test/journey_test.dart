@@ -5,6 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/api.dart';
+import '../lib/account_guide.dart';
+import '../lib/assistant_settings.dart';
+import '../lib/workspace_direction.dart';
 import '../lib/chat_journal.dart';
 import '../lib/file_library.dart';
 import '../lib/journey.dart';
@@ -45,6 +48,7 @@ class _TestApi extends RimiamApi {
   }
   final _Vault store;
   bool writable;
+  bool guideDismissed = true;
   bool denied = false;
   final submissions = <Map<String, dynamic>>[];
   final receipts = <String, Map<String, dynamic>>{};
@@ -69,6 +73,9 @@ class _TestApi extends RimiamApi {
   @override
   Future<Map<String, dynamic>> get(String path) async {
     if (denied) throw const ApiError(403, 'WORKSPACE_ACCESS_REQUIRED');
+    if (path == '/api/v1/account-guide')
+      return {'actorId': actorId, 'dismissed': guideDismissed};
+    if (path.endsWith('/project')) return <String, dynamic>{};
     if (path.startsWith('/api/v1/assistant-settings')) {
       if (settingsFailed) throw const SocketException('Offline');
       return settings;
@@ -148,6 +155,10 @@ class _TestApi extends RimiamApi {
     String path,
     Map<String, dynamic> body,
   ) async {
+    if (path == '/api/v1/account-guide') {
+      guideDismissed = true;
+      return {'actorId': actorId, 'dismissed': true};
+    }
     if (path.endsWith('/reading')) return {'cursorVersion': 1};
     expect(path, '/api/v1/workspaces/work/commands');
     submissions.add(body);
@@ -306,6 +317,65 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  for (final writable in [true, false]) {
+    testWidgets(
+      'tutorial apre sezioni reali e termina in Configura Emme (scrittura $writable)',
+      (t) async {
+        final api = _TestApi(writable: writable)..guideDismissed = false;
+        api.settings = config('work', manager: writable);
+        addTearDown(api.close);
+        t.view.devicePixelRatio = 1;
+        t.view.physicalSize = const Size(390, 844);
+        addTearDown(t.view.reset);
+        await open(t, api);
+        Future<void> tapStep(String text) async {
+          final control = find.descendant(
+            of: find.byType(GuideControls),
+            matching: find.text(text),
+          );
+          await t.ensureVisible(control);
+          await t.tap(control);
+          await t.pumpAndSettle();
+        }
+
+        await t.tap(find.text('Fammi vedere'));
+        await t.pumpAndSettle();
+        expect(find.text('La chat del tuo spazio'), findsOneWidget);
+        await tapStep('Avanti');
+        if (writable) {
+          expect(find.text('Cerca un comando'), findsOneWidget);
+          expect(find.textContaining('/contesto'), findsWidgets);
+          await tapStep('Avanti');
+        }
+        expect(find.byType(WorkspaceDirectionScreen), findsOneWidget);
+        await tapStep('Avanti');
+        expect(find.byType(FileLibrary), findsOneWidget);
+        await tapStep('Indietro');
+        expect(find.byType(WorkspaceDirectionScreen), findsOneWidget);
+        await tapStep('Avanti');
+        await tapStep('Avanti');
+        expect(
+          t
+              .widget<AssistantSettingsScreen>(
+                find.byType(AssistantSettingsScreen),
+              )
+              .workspaceId,
+          'work',
+        );
+        expect(find.text('Laboratorio'), findsOneWidget);
+        if (!writable)
+          expect(find.textContaining('Solo chi ha creato'), findsOneWidget);
+        await tapStep('Fine');
+        expect(find.byType(GuideControls), findsNothing);
+        expect(find.byType(AssistantSettingsScreen), findsOneWidget);
+        expect(api.submissions, isEmpty);
+        expect(t.takeException(), isNull);
+        await t.pumpWidget(const SizedBox());
+        await t.pump();
+      },
+    );
   }
 
   for (final scenario in const [

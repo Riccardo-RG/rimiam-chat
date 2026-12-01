@@ -86,7 +86,7 @@ test("Conversation-first Home, responsive layers and structured document remain 
   });
   await rail.getByRole("button", { name: "Chiudi navigazione" }).click();
   await expect(rail).toBeHidden();
-  const reopen = page.getByRole("button", { name: "Apri navigazione" });
+  const reopen = page.getByRole("button", { name: "Apri menu di navigazione" });
   await expect(reopen).toBeFocused();
   await reopen.press("Enter");
   await expect(
@@ -108,7 +108,7 @@ test("Conversation-first Home, responsive layers and structured document remain 
         name: "Navigazione principale",
       });
       const toggle = page.getByRole("button", {
-        name: "Apri navigazione",
+        name: "Apri menu di navigazione",
         exact: true,
       });
       await expect(navigation).not.toBeVisible();

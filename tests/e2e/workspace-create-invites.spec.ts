@@ -119,7 +119,9 @@ test("two verified people create spaces with an email invitation and then their 
     await compose.fill(reply);
     await guest.getByRole("button", { name: "Invia", exact: true }).click();
     await expect(owner.locator(".messages")).toContainText(reply);
-    const navigation = guest.getByRole("button", { name: "Apri navigazione" });
+    const navigation = guest.getByRole("button", {
+      name: "Apri menu di navigazione",
+    });
     if (await navigation.isVisible()) await navigation.click();
     await guest
       .getByRole("navigation", { name: "Navigazione personale" })

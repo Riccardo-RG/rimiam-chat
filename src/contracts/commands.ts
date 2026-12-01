@@ -268,6 +268,9 @@ export const commandSchema = z.discriminatedUnion("type", [
     expectedAccessRevision: z.number().int().nonnegative(),
     confirmed: z.literal(true),
   }),
+  z
+    .object({ type: z.literal("workspace.delete"), confirmed: z.literal(true) })
+    .strict(),
   z.object({ type: z.literal("member.leave"), confirmed: z.literal(true) }),
   z.object({
     type: z.literal("access.relinquish"),

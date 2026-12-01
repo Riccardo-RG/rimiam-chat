@@ -1,0 +1,123 @@
+.invitation {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+  padding: 0.55rem 0.85rem;
+  margin: 0.3rem 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--ink);
+}
+.invitation strong {
+  font-weight: 600;
+  flex: 1 1 11rem;
+  font-size: 0.95rem;
+}
+.invitation > div,
+.progress,
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.invitation small {
+  flex-basis: 100%;
+}
+.invitation button,
+.step button {
+  min-height: 44px;
+}
+.step {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 1rem;
+  padding: 0.55rem 1rem 0.75rem;
+  margin-block: 0.4rem 0.8rem;
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 0.45rem;
+  background: var(--soft);
+  color: var(--ink);
+  text-align: start;
+}
+.progress {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.progress button {
+  margin-inline-start: auto;
+}
+.step h2 {
+  grid-column: 1;
+  margin: 0;
+  font-size: 1.07rem;
+  line-height: 1.35;
+}
+.step h2:focus {
+  outline: none;
+}
+.step p {
+  grid-column: 1;
+  margin: 0.2rem 0 0;
+  font-size: 0.94rem;
+  line-height: 1.45;
+}
+.step label {
+  grid-column: 1;
+  margin-top: 0.55rem;
+}
+.step select {
+  width: 100%;
+  max-width: 22rem;
+}
+.controls {
+  grid-column: 2;
+  grid-row: 2 / span 3;
+  align-self: end;
+  justify-content: flex-end;
+}
+@container (max-width: 38rem) {
+  .step {
+    column-gap: 0.5rem;
+  }
+  .controls {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    margin-top: 0.3rem;
+  }
+}
+@media (max-width: 640px) {
+  .step {
+    display: block;
+    padding: 0.25rem 0.75rem 0.45rem;
+  }
+  .controls {
+    margin-top: 0.25rem;
+  }
+  .step label {
+    display: block;
+  }
+  .invitation {
+    gap: 0.4rem;
+  }
+  .invitation > div {
+    margin-inline-start: auto;
+  }
+}
+/* A first-visit invitation yields the conversation viewport to writing. */
+@media (pointer: coarse) {
+  :global(
+      main[data-view="conversation"]:has([data-compose-surface][data-editing])
+    )
+    > .invitation {
+    display: none;
+  }
+}
+@media (max-height: 430px) {
+  :global(main[data-view="conversation"]) > .invitation {
+    display: none;
+  }
+}

@@ -24,6 +24,10 @@ async function addNote(diary: Locator, body: string) {
   await diary.getByRole("button", { name: "Aggiungi nota" }).click();
   const input = diary.getByRole("textbox", { name: "Testo della nota" });
   await input.fill(body);
+  await expect(diary.getByRole("button", { name: "Salva nota" })).toHaveCSS(
+    "background-image",
+    /linear-gradient\(112deg,/,
+  );
   if (await diary.evaluate(() => matchMedia("(pointer: coarse)").matches)) {
     const editor = await input.boundingBox();
     expect(editor).not.toBeNull();

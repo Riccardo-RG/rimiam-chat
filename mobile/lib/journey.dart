@@ -6,6 +6,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'account_guide.dart';
 import 'answer_recipients.dart';
 import 'message_sources.dart';
 import 'chat_message_layout.dart';
@@ -55,6 +56,7 @@ class WorkspaceJourney extends StatefulWidget {
     required this.workspaceId,
     required this.workspaceName,
     this.initialMessageId,
+    this.continueGuide = false,
     this.vault = const DeviceDraftVault(),
   }) : super(key: key ?? ValueKey((api, api.actorId, workspaceId)));
 
@@ -63,6 +65,7 @@ class WorkspaceJourney extends StatefulWidget {
   final String workspaceId;
   final String workspaceName;
   final String? initialMessageId;
+  final bool continueGuide;
 
   @override
   State<WorkspaceJourney> createState() => _WorkspaceJourneyState();
@@ -143,6 +146,29 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
   String get _assistantName => _connection.settings?.name ?? 'Emme';
   Set<String> _readingStates = {};
   String? _timeZone;
+  bool _continuedGuide = false;
+  GuideProgress? _chatGuide;
+  Completer<GuideMove?>? _chatGuideResult;
+
+  Future<GuideMove?> _guideChat(GuideProgress progress) {
+    final result = Completer<GuideMove?>();
+    setState(() {
+      _chatGuide = progress;
+      _chatGuideResult = result;
+    });
+    return result.future;
+  }
+
+  void _leaveGuideChat([GuideMove? move]) {
+    final result = _chatGuideResult;
+    if (result == null) return;
+    setState(() {
+      _chatGuide = null;
+      _chatGuideResult = null;
+    });
+    result.complete(move);
+  }
+
   late String _name;
   String? _requestedMessage;
   String get _path =>
@@ -340,7 +366,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     if (choice == ComposerSheetAction.voice) await _openTool('voice');
   }
 
-  Future<void> _openActions({String? typed}) async {
+  Future<GuideMove?> _openActions({String? typed, GuideProgress? guide}) async {
     final journal = _journal;
     bool allowed() =>
         mounted &&
@@ -349,11 +375,11 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
         journal != null &&
         identical(journal, _journal) &&
         journal.pending == null;
-    if (_openingActions || !allowed()) return;
+    if (_openingActions || !allowed()) return null;
     _openingActions = true;
     try {
       final all = await composerCatalog;
-      if (!allowed()) return;
+      if (!allowed()) return null;
       final actions = all.where(_permittedAction).toList();
       final invocation = typed == null ? null : _editor.text;
       if (invocation != null &&
@@ -361,24 +387,28 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
               !actions.any(
                 (a) => a.aliases.contains(invocation.toLowerCase()),
               )))
-        return;
+        return null;
       _focus.unfocus();
-      final selected = await showComposerActions(
+      final choice = await showComposerActions(
         context,
         actions: actions,
         assistant: _assistantName,
         typed: invocation?.substring(1),
+        guide: guide,
       );
-      if (selected == null || !allowed()) return;
+      if (!allowed()) return null;
+      if (choice is GuideMove) return choice;
+      if (choice is! ActionChoice) return null;
+      final selected = choice;
       if (selected.literal case final text?) {
         _writeDraft(text);
         _focus.requestFocus();
-        return;
+        return null;
       }
       final id = selected.action!;
       if ((id == 'ask-emme' || id == 'analyze') && !_connection.ready) {
         await _explainConnection();
-        return;
+        return null;
       }
       if (invocation != null && _editor.text == invocation) _writeDraft('');
       if (id == 'ask-emme' || id == 'analyze') {
@@ -422,6 +452,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     } finally {
       _openingActions = false;
     }
+    return null;
   }
 
   void _chooseMention(MentionPerson person) {
@@ -455,6 +486,35 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     _editor.value = next;
     journal.edit(next.text, selected: selected);
     _focus.requestFocus();
+  }
+
+  Future<void> _guide() async {
+    final epoch = _accessEpoch;
+    if (_canPost && _journal?.ready != true) await _openJournal();
+    if (!_sameVisit(epoch)) return;
+    final stops = workspaceGuideStops(
+      fromHome: widget.continueGuide,
+      commands:
+          _canPost && _journal?.ready == true && _journal?.pending == null,
+    );
+    var index = stops.indexOf(GuideStop.chat);
+    while (_sameVisit(epoch)) {
+      final progress = (stops: stops, index: index);
+      final result = switch (stops[index]) {
+        GuideStop.chat => await _guideChat(progress),
+        GuideStop.commands => await _openActions(guide: progress),
+        GuideStop.tools => await _openTool('goal', guide: progress),
+        GuideStop.shared => await _openTool('documents', guide: progress),
+        GuideStop.model => await _openTool('assistant', guide: progress),
+        _ => null,
+      };
+      if (!_sameVisit(epoch) || result is! GuideMove) return;
+      index += result == GuideMove.next ? 1 : -1;
+      if (index >= 0 && stops[index] == GuideStop.home) {
+        Navigator.of(context).pop(GuideMove.previous);
+        return;
+      }
+    }
   }
 
   Future<void> _openCollection() => _openTool('documents');
@@ -568,7 +628,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     await _refresh(force: true);
   }
 
-  Future<void> _openTool(
+  Future<Object?> _openTool(
     String name, {
     String? messageId,
     String? workId,
@@ -576,15 +636,16 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     String? proposalId,
     String? taskId,
     String? topicId,
+    GuideProgress? guide,
   }) async {
     _focus.unfocus();
     final api = widget.api,
         workspace = widget.workspaceId,
         vault = widget.vault;
-    final guide = name == 'guide'
+    final guideActions = name == 'guide'
         ? (await composerCatalog).where(_permittedAction).toList()
         : null;
-    if (!mounted || api.actorId != _actor) return;
+    if (!mounted || api.actorId != _actor) return null;
     final page = switch (name) {
       'diary' => DiaryPage(api: api, workspaceId: workspace),
       'research' => ResearchScreen(
@@ -613,7 +674,10 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
         vault: vault,
         messageId: messageId,
       ),
-      'guide' => WorkspaceGuide(actions: guide!, assistant: _assistantName),
+      'guide' => WorkspaceGuide(
+        actions: guideActions!,
+        assistant: _assistantName,
+      ),
       'documents' || 'upload' => FileLibrary(
         api: api,
         vault: vault,
@@ -691,13 +755,16 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
       ),
       _ => throw ArgumentError.value(name),
     };
-    final result = await _tools.currentState?.open(page);
-    if (!mounted || api.actorId != _actor) return;
+    final result = await _tools.currentState?.open(
+      guide == null ? page : GuidedPage(progress: guide, child: page),
+    );
+    if (!mounted || api.actorId != _actor) return null;
     if ((name == 'people' || name == 'invite') && result == true) {
       Navigator.pop(context);
-      return;
+      return null;
     }
     if (name == 'assistant') await _readConnection();
+    if (result is GuideMove) return result;
     if (result is String) {
       if (_byId.containsKey(result)) {
         _timeline.currentState?.showMessage(result);
@@ -712,6 +779,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     )) {
       _prepareFileQuestion(sourceId, filename);
     }
+    return null;
   }
 
   void _prepareFileQuestion(String sourceId, String filename) {
@@ -807,6 +875,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       _accessEpoch++;
+      _leaveGuideChat();
       setState(() {
         _canPost = false;
         _connection = const WorkspaceAssistantConnection(null);
@@ -821,6 +890,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _chatGuideResult?.complete(null);
     _poll.cancel();
     _journal?.removeListener(_journalChanged);
     _editor.dispose();
@@ -987,6 +1057,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
       if (!mounted) return;
       final denied =
           error is ApiError && (error.status == 401 || error.status == 403);
+      if (denied) _leaveGuideChat();
       setState(() {
         _loadProblem = denied
             ? 'Accedi di nuovo o verifica l’accesso allo spazio.'
@@ -1110,6 +1181,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     } catch (error) {
       if (!mounted) return;
       if (error is ApiError && (error.status == 401 || error.status == 403)) {
+        _leaveGuideChat();
         setState(() {
           _canPost = false;
           _revision = null;
@@ -1309,6 +1381,15 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.continueGuide && !_continuedGuide && _revision != null) {
+      _continuedGuide = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            ModalRoute.of(context)?.isCurrent == true &&
+            widget.api.actorId == _actor)
+          unawaited(_guide());
+      });
+    }
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final setupColor = theme.brightness == Brightness.dark
@@ -1475,6 +1556,10 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
             ),
             child: Column(
               children: [
+                if (_revision != null &&
+                    !short &&
+                    MediaQuery.viewInsetsOf(context).bottom == 0)
+                  GuideInvitation(api: widget.api, start: () => _guide()),
                 if (_revision != null && _answerJournal.pending != null)
                   _Notice(
                     text: 'La conferma dell’operazione non è arrivata.',
@@ -2221,15 +2306,28 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
         ),
       ),
     );
-    return WorkspaceToolHost(
-      key: _tools,
-      authorized: _active && _revision != null && widget.api.actorId == _actor,
-      revoked:
-          widget.api.actorId != _actor ||
-          (_revision == null &&
-              _loadProblem ==
-                  'Accedi di nuovo o verifica l’accesso allo spazio.'),
-      child: chat,
+    return Column(
+      children: [
+        Expanded(
+          child: WorkspaceToolHost(
+            key: _tools,
+            authorized:
+                _active && _revision != null && widget.api.actorId == _actor,
+            revoked:
+                widget.api.actorId != _actor ||
+                (_revision == null &&
+                    _loadProblem ==
+                        'Accedi di nuovo o verifica l’accesso allo spazio.'),
+            child: chat,
+          ),
+        ),
+        if (_chatGuide case final progress?)
+          GuideControls(
+            progress: progress,
+            onMove: _leaveGuideChat,
+            onClose: _leaveGuideChat,
+          ),
+      ],
     );
   }
 }

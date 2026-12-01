@@ -17,7 +17,9 @@ test("crea e ritrova promemoria e appuntamenti dalla Home anche a Oggi chiuso", 
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await page.reload();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  const openNavigation = page.getByRole("button", { name: "Apri navigazione" });
+  const openNavigation = page.getByRole("button", {
+    name: "Apri menu di navigazione",
+  });
   if (await openNavigation.isVisible()) await openNavigation.click();
   await page
     .getByRole("navigation", { name: "Navigazione personale" })
@@ -212,7 +214,9 @@ test("the same rail connects a private chat, its group spaces and the focused ag
     exact: true,
   });
   async function openRail() {
-    const toggle = page.getByRole("button", { name: "Apri navigazione" });
+    const toggle = page.getByRole("button", {
+      name: "Apri menu di navigazione",
+    });
     if (await toggle.isVisible()) {
       const hit = await toggle.boundingBox();
       expect(hit!.width).toBeGreaterThanOrEqual(44);

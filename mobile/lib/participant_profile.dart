@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'account_guide.dart';
 import 'attachment_staging.dart';
 import 'profile_photo_codec.dart';
 import 'profile_phone.dart';
@@ -115,6 +116,8 @@ class MemberProfilePage extends StatelessWidget {
     member: member,
   );
 }
+
+enum ProfileAction { guide }
 
 class AccountProfilePage extends StatelessWidget {
   const AccountProfilePage({super.key, required this.api});
@@ -292,6 +295,18 @@ class _ProfileState extends State<_ProfilePage> with WidgetsBindingObserver {
                     subtitle: SelectableText(row['phone'] as String),
                   ),
               ],
+              if (own)
+                ListTile(
+                  leading: const Icon(Icons.explore_outlined),
+                  title: Text(uiText(c, 'Guida a RIMIAM')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    unawaited(
+                      dismissAccountGuide(widget.api).catchError((Object _) {}),
+                    );
+                    Navigator.pop(c, ProfileAction.guide);
+                  },
+                ),
               if (own) const AppearanceControls(),
             ],
           ),

@@ -186,6 +186,26 @@ class _PeopleState extends State<WorkspacePeoplePage>
             ? 'Lo spazio non è più disponibile.'
             : 'Impossibile caricare i partecipanti.';
       });
+      final pending = journal.pending;
+      if (ended &&
+          journalReady &&
+          !journal.busy &&
+          pending?['command']?['type'] == 'workspace.delete') {
+        try {
+          final id = pending!['id'];
+          final receipt = await api.get('$base/receipts/$id');
+          if (current &&
+              g == generation &&
+              identical(journal.pending, pending) &&
+              receipt['commandId'] == id &&
+              receipt['status'] == 'committed' &&
+              receipt['result']?['deleted'] == true) {
+            await journal.stopVerification();
+          }
+        } catch (_) {
+          // A missing connection or receipt does not establish deletion.
+        }
+      }
       if (ended &&
           journalReady &&
           journal.pending?['command']?['type'] == 'member.leave' &&
@@ -281,7 +301,8 @@ class _PeopleState extends State<WorkspacePeoplePage>
         allowed: () => current && verified,
       );
       if (!current) return true;
-      if (command['type'] == 'member.leave') {
+      if (command['type'] == 'member.leave' ||
+          command['type'] == 'workspace.delete') {
         setState(() {
           ended = true;
           verified = false;
@@ -545,10 +566,45 @@ class _PeopleState extends State<WorkspacePeoplePage>
                         busy: locked,
                         more: more,
                       ),
-                    ExpansionTile(
-                      title: Text(uiText(c, 'La mia partecipazione')),
-                      children: [
-                        if (ownRoles.isNotEmpty)
+                    ListTile(
+                      leading: const Icon(Icons.logout),
+                      title: Text(uiText(c, 'Lascia lo spazio')),
+                      onTap: locked
+                          ? null
+                          : () => confirm(
+                              {'type': 'member.leave', 'confirmed': true},
+                              uiText(c, 'Lasciare lo spazio?'),
+                              uiText(
+                                c,
+                                'Perderai l’accesso. La cronologia e gli impegni resteranno nello spazio.',
+                              ),
+                              uiText(c, 'Lascia lo spazio'),
+                            ),
+                    ),
+                    if (snapshot?['workspace']?['can_delete'] == true)
+                      ListTile(
+                        leading: Icon(
+                          Icons.delete_outline,
+                          color: Theme.of(c).colorScheme.error,
+                        ),
+                        title: Text(uiText(c, 'Elimina spazio')),
+                        onTap: locked
+                            ? null
+                            : () => confirm(
+                                {'type': 'workspace.delete', 'confirmed': true},
+                                uiText(c, 'Elimina spazio'),
+                                uiText(
+                                  c,
+                                  'Eliminare «{0}» per tutti? I partecipanti perderanno l’accesso a chat, file e diario. Gli inviti aperti scadranno.',
+                                  [snapshot!['workspace']['name']],
+                                ),
+                                uiText(c, 'Elimina per tutti'),
+                              ),
+                      ),
+                    if (ownRoles.isNotEmpty)
+                      ExpansionTile(
+                        title: Text(uiText(c, 'La mia partecipazione')),
+                        children: [
                           ListTile(
                             title: Text(
                               uiText(c, 'Rinuncia alla gestione degli accessi'),
@@ -568,22 +624,8 @@ class _PeopleState extends State<WorkspacePeoplePage>
                                     'Rinuncia',
                                   ),
                           ),
-                        ListTile(
-                          title: Text(uiText(c, 'Lascia lo spazio')),
-                          onTap: locked
-                              ? null
-                              : () => confirm(
-                                  {'type': 'member.leave', 'confirmed': true},
-                                  uiText(c, 'Lasciare lo spazio?'),
-                                  uiText(
-                                    c,
-                                    'Perderai l’accesso. La cronologia e gli impegni resteranno nello spazio.',
-                                  ),
-                                  'Lascia lo spazio',
-                                ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
                     if (notice != null)
                       Semantics(
                         liveRegion: true,

@@ -107,7 +107,35 @@ class StudioPanelClose extends StatelessWidget {
   }
 }
 
-/// Adds the chosen accent at the heading while keeping the reading area neutral.
+/// Keep the native interaction and disabled states on a primary action.
+const studioPrimaryAction = ButtonStyle(backgroundBuilder: _primaryActionFill);
+
+Widget _primaryActionFill(
+  BuildContext context,
+  Set<WidgetState> states,
+  Widget? child,
+) {
+  if (states.isNotEmpty || MediaQuery.highContrastOf(context)) {
+    return child ?? const SizedBox.shrink();
+  }
+  final colors = Theme.of(context).colorScheme;
+  final end = Color.lerp(
+    colors.primary,
+    colors.brightness == Brightness.dark ? Colors.black : Colors.white,
+    .16,
+  )!;
+  return DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: AlignmentDirectional.topStart,
+        end: AlignmentDirectional.bottomEnd,
+        colors: [colors.primary, end],
+      ),
+    ),
+    child: child,
+  );
+}
+
 class StudioPanelHeaderSurface extends StatelessWidget {
   const StudioPanelHeaderSurface({super.key, this.child});
   final Widget? child;
@@ -117,27 +145,11 @@ class StudioPanelHeaderSurface extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final highContrast = MediaQuery.highContrastOf(context);
-    final base = colors.surface;
-    final accent = colors.primary;
     final decoration = BoxDecoration(
-      color: base,
-      gradient: highContrast
-          ? null
-          : LinearGradient(
-              begin: AlignmentDirectional.centerStart,
-              end: AlignmentDirectional.centerEnd,
-              colors: [
-                Color.alphaBlend(accent.withValues(alpha: .23), base),
-                Color.alphaBlend(accent.withValues(alpha: .09), base),
-                base,
-              ],
-              stops: const [0, .7, 1],
-            ),
+      color: colors.surface,
       border: Border(
         bottom: BorderSide(
-          color: highContrast
-              ? colors.onSurface
-              : Color.alphaBlend(accent.withValues(alpha: .26), base),
+          color: highContrast ? colors.onSurface : colors.outlineVariant,
         ),
       ),
     );

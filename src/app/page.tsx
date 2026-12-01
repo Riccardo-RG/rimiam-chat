@@ -71,6 +71,13 @@ import {
   AppearanceToggle,
 } from "@/client/appearance-control";
 import { BrandSignature, EmmeMessageMark } from "@/client/brand-signature";
+import {
+  AccountGuide,
+  GuideInvitation,
+  startGuideTour,
+  type GuideTour,
+  dismissGuide,
+} from "@/client/account-guide";
 import { BetaNotice } from "@/client/beta-notice";
 import { AccountAccess } from "@/client/account-access";
 import entryStyles from "@/client/workspace-entry.module.css";
@@ -174,6 +181,7 @@ import {
   type PendingCommand,
 } from "@/client/command-journal";
 import { PendingCommands } from "@/client/pending-commands";
+import { personalSpaceResultSchema } from "@/contracts/v1";
 import { api, errorText } from "@/client/api";
 import type { Command } from "@/contracts/commands";
 import type { Candidate, Snapshot } from "@/client/types";
@@ -472,6 +480,13 @@ function WorkspaceApp({
       ? requested
       : "";
   });
+  const [guide, setGuide] = useState<GuideTour | null>(null);
+  const guideNavigation = useRef(0);
+  const canLeaveAssistantSettings = useRef<() => boolean>(null);
+  function closeGuide() {
+    guideNavigation.current++;
+    setGuide(null);
+  }
   const [panelTrail, setPanelTrail] = useState<string[]>([]);
   const previousPanel = panelTrail.at(-1);
   const [panelEntry, setPanelEntry] = useState<{
@@ -617,6 +632,7 @@ function WorkspaceApp({
   }, [messageDraft, replyTarget, composerReference, composerAssistance]);
   const [helpInConversation, setHelpInConversation] = useState(false);
   function setPanel(next: string, trail: string[] = []) {
+    closeGuide();
     setPanelTrail(trail);
     setPanelEntry(null);
     setHelpInConversation(false);
@@ -682,9 +698,12 @@ function WorkspaceApp({
   const selected = useRef(entry.workspace);
   const viewGeneration = useRef(0);
   const actor = session?.user.id;
-  const [assistantScope, setAssistantScope] = useState<SettingsScope | null>(
-    null,
-  );
+  const [assistantScope, setAssistantScopeState] =
+    useState<SettingsScope | null>(null);
+  function setAssistantScope(scope: SettingsScope | null) {
+    closeGuide();
+    setAssistantScopeState(scope);
+  }
   const assistantSettings = useAssistantSettings(
     session?.user.emailVerified && !inviteToken && (!workspaceId || snapshot)
       ? actor
@@ -703,25 +722,6 @@ function WorkspaceApp({
     (c) => c.id === currentAssistant.connectionId,
   );
   const homeAssistantScope = { name: "Tu ed Emme" };
-  const settingsDialog =
-    actor && assistantScope ? (
-      <AssistantSettingsDialog
-        key={actor + (assistantScope.workspaceId ?? "")}
-        actor={actor}
-        scope={assistantScope}
-        personalSettings={
-          !workspaceId || snapshot?.workspace.personal
-            ? currentAssistant
-            : undefined
-        }
-        close={() => {
-          setAssistantScope(null);
-          if (assistantSettings.error) assistantSettings.retry();
-        }}
-        onSaved={assistantSettings.retry}
-        onScope={setAssistantScope}
-      />
-    ) : null;
   const directDirectory = useDirectDirectory(
     actor,
     !workspaceId && !inviteToken,
@@ -1208,7 +1208,11 @@ function WorkspaceApp({
     if (onReceipt) confirmComposerReceipt(pending.commandId);
     // A confirmed chat send releases the editor even if the next snapshot is slow.
     // Other callers retain their existing read-after-write behavior.
-    if (c.type !== "member.leave" && selected.current === w) {
+    if (
+      c.type !== "member.leave" &&
+      c.type !== "workspace.delete" &&
+      selected.current === w
+    ) {
       const refresh = load(w).catch(() => {});
       if (!onReceipt) await refresh;
     }
@@ -1274,6 +1278,7 @@ function WorkspaceApp({
     );
   }
   function choose(w: string, utility?: PersonalTab) {
+    closeGuide();
     setNotificationReminder(undefined);
     setAgendaPage(false);
     setAgendaTarget(null);
@@ -1378,18 +1383,26 @@ function WorkspaceApp({
       if (id && id === workspaceId) setPanel("");
     });
   }
-  function openPersonalChat(trigger: HTMLButtonElement) {
+  function openPersonalTab(tab: PersonalTab, enter: (id: string) => void) {
+    const generation = viewGeneration.current;
+    void action(async () => {
+      const space =
+        tab === "chat"
+          ? await personalChatCommand<{ id: string }>({
+              action: "open",
+              expectedActorId: actor!,
+            })
+          : personalSpaceResultSchema.parse(
+              await api("/api/v1/personal-space", { expectedActorId: actor! }),
+            );
+      if (generation === viewGeneration.current) enter(space.id);
+    });
+  }
+  function openPersonalFromRail(tab: "chat" | "diary") {
     leaveFromRail(() => {
+      closeGuide();
       if (navigationOpen) rail.hide();
-      const generation = viewGeneration.current;
-      void action(async () => {
-        const chat = await personalChatCommand<{ id: string }>({
-          action: "open",
-          expectedActorId: actor!,
-        });
-        if (trigger.isConnected && generation === viewGeneration.current)
-          choose(chat.id, "chat");
-      });
+      openPersonalTab(tab, (id) => choose(id, tab));
     });
   }
   function openSidebarTool(next: string, trigger: HTMLButtonElement) {
@@ -1617,18 +1630,135 @@ function WorkspaceApp({
         </footer>
       </main>
     );
+  const stop = guide?.stops[guide.index];
+  function visitGuide(next: GuideTour) {
+    if (stop === "settings" && canLeaveAssistantSettings.current?.() === false)
+      return;
+    const destination = next.stops[next.index];
+    const room = next.room;
+    leaveFromRail(() => {
+      const navigation = ++guideNavigation.current;
+      if (navigationOpen) rail.hide();
+      setAssistantScopeState(null);
+      if (destination === "personalChat" || destination === "documents") {
+        const tab = destination === "personalChat" ? "chat" : "documents";
+        openPersonalTab(tab, (id) => {
+          if (navigation !== guideNavigation.current) return;
+          choose(id, tab);
+          setGuide(next);
+        });
+        return;
+      }
+      switch (destination) {
+        case "home":
+          choose("");
+          break;
+        case "chat":
+          if (!room) return;
+          choose(room.id);
+          setPanel("");
+          break;
+        case "commands":
+        case "direction":
+        case "shared":
+          openPanel(
+            { commands: "guide", direction: "goal", shared: "artifacts" }[
+              destination
+            ],
+          );
+          break;
+        case "settings":
+          setPanel("");
+          setAssistantScopeState(
+            room
+              ? { workspaceId: room.id, name: room.name }
+              : homeAssistantScope,
+          );
+          break;
+      }
+      setGuide(next);
+    });
+  }
+  function beginGuide() {
+    const current = snapshot?.workspace;
+    const room = current?.personal ? undefined : (current ?? spaces[0]);
+    visitGuide(startGuideTour(room, !!current && !current.personal));
+  }
+  function reopenGuide() {
+    if (!session) return;
+    beginGuide();
+    void dismissGuide(session.user.id).catch(() => {});
+  }
+  const guideCard = guide && (
+    <AccountGuide
+      tour={guide}
+      rooms={spaces}
+      select={(room) => setGuide({ ...guide, room })}
+      move={(offset) => visitGuide({ ...guide, index: guide.index + offset })}
+      busy={busy}
+      close={closeGuide}
+    />
+  );
+  const settingsDialog =
+    actor && assistantScope ? (
+      <AssistantSettingsDialog
+        key={actor + (assistantScope.workspaceId ?? "")}
+        actor={actor}
+        scope={assistantScope}
+        personalSettings={
+          !workspaceId || snapshot?.workspace.personal
+            ? currentAssistant
+            : undefined
+        }
+        guide={stop === "settings" ? guideCard : undefined}
+        canLeave={stop === "settings" ? canLeaveAssistantSettings : undefined}
+        close={() => {
+          if (canLeaveAssistantSettings.current?.() === false) return;
+          setAssistantScope(null);
+          if (assistantSettings.error) assistantSettings.retry();
+        }}
+        onSaved={assistantSettings.retry}
+        onScope={setAssistantScope}
+      />
+    ) : null;
+  const guideInvitation = !inviteToken &&
+    !creatingSpace &&
+    !agendaPage &&
+    !panel &&
+    session.user.emailVerified &&
+    ((!workspaceId &&
+      spacesStatus === "ready" &&
+      (inboxAvailability === "empty" || inboxAvailability === "unavailable")) ||
+      (snapshot && !snapshot.workspace.personal)) && (
+      <GuideInvitation actor={session.user.id} start={beginGuide} />
+    );
   const navigationToggle = (
     <button
       type="button"
-      className="rail-icon navigation-toggle"
+      className="navigation-toggle"
       id="navigation-toggle"
-      aria-label={uiText("Apri navigazione")}
-      title={uiText("Apri navigazione")}
+      aria-label={uiText("Apri menu di navigazione")}
+      title={uiText("Apri menu di navigazione")}
       aria-controls="workspace-navigation"
       aria-expanded={rail.compact ? navigationOpen : !rail.collapsed}
       onClick={rail.show}
     >
-      <RailToggleIcon />
+      <svg
+        viewBox="0 0 18 16"
+        width="17"
+        height="16"
+        fill="none"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path
+          d="M2 5.5h14M2 10.5h9"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+      </svg>
+      <span>{uiText("Menu")}</span>
     </button>
   );
   const personalPage =
@@ -1662,6 +1792,11 @@ function WorkspaceApp({
           command={command}
           refreshed={() => load(workspaceId)}
           tab={personalTab}
+          guide={
+            stop === "personalChat" || stop === "documents"
+              ? guideCard
+              : undefined
+          }
           navigationToggle={navigationToggle}
           exitGuard={documentExitGuard}
           navigate={choose}
@@ -1671,6 +1806,7 @@ function WorkspaceApp({
           assistantName={assistantName}
           onConfigure={() => setAssistantScope(homeAssistantScope)}
           onTab={(tab) => {
+            closeGuide();
             setPersonalTab(tab);
             window.history.replaceState(
               null,
@@ -1851,10 +1987,24 @@ function WorkspaceApp({
                       ? "page"
                       : undefined
                   }
-                  onClick={(event) => openPersonalChat(event.currentTarget)}
+                  onClick={() => openPersonalFromRail("chat")}
                 >
                   <WorkspaceIcon name="mark" />
                   {uiText(" Tu ed Emme")}
+                </button>
+                <button
+                  type="button"
+                  className="rail-link"
+                  disabled={busy}
+                  aria-current={
+                    snapshot?.workspace.personal && personalTab === "diary"
+                      ? "page"
+                      : undefined
+                  }
+                  onClick={() => openPersonalFromRail("diary")}
+                >
+                  <WorkspaceIcon name="diary" />
+                  {uiText("Diario personale")}
                 </button>
                 <button
                   type="button"
@@ -1928,6 +2078,7 @@ function WorkspaceApp({
               photo={ownPhoto}
               photos={photos}
               busy={busy}
+              onGuide={reopenGuide}
               onSignOut={signOut}
               calendarLinked={
                 workspaceId
@@ -2043,7 +2194,12 @@ function WorkspaceApp({
                     onClick={openCreation}
                   >
                     <WorkspaceIcon name="plus" />
-                    {uiText("Nuovo spazio")}
+                    <span className={entryStyles.fullCreateLabel}>
+                      {uiText("Nuovo spazio")}
+                    </span>
+                    <span className={entryStyles.shortCreateLabel}>
+                      {uiText("Crea")}
+                    </span>
                   </button>
                 )}
               {snapshot && !inviteToken && (
@@ -2087,7 +2243,8 @@ function WorkspaceApp({
               retry={() => void workspaceSync.refresh()}
             />
           )}
-          <BetaNotice actorId={session.user.id} />
+          <BetaNotice actorId={session.user.id}>{guideInvitation}</BetaNotice>
+          {(stop === "home" || (stop === "chat" && snapshot)) && guideCard}
           {!creatingSpace && !inviteToken && session.user.emailVerified && (
             <IncomingInvitations
               key={workspaceId}
@@ -3857,6 +4014,10 @@ function WorkspaceApp({
                     }
                     invitation={panel === "invite"}
                   >
+                    {(stop === "commands" ||
+                      stop === "direction" ||
+                      stop === "shared") &&
+                      guideCard}
                     {panel === "lens" && (
                       <WorkspaceLens open={openChildPanel} />
                     )}
@@ -4257,10 +4418,70 @@ function WorkspaceApp({
                               available={!!photos}
                             />
                           )}
-                        <details className="people-secondary">
-                          <summary>{uiText("La mia partecipazione")}</summary>
-                          <div className="actions">
-                            {access && (
+                        {!snapshot.workspace.personal && (
+                          <div
+                            className="space-exit-actions"
+                            aria-label={uiText("Gestione dello spazio")}
+                            role="group"
+                          >
+                            <button
+                              type="button"
+                              className="quiet"
+                              disabled={busy}
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    uiText(
+                                      "Lasciare «{0}»? Gli altri partecipanti potranno continuare a usarlo.",
+                                      snapshot.workspace.name,
+                                    ),
+                                  )
+                                )
+                                  void action(async () => {
+                                    await command({
+                                      type: "member.leave",
+                                      confirmed: true,
+                                    });
+                                    choose("");
+                                    void retrySpaces();
+                                  });
+                              }}
+                            >
+                              {uiText("Lascia lo spazio")}
+                            </button>
+                            {snapshot.workspace.can_delete && (
+                              <button
+                                type="button"
+                                className="quiet danger"
+                                disabled={busy}
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      uiText(
+                                        "Eliminare «{0}» per tutti? I partecipanti perderanno l’accesso a chat, file e diario. Gli inviti aperti scadranno.",
+                                        snapshot.workspace.name,
+                                      ),
+                                    )
+                                  )
+                                    void action(async () => {
+                                      await command({
+                                        type: "workspace.delete",
+                                        confirmed: true,
+                                      });
+                                      choose("");
+                                      void retrySpaces();
+                                    });
+                                }}
+                              >
+                                {uiText("Elimina spazio")}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        {access && (
+                          <details className="people-secondary">
+                            <summary>{uiText("La mia partecipazione")}</summary>
+                            <div className="actions">
                               <button
                                 className="quiet"
                                 onClick={() => {
@@ -4281,31 +4502,9 @@ function WorkspaceApp({
                               >
                                 {uiText("Rinuncia alla gestione degli accessi")}
                               </button>
-                            )}
-                            <button
-                              className="quiet danger"
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    uiText(
-                                      "Uscire dallo spazio? Perderai accesso e partecipazione al governo degli accessi. Storia e impegni restano. Non occorre un successore.",
-                                    ),
-                                  )
-                                )
-                                  void action(async () => {
-                                    await command({
-                                      type: "member.leave",
-                                      confirmed: true,
-                                    });
-                                    choose("");
-                                    void retrySpaces();
-                                  });
-                              }}
-                            >
-                              {uiText("Lascia lo spazio")}
-                            </button>
-                          </div>
-                        </details>
+                            </div>
+                          </details>
+                        )}
                         <details className="people-secondary">
                           <summary>
                             {uiText("Accordi e deleghe di accesso")}

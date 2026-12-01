@@ -20,7 +20,7 @@ test("mobile navigation exposes settings and an outdated form cannot silently ov
   context,
 }) => {
   await register(page, "Matteo", randomUUID() + "@example.test");
-  await page.getByRole("button", { name: "Apri navigazione" }).tap();
+  await page.getByRole("button", { name: "Apri menu di navigazione" }).tap();
   await page
     .getByRole("navigation", { name: "Navigazione personale" })
     .getByRole("button", { name: "Configura Emme" })

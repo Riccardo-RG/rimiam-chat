@@ -502,6 +502,8 @@ La natura del prodotto implica conversazioni private, memoria persistente, file,
 
 **Visibilità storica — APPROVED, 2026-09-09:** [ADR-0009](../decisions/ADR-0009-visibilita-storica-membri-confine-condiviso-workspace.md) rende esplicito che membership umana attiva e riammissione comprendono la storia condivisa conservata, senza cutoff individuali. L’attore autorizzante è informato e il destinatario accetta; restano distinte authority, adesioni, impegni e autorizzazioni esterne. La policy seguente completa B2 senza introdurre ACL storici.
 
+**Eliminazione esplicita dello spazio di gruppo — 1 dicembre 2026.** Il creatore ancora membro può confermare l’eliminazione per tutti. Ogni partecipante può uscire individualmente. L’uscita del creatore non elimina lo spazio. La storia rimane conservata. La regola si applica al solo atto di eliminazione. [ADR-0018](../decisions/ADR-0018-eliminazione-spazio.md)
+
 ### 14.1 Policy operativa B2 approvata
 
 **Stato e data:** APPROVED MVP PRODUCT POLICY · 2026-09-09 (Europe/Rome). B2 è sufficientemente risolta per la pianificazione implementativa dell’MVP.

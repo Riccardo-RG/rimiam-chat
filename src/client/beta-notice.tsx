@@ -1,7 +1,7 @@
 "use client";
 import { useUiLanguage } from "./ui-language";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   betaRulesViewSchema,
   type BetaRulesView,
@@ -10,7 +10,13 @@ import { betaRules, currentBetaRule } from "@/shared/beta-rules";
 import { api } from "./api";
 import styles from "./beta-notice.module.css";
 
-export function BetaNotice({ actorId }: { actorId: string }) {
+export function BetaNotice({
+  actorId,
+  children,
+}: {
+  actorId: string;
+  children?: ReactNode;
+}) {
   const { t: uiText, locale } = useUiLanguage();
   const [view, setView] = useState<BetaRulesView | null>(null);
   const [error, setError] = useState("");
@@ -75,7 +81,8 @@ export function BetaNotice({ actorId }: { actorId: string }) {
     }
   }
 
-  if (view?.acceptedAt || (!view && !error)) return null;
+  if (view?.actorId === actorId && view.acceptedAt) return children ?? null;
+  if (!view && !error) return null;
 
   return (
     <aside className={styles.notice} aria-label={uiText("Regole della beta")}>

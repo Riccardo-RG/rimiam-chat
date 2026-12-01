@@ -4,11 +4,13 @@ import { auth } from "../src/server/auth";
 import { pool } from "../src/server/db";
 import {
   createWorkspace,
+  openPersonalSpace,
   execute,
   acceptInvitation,
 } from "../src/server/commands";
 import { accessView } from "../src/server/access-queries";
-import { snapshot } from "../src/server/queries";
+import { receipt } from "../src/server/sync";
+import { listWorkspaces, snapshot } from "../src/server/queries";
 
 async function person() {
   const email = `${randomUUID()}@example.test`,
@@ -327,5 +329,85 @@ describe("Explicit access arrangements", () => {
     expect(
       (await view()).relationships.find((r) => r.holderId === a.id)?.active,
     ).toBe(false);
+  });
+});
+
+describe("Explicit group space deletion", () => {
+  const remove = { type: "workspace.delete", confirmed: true };
+  it("only lets the active creator end group access, preserves history and acknowledges an exact retry", async () => {
+    const { a, b, w, command } = await setup();
+    const newcomer = await person();
+    const invite = await command({
+      type: "invitation.create",
+      email: newcomer.email,
+      fullHistoryDisclosed: true,
+    });
+    await command({
+      type: "message.send",
+      content: "Test conservazione cronologia",
+    });
+    const personal = await openPersonalSpace(a.id, a.session);
+    expect((await snapshot(a.id, w)).workspace.can_delete).toBe(true);
+    expect((await snapshot(b.id, w)).workspace.can_delete).toBe(false);
+    await expect(command(remove, b)).rejects.toThrow("WORKSPACE_ACCESS_DENIED");
+    await expect(execute(a.id, w, randomUUID(), remove)).rejects.toThrow(
+      "AUTHENTICATED_SESSION_REQUIRED",
+    );
+    await expect(
+      command({ type: "workspace.delete", confirmed: false }),
+    ).rejects.toThrow();
+    await expect(
+      execute(a.id, personal.id, randomUUID(), remove, a.session),
+    ).rejects.toThrow("WORKSPACE_ACCESS_DENIED");
+    const id = randomUUID();
+    await expect(
+      Promise.all([command(remove, a, id), command(remove, a, id)]),
+    ).resolves.toEqual([{ deleted: true }, { deleted: true }]);
+    expect(await receipt(a.id, w, id)).toMatchObject({
+      commandId: id,
+      status: "committed",
+      result: { deleted: true },
+    });
+    await expect(receipt(b.id, w, id)).rejects.toThrow(
+      "WORKSPACE_ACCESS_DENIED",
+    );
+    for (const user of [a, b]) {
+      expect(
+        (await listWorkspaces(user.id)).map((row) => row.id),
+      ).not.toContain(w);
+      await expect(snapshot(user.id, w)).rejects.toThrow(
+        "WORKSPACE_ACCESS_DENIED",
+      );
+      await expect(
+        command({ type: "message.send", content: "Dopo" }, user),
+      ).rejects.toThrow("WORKSPACE_ACCESS_DENIED");
+    }
+    await expect(command(remove)).rejects.toThrow("WORKSPACE_ACCESS_DENIED");
+    await expect(
+      acceptInvitation(newcomer.id, String(invite.token), true),
+    ).rejects.toThrow("INVITATION_INVALID");
+    expect((await snapshot(a.id, personal.id)).workspace.personal).toBe(true);
+    expect(
+      (
+        await pool.query(
+          "SELECT 1 FROM message WHERE workspace_id=$1 AND content=$2",
+          [w, "Test conservazione cronologia"],
+        )
+      ).rowCount,
+    ).toBe(1);
+    expect(
+      (
+        await pool.query(
+          "SELECT 1 FROM workspace_change WHERE workspace_id=$1 AND kind='workspace.delete'",
+          [w],
+        )
+      ).rowCount,
+    ).toBe(1);
+  });
+  it("a creator who leaves loses deletion authority, other members retain access", async () => {
+    const { a, b, w, command } = await setup();
+    await command({ type: "member.leave", confirmed: true }, a);
+    await expect(command(remove, a)).rejects.toThrow("WORKSPACE_ACCESS_DENIED");
+    expect((await snapshot(b.id, w)).workspace.can_delete).toBe(false);
   });
 });

@@ -38,6 +38,8 @@ import {
   directInputSchema,
 } from "../contracts/direct-chat.ts";
 import { identityPhotoEndpoint } from "./identity-photos.ts";
+import { accountGuide } from "./account-guide.ts";
+import { dismissAccountGuideSchema } from "../contracts/account-guide.ts";
 import { ownProfile, workspaceProfile } from "./participant-profiles.ts";
 import { changeOwnProfileSchema } from "../contracts/participant-profile.ts";
 import { readingInputSchema } from "../contracts/conversation-reading.ts";
@@ -230,7 +232,20 @@ export async function handleAPI(request: Request): Promise<Response> {
       const directProfile = url.pathname.match(
         /^\/api\/v1\/direct-chats\/([a-f0-9-]{36})\/profile$/i,
       );
-      if (url.pathname === "/api/v1/profile") {
+      if (url.pathname === "/api/v1/account-guide") {
+        requireThat(
+          request.method === "GET" || request.method === "POST",
+          "METHOD_NOT_ALLOWED",
+          405,
+        );
+        result = await accountGuide(
+          a,
+          session.session.id,
+          request.method === "POST"
+            ? dismissAccountGuideSchema.parse(await body(request, 1024))
+            : undefined,
+        );
+      } else if (url.pathname === "/api/v1/profile") {
         requireThat(
           request.method === "GET" || request.method === "POST",
           "METHOD_NOT_ALLOWED",

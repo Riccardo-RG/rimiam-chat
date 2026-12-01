@@ -11,7 +11,7 @@ import {
   messageReferenceProjection,
 } from "./conversation-reference.ts";
 import { transaction } from "./db.ts";
-import { member } from "./workspace-state.ts";
+import { eligible, member } from "./workspace-state.ts";
 import { requireThat } from "./errors.ts";
 import {
   requireReadableWorkstream,
@@ -184,6 +184,18 @@ export async function history(
 export async function receipt(actor: string, w: string, commandId: string) {
   return transaction(async (tx) => {
     await tx.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const deletion = await tx.query(
+      "SELECT 1 FROM workspace_deletion WHERE workspace_id=$1 AND actor_id=$2 AND command_id=$3",
+      [w, actor, commandId],
+    );
+    if (deletion.rowCount) {
+      await eligible(tx, actor);
+      return receiptSchema.parse({
+        commandId,
+        status: "committed",
+        result: { deleted: true },
+      });
+    }
     await member(tx, w, actor);
     const row = (
       await tx.query(

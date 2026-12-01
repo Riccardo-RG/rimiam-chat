@@ -134,7 +134,7 @@ export async function openWorkspacePanel(
     people: "Persone e accesso",
   }[panel];
   const openNavigation = page.getByRole("button", {
-    name: "Apri navigazione",
+    name: "Apri menu di navigazione",
     exact: true,
   });
   const primary = panel === "artifacts";

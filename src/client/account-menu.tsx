@@ -20,6 +20,7 @@ export function AccountMenu({
   calendarLinked,
   onCalendars,
   onSignOut,
+  onGuide,
 }: {
   user: { id: string; name: string; emailVerified: boolean };
   returnTo: string;
@@ -29,6 +30,7 @@ export function AccountMenu({
   calendarLinked: boolean | null | undefined;
   onCalendars: () => void;
   onSignOut: () => void;
+  onGuide: () => void;
 }) {
   const { t: uiText } = useUiLanguage();
   const identity = (
@@ -54,6 +56,7 @@ export function AccountMenu({
             name={user.name}
             photo={photo}
             editable
+            onGuide={onGuide}
             label={uiText("Il mio profilo")}
             photoEditor={
               <IdentityPhotoEditor
@@ -102,6 +105,20 @@ export function AccountMenu({
         >
           <WorkspaceIcon name="calendar" />{" "}
           {uiText(calendarConnectionLabel(calendarLinked))}
+        </button>
+      )}
+      {user.emailVerified && (
+        <button
+          type="button"
+          className="account-option"
+          onClick={(e) => {
+            const menu = e.currentTarget.closest("details");
+            if (menu) menu.open = false;
+            onGuide();
+          }}
+        >
+          <WorkspaceIcon name="guide" />
+          {uiText("Guida a RIMIAM")}
         </button>
       )}
       <details className="account-appearance">

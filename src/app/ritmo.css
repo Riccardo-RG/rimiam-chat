@@ -13,17 +13,6 @@
   --control-line: light-dark(#85887f, #808379);
   --accent: light-dark(#282b27, #eeeee8);
   --navigation-ink: var(--graphite-ink, var(--accent));
-  --panel-heading-fill: linear-gradient(
-    106deg,
-    color-mix(in srgb, var(--navigation-ink) 23%, var(--white)),
-    color-mix(in srgb, var(--navigation-ink) 9%, var(--white)) 70%,
-    var(--white)
-  );
-  --panel-heading-rule: color-mix(
-    in srgb,
-    var(--navigation-ink) 26%,
-    var(--white)
-  );
   --on-accent: light-dark(#fff, #20211e);
   --accent-night: #eeeee8;
   --soft: light-dark(#f1f2ee, #2e302c);
@@ -245,6 +234,15 @@ button[data-action] > svg {
 button[data-action="primary"] {
   background: var(--accent);
   color: var(--on-accent);
+}
+@media (prefers-contrast: no-preference) and (forced-colors: none) {
+  button[data-action="primary"]:enabled {
+    background-image: linear-gradient(
+      112deg,
+      var(--accent),
+      color-mix(in srgb, var(--accent) 84%, light-dark(white, black))
+    );
+  }
 }
 button[data-action="secondary"] {
   background: var(--soft);
@@ -1321,8 +1319,8 @@ button.goal-compass > .nav-icon:last-child {
 .layer-header {
   gap: 8px;
   padding: 7px 16px;
-  background: var(--white) var(--panel-heading-fill);
-  border-bottom: 1px solid var(--panel-heading-rule);
+  background: var(--white);
+  border-bottom: 1px solid var(--line);
   --muted: var(--soft-ink);
 }
 .layer-header h2 {
@@ -3322,4 +3320,37 @@ body {
   max-height: 68dvh;
   height: auto;
   object-fit: contain;
+}
+
+.app-shell .navigation-toggle {
+  flex: none;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  grid-auto-flow: column;
+  align-items: center;
+  justify-content: start;
+  gap: 0.35rem;
+  padding: 0 0.125rem;
+  margin-inline-end: 0.55rem;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font: 550 0.875rem/1.2 var(--display);
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .app-shell .navigation-toggle:hover {
+    color: var(--navigation-ink);
+    text-decoration: underline;
+    text-underline-offset: 0.24em;
+  }
+}
+.space-exit-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding-block: 0.65rem;
+  border-top: 1px solid var(--line);
 }

@@ -552,7 +552,7 @@ class _AssistantSettingsState extends State<AssistantSettingsScreen>
                   ExpansionTile(
                     key: ValueKey((scope, section.$1)),
                     tilePadding: EdgeInsets.zero,
-                    title: Text(section.$1),
+                    title: Text(uiText(context, section.$1)),
                     children: [SelectableText(section.$2)],
                   ),
                 Align(

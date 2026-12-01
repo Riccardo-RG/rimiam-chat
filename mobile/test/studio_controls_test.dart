@@ -7,7 +7,7 @@ import '../lib/studio_theme.dart';
 
 void main() {
   testWidgets(
-    'la testata usa l’accento scelto e rispetta il contrasto elevato',
+    'la testata è neutra e il comando primario resta leggibile con ogni accento',
     (t) async {
       for (final brightness in Brightness.values) {
         for (final accent in StudioAccent.values) {
@@ -23,7 +23,16 @@ void main() {
                   child: child!,
                 ),
                 home: Scaffold(
-                  body: StudioSheetHeader(title: 'Allegati', onClose: () {}),
+                  body: Column(
+                    children: [
+                      StudioSheetHeader(title: 'Allegati', onClose: () {}),
+                      FilledButton(
+                        style: studioPrimaryAction,
+                        onPressed: () {},
+                        child: const Text('Salva'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
@@ -38,21 +47,26 @@ void main() {
             expect(t.widget<Icon>(close).size, 21);
             expect(t.getSize(find.byTooltip('Chiudi')), const Size.square(48));
             expect(decoration.color, theme.colorScheme.surface);
+            expect(decoration.gradient, isNull);
+            final buttonGradients = t
+                .widgetList<DecoratedBox>(
+                  find.descendant(
+                    of: find.byType(FilledButton),
+                    matching: find.byType(DecoratedBox),
+                  ),
+                )
+                .map((box) => box.decoration)
+                .whereType<BoxDecoration>()
+                .map((item) => item.gradient)
+                .whereType<LinearGradient>();
             if (highContrast) {
-              expect(decoration.gradient, isNull);
+              expect(buttonGradients, isEmpty);
             } else {
-              final colors = (decoration.gradient as LinearGradient).colors;
-              expect(
-                colors.first,
-                Color.alphaBlend(
-                  theme.colorScheme.primary.withValues(alpha: .23),
-                  colors.last,
-                ),
-              );
-              expect(colors.last, theme.colorScheme.surface);
+              final colors = buttonGradients.single.colors;
+              expect(colors.first, theme.colorScheme.primary);
               for (final color in colors) {
                 final values = [
-                  theme.colorScheme.onSurface.computeLuminance(),
+                  theme.colorScheme.onPrimary.computeLuminance(),
                   color.computeLuminance(),
                 ]..sort();
                 expect(

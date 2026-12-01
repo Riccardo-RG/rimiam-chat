@@ -4,6 +4,7 @@ import { queueWorkspacePush, type PushReference } from "./web-push-outbox.ts";
 
 export interface WorkspaceRow {
   id: string;
+  created_by?: string;
   personal_owner_id?: string | null;
   personal_archive_id?: string | null;
   revision: number;

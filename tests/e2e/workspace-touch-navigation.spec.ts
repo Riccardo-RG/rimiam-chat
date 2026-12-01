@@ -24,7 +24,9 @@ test("a single tap opens each workspace header control and returns to a usable c
   await page.getByRole("button", { name: "Crea spazio", exact: true }).tap();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   const header = page.locator("main > header");
-  const navigation = header.getByRole("button", { name: "Apri navigazione" });
+  const navigation = header.getByRole("button", {
+    name: "Apri menu di navigazione",
+  });
   const drawer = page.getByRole("dialog", { name: "Menu di navigazione" });
   await navigation.tap();
   await expect(drawer).toBeVisible();

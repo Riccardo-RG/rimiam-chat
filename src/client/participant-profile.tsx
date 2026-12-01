@@ -34,6 +34,7 @@ type ProfileProps = {
   name: string;
   photo?: string;
   editable?: boolean;
+  onGuide?: () => void;
   photoEditor?: ReactNode;
 };
 
@@ -89,6 +90,7 @@ function ProfileCard({
   photo,
   editable,
   photoEditor,
+  onGuide,
   dismiss,
 }: ProfileProps & { dismiss: () => void }) {
   const { t: uiText, locale } = useUiLanguage();
@@ -260,6 +262,18 @@ function ProfileCard({
       {profile ? (
         <>
           {editable && photoEditor}
+          {editable && onGuide && (
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => {
+                dialog.current?.close();
+                onGuide();
+              }}
+            >
+              {uiText("Guida a RIMIAM")}
+            </button>
+          )}
           <dl>
             <dt>{uiText("Email")}</dt>
             <dd>

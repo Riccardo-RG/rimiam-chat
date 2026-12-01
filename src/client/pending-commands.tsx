@@ -105,6 +105,7 @@ const descriptions: Record<PendingCommand["command"]["type"], string> = {
   "invitation.create": "Crea un invito",
   "invitation.revoke": "Revoca l’invito",
   "member.remove": "Rimuovi un partecipante",
+  "workspace.delete": "Elimina spazio",
   "member.leave": "Esci dallo spazio",
   "access.relinquish": "Rinuncia alla gestione degli accessi",
   "information.accept": "Accetta un’informazione come riferimento",

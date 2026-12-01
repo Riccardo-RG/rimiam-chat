@@ -1,3 +1,7 @@
+import {
+  accountGuideSchema,
+  dismissAccountGuideSchema,
+} from "./account-guide.ts";
 import { attachmentPreviewSchema } from "./attachment-preview.ts";
 import {
   nativeSocialExchange,
@@ -119,6 +123,8 @@ const schemas = {
   ReadingReceipt: z.object({ cursorVersion: z.int().nonnegative() }),
   IdentityPhotos: photoDirectorySchema,
   ParticipantProfile: participantProfileSchema,
+  AccountGuide: accountGuideSchema,
+  DismissAccountGuide: dismissAccountGuideSchema,
   OwnProfileChange: changeOwnProfileSchema,
   IdentityPhotoChange: photoChangeSchema,
   IdentityPhotoResult: z.object({
@@ -345,6 +351,10 @@ export const openAPI = {
     "/direct-chats": {
       get: operation("DirectDirectory"),
       post: operation("DirectId", "DirectOpen"),
+    },
+    "/account-guide": {
+      get: operation("AccountGuide"),
+      post: operation("AccountGuide", "DismissAccountGuide"),
     },
     "/profile": {
       get: operation("ParticipantProfile"),

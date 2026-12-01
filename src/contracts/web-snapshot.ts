@@ -177,6 +177,7 @@ export interface Snapshot extends ArtifactSnapshot {
     id: string;
     name: string;
     personal: boolean;
+    can_delete?: boolean;
     personal_archive_id?: string | null;
     revision: number;
     context_revision: number;

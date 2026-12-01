@@ -5,6 +5,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'account_guide.dart';
+import 'journey.dart';
 import 'incoming_invitations.dart';
 import 'file_library.dart';
 import 'assistant_settings.dart';
@@ -210,6 +212,95 @@ class _ConversationsHomeState extends State<ConversationsHome>
           })
           .whenComplete(() => _reading = null);
 
+  Future<void> _guide() async {
+    final owner = widget.api.actorId;
+    bool current() => mounted && widget.api.actorId == owner && _foreground;
+    if (_first) await _refresh();
+    if (!current()) return;
+    var selected = _spaces.firstOrNull?.id;
+    var index = 0;
+    while (current()) {
+      final rooms = List.of(_spaces);
+      if (!rooms.any((item) => item.id == selected))
+        selected = rooms.firstOrNull?.id;
+      final stops = selected == null
+          ? personalGuideStops
+          : workspaceGuideStops(fromHome: true);
+      final progress = (stops: stops, index: index);
+      if (index == 0) {
+        final next = await showGuidePrompt(
+          context,
+          progress,
+          roomPicker: rooms.isEmpty
+              ? null
+              : DropdownButtonFormField<String>(
+                  initialValue: selected,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: uiText(context, 'Spazio da esplorare'),
+                  ),
+                  items: [
+                    for (final item in rooms)
+                      DropdownMenuItem(
+                        value: item.id,
+                        child: Text(item.name, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (value) => selected = value,
+                ),
+        );
+        if (!current() || next != GuideMove.next) return;
+        if (selected != null) {
+          final room = _spaces.where((item) => item.id == selected).firstOrNull;
+          if (room == null) continue;
+          final result = await Navigator.of(context).push<GuideMove>(
+            MaterialPageRoute(
+              builder: (_) => WorkspaceJourney(
+                api: widget.api,
+                workspaceId: room.id,
+                workspaceName: room.name,
+                continueGuide: true,
+              ),
+            ),
+          );
+          if (result == GuideMove.previous) continue;
+          break;
+        }
+        index++;
+        continue;
+      }
+
+      final (section, page) = switch (personalGuideStops[index]) {
+        GuideStop.personalChat => (
+          PersonalSection.emme,
+          PersonalChatPage(api: widget.api),
+        ),
+        GuideStop.documents => (
+          PersonalSection.documents,
+          FileLibrary(api: widget.api),
+        ),
+        GuideStop.personalModel => (
+          PersonalSection.settings,
+          AssistantSettingsScreen(api: widget.api),
+        ),
+        _ => throw StateError('Unknown personal tour destination'),
+      };
+      final destination = PersonalNavigation.page(
+        context,
+        section,
+        GuidedPage(
+          progress: (stops: personalGuideStops, index: index),
+          child: page,
+        ),
+      );
+      final result = await Navigator.of(context)
+          .push<Object?>(MaterialPageRoute(builder: (_) => destination));
+      if (result is! GuideMove) break;
+      index += result == GuideMove.next ? 1 : -1;
+    }
+    if (current()) await _refresh();
+  }
+
   Future<void> _visit(Future<void> Function() action) async {
     await action();
     if (mounted) await _refresh();
@@ -250,12 +341,17 @@ class _ConversationsHomeState extends State<ConversationsHome>
             tooltip: uiText(context, 'Il mio profilo'),
             icon: const Icon(Icons.account_circle_outlined),
             onPressed: () => _visit(() async {
-              await Navigator.push<void>(
+              final owner = widget.api.actorId;
+              final action = await Navigator.push<ProfileAction>(
                 context,
                 MaterialPageRoute(
                   builder: (_) => AccountProfilePage(api: widget.api),
                 ),
               );
+              if (mounted &&
+                  owner == widget.api.actorId &&
+                  action == ProfileAction.guide)
+                await _guide();
             }),
           ),
           IconButton(
@@ -275,6 +371,12 @@ class _ConversationsHomeState extends State<ConversationsHome>
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: [
+                  if (!_first && _invites.isEmpty)
+                    GuideInvitation(
+                      key: ValueKey(widget.api.actorId),
+                      api: widget.api,
+                      start: _guide,
+                    ),
                   Row(
                     children: [
                       Expanded(

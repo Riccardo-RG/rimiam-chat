@@ -132,6 +132,7 @@ export async function snapshot(actor: string, w: string) {
     const workspace = (
       await tx.query(
         `SELECT w.id,w.name,w.revision,w.context_revision,w.access_revision,w.personal_archive_id,(w.personal_owner_id IS NOT NULL) AS personal,
+          (w.created_by=$2 AND w.personal_owner_id IS NULL) AS can_delete,
           COALESCE((SELECT version FROM workspace_photo WHERE workspace_id=w.id),0) AS photo_revision,
           COALESCE(CASE WHEN w.personal_owner_id IS NULL
             THEN (SELECT max(revision) FROM assistant_setting_version WHERE workspace_id=w.id)

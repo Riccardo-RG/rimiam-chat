@@ -1,5 +1,6 @@
 import 'ui_language.dart';
 import 'studio_theme.dart';
+import 'account_guide.dart';
 
 import 'dart:convert';
 
@@ -40,28 +41,35 @@ String _normalize(String text) {
       .replaceAllMapped(RegExp('[àèéìòù]'), (m) => accents[m[0]]!);
 }
 
-final Future<List<ComposerAction>> composerCatalog = rootBundle
-    .loadString('assets/workspace_actions.json')
-    .then(
-      (raw) => (jsonDecode(raw) as List)
-          .cast<Map<String, dynamic>>()
-          .map(ComposerAction.new)
-          .toList(),
-    );
+List<ComposerAction>? _catalog;
+Future<List<ComposerAction>> get composerCatalog async {
+  final cached = _catalog;
+  if (cached != null) return cached;
+  final raw = await rootBundle.loadString('assets/workspace_actions.json');
+  return _catalog = (jsonDecode(raw) as List)
+      .cast<Map<String, dynamic>>()
+      .map(ComposerAction.new)
+      .toList();
+}
 
 typedef ActionChoice = ({String? action, String? literal});
 
-Future<ActionChoice?> showComposerActions(
+Future<Object?> showComposerActions(
   BuildContext context, {
   required List<ComposerAction> actions,
   required String assistant,
   String? typed,
-}) => showModalBottomSheet<ActionChoice>(
+  GuideProgress? guide,
+}) => showModalBottomSheet<Object?>(
   context: context,
   isScrollControlled: true,
   showDragHandle: false,
-  builder: (_) =>
-      _ActionSheet(actions: actions, assistant: assistant, typed: typed),
+  builder: (_) => _ActionSheet(
+    actions: actions,
+    assistant: assistant,
+    typed: typed,
+    guide: guide,
+  ),
 );
 
 class _ActionSheet extends StatefulWidget {
@@ -69,10 +77,12 @@ class _ActionSheet extends StatefulWidget {
     required this.actions,
     required this.assistant,
     required this.typed,
+    required this.guide,
   });
   final List<ComposerAction> actions;
   final String assistant;
   final String? typed;
+  final GuideProgress? guide;
   @override
   State<_ActionSheet> createState() => _ActionSheetState();
 }
@@ -127,7 +137,7 @@ class _ActionSheetState extends State<_ActionSheet> {
                     Expanded(
                       child: TextField(
                         controller: search,
-                        autofocus: true,
+                        autofocus: widget.guide == null,
                         autocorrect: false,
                         decoration: InputDecoration(
                           hintText: uiText(context, 'Cerca un comando'),
@@ -173,6 +183,14 @@ class _ActionSheetState extends State<_ActionSheet> {
                         ],
                       ),
               ),
+              if (widget.guide case final progress?)
+                Flexible(
+                  child: GuideControls(
+                    progress: progress,
+                    onMove: (move) => Navigator.pop(context, move),
+                    onClose: () => Navigator.pop(context),
+                  ),
+                ),
               if (widget.typed != null)
                 Align(
                   alignment: Alignment.centerLeft,

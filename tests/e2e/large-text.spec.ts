@@ -15,7 +15,7 @@ test("account controls reflow and remain reachable at twice the usual browser fo
       .locator("html")
       .evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
   ).toBeGreaterThanOrEqual(32);
-  await page.getByRole("button", { name: "Apri navigazione" }).click();
+  await page.getByRole("button", { name: "Apri menu di navigazione" }).click();
   await openAccountAppearance(page);
   const menu = page.locator(".account-options");
   const accent = menu.getByLabel("Colore di accento");

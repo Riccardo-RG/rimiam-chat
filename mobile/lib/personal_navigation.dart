@@ -310,22 +310,25 @@ class PersonalNavTitle extends StatelessWidget {
         ?.open;
     final text = Text(title, maxLines: 1, overflow: TextOverflow.ellipsis);
     if (open == null) return text;
-    return Tooltip(
-      message: uiText(context, 'Apri navigazione'),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: open,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(child: text),
-              const Icon(Icons.expand_more, size: 19),
-            ],
+    return Row(
+      children: [
+        Tooltip(
+          message: uiText(context, 'Apri menu di navigazione'),
+          child: TextButton.icon(
+            onPressed: open,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+              textStyle: Theme.of(context).textTheme.labelMedium,
+            ),
+            icon: const Icon(Icons.short_text_rounded, size: 20),
+            label: Text(uiText(context, 'Menu')),
           ),
         ),
-      ),
+        const SizedBox(width: 6),
+        Flexible(child: text),
+      ],
     );
   }
 }

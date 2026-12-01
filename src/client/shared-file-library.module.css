@@ -321,8 +321,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
-  background: var(--white) var(--panel-heading-fill);
-  border-block-end: 1px solid var(--panel-heading-rule);
+  background: var(--white);
+  border-block-end: 1px solid var(--line);
   margin: -1rem -1rem 0;
   padding: 0.65rem 1rem;
 }

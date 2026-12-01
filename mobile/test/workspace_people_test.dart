@@ -24,10 +24,11 @@ class Vault implements DraftVault {
 }
 
 class Fixture extends RimiamApi {
-  Fixture({this.steward = true}) : super(Uri.parse('http://127.0.0.1')) {
+  Fixture({this.steward = true, this.creator = false})
+    : super(Uri.parse('http://127.0.0.1')) {
     actorId = 'a';
   }
-  final bool steward;
+  final bool steward, creator;
   bool denied = false, protected = false;
   int version = 3;
   String? phone;
@@ -45,7 +46,7 @@ class Fixture extends RimiamApi {
     final u = Uri.parse(path);
     if (u.path.endsWith('/workspace'))
       return {
-        'workspace': {'id': 'w', 'name': 'Lancio'},
+        'workspace': {'id': 'w', 'name': 'Lancio', 'can_delete': creator},
         'members': members,
         'invitations': invitations,
       };
@@ -173,6 +174,47 @@ void main() {
       throwsFormatException,
     );
   });
+  for (final creator in [true, false]) {
+    testWidgets(
+      'member actions are visible and deletion follows creator permission $creator',
+      (t) async {
+        final api = Fixture(creator: creator);
+        addTearDown(api.close);
+        await t.pumpWidget(
+          MaterialApp(
+            home: WorkspacePeoplePage(api: api, workspace: 'w', vault: Vault()),
+          ),
+        );
+        await t.pumpAndSettle();
+        await t.scrollUntilVisible(
+          find.text('Lascia lo spazio'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(
+          find.text('Elimina spazio'),
+          creator ? findsOneWidget : findsNothing,
+        );
+        if (creator) {
+          final delete = find.text('Elimina spazio');
+          await t.ensureVisible(delete);
+          await t.tap(delete);
+          await t.pumpAndSettle();
+          expect(find.textContaining('«Lancio» per tutti?'), findsOneWidget);
+          await t.tap(find.text('Annulla'));
+          await t.pumpAndSettle();
+          expect(api.commands, isEmpty);
+          await t.tap(delete);
+          await t.pumpAndSettle();
+          await t.tap(find.text('Elimina per tutti'));
+          await t.pumpAndSettle();
+          expect(api.commands, [
+            {'type': 'workspace.delete', 'confirmed': true},
+          ]);
+        }
+      },
+    );
+  }
   testWidgets(
     'il comando invito apre il modulo una sola volta con la delega attiva',
     (t) async {

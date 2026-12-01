@@ -332,6 +332,7 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 10),
                               child: FilledButton.icon(
+                                style: studioPrimaryAction,
                                 icon: const Icon(Icons.add),
                                 onPressed: _busy
                                     ? null
@@ -357,6 +358,7 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
                               spacing: 8,
                               children: [
                                 FilledButton(
+                                  style: studioPrimaryAction,
                                   onPressed:
                                       _busy ||
                                           _body.text.trim().isEmpty ||

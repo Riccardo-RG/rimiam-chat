@@ -95,6 +95,55 @@ beforeAll(async () => {
 });
 afterAll(() => pool.end());
 
+it("keeps guide dismissal account-scoped and idempotent across web and native sessions", async () => {
+  const path = `${base}/api/v1/account-guide`;
+  async function change(
+    owner: Account,
+    expectedActorId: string,
+    origin = base,
+  ) {
+    return handleAPI(
+      new Request(path, {
+        method: "POST",
+        headers: {
+          Cookie: owner.cookie,
+          Origin: origin,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ expectedActorId }),
+      }),
+    );
+  }
+  const read = (owner: Account) =>
+    handleAPI(
+      new Request(path, {
+        headers: { Authorization: `Bearer ${owner.token}` },
+      }),
+    );
+  expect((await handleAPI(new Request(path))).status).toBe(401);
+  expect((await change(first, second.id)).status).toBe(409);
+  expect(
+    (await change(first, first.id, "https://foreign.invalid")).status,
+  ).toBe(403);
+  expect(await (await read(first)).json()).toEqual({
+    actorId: first.id,
+    dismissed: false,
+  });
+  const requests = await Promise.all([
+    change(first, first.id),
+    change(first, first.id),
+  ]);
+  for (const res of requests) expect(res.status).toBe(200);
+  expect(await (await read(first)).json()).toEqual({
+    actorId: first.id,
+    dismissed: true,
+  });
+  expect(await (await read(second)).json()).toEqual({
+    actorId: second.id,
+    dismissed: false,
+  });
+});
+
 describe.sequential(
   "Versioned beta acknowledgement through real web/native auth",
   () => {

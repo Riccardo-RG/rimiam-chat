@@ -80,6 +80,7 @@ type Props = {
   onHome: () => void;
   navigate: (thread: string, tab: PersonalTab) => void;
   notifications?: ReactNode;
+  guide?: ReactNode;
   navigationToggle: ReactNode;
   exitGuard: RefObject<DocumentExitGuard | null>;
   refreshed: () => Promise<void>;
@@ -264,6 +265,7 @@ export function PersonalUtilities({
   onConfigure,
   notifications,
   navigationToggle,
+  guide,
   exitGuard,
   refreshed,
 }: Props) {
@@ -525,7 +527,9 @@ export function PersonalUtilities({
       className={styles.shell}
       id="workspace-content"
       tabIndex={-1}
-      aria-label={uiText("Area personale")}
+      aria-label={uiText(
+        tab === "diary" ? "Diario personale" : "Area personale",
+      )}
     >
       <header className={styles.head}>
         <div className={styles.personalHeading}>
@@ -539,7 +543,13 @@ export function PersonalUtilities({
             <WorkspaceIcon name="back" />
             <span>{uiText("Torna a tutti gli spazi")}</span>
           </button>
-          <h1>{uiText("Area personale")}</h1>
+          <h1
+            ref={tab === "diary" ? heading : undefined}
+            tabIndex={tab === "diary" ? -1 : undefined}
+            id={tab === "diary" ? "personal-heading" : undefined}
+          >
+            {uiText(tab === "diary" ? "Diario personale" : "Area personale")}
+          </h1>
         </div>
         <button
           type="button"
@@ -582,6 +592,7 @@ export function PersonalUtilities({
           </button>
         ))}
       </nav>
+      {guide}
       <PendingCommands
         actor={actor}
         workspace={workspace}
@@ -599,14 +610,11 @@ export function PersonalUtilities({
         }}
       />
       <section className={styles.content} aria-labelledby="personal-heading">
-        <h2
-          tabIndex={-1}
-          id="personal-heading"
-          className={tab === "diary" ? styles.diaryHeading : undefined}
-          ref={heading}
-        >
-          {uiText(tabs[tab][0])}
-        </h2>
+        {tab !== "diary" && (
+          <h2 tabIndex={-1} id="personal-heading" ref={heading}>
+            {uiText(tabs[tab][0])}
+          </h2>
+        )}
         {tab === "chat" && (
           <>
             {chat.state && (

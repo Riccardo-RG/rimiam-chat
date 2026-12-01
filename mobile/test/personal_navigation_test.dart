@@ -64,7 +64,7 @@ Widget entry(_Api api, _Routes routes, {bool edit = false}) {
 }
 
 Future<void> menu(WidgetTester t, String label) async {
-  await t.tap(find.byTooltip('Apri navigazione'));
+  await t.tap(find.byTooltip('Apri menu di navigazione'));
   await t.pumpAndSettle();
   final item = find.descendant(
     of: find.byType(Drawer),
@@ -116,7 +116,7 @@ void main() {
       addTearDown(api.close);
       await t.pumpWidget(entry(api, routes, edit: true));
       await t.pumpAndSettle();
-      expect(find.byTooltip('Apri navigazione'), findsNothing);
+      expect(find.byTooltip('Apri menu di navigazione'), findsNothing);
       expect(find.text('Spazio riservato'), findsOneWidget);
       api.deferred = Completer();
       await t.tap(find.text('Oggi'));

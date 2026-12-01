@@ -34,7 +34,9 @@ test("opens a fresh personal conversation, resumes the right thread, reopens a s
   await expect(
     page.getByRole("heading", { name: "Lancio riservato", exact: true }),
   ).toBeVisible();
-  const openNavigation = page.getByRole("button", { name: "Apri navigazione" });
+  const openNavigation = page.getByRole("button", {
+    name: "Apri menu di navigazione",
+  });
   if (await openNavigation.isVisible()) await openNavigation.click();
   await page
     .getByRole("navigation", { name: "Navigazione personale" })

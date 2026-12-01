@@ -139,7 +139,7 @@ test("Grafite follows the selected workspace and shared library tab in both syst
     }
     await expect(library.locator(".layer-header")).toHaveCSS(
       "background-image",
-      /linear-gradient\(106deg,/,
+      "none",
     );
     const close = library.getByRole("button", { name: "Chiudi pannello" });
     await expect(close).toHaveCSS("width", "44px");
@@ -160,7 +160,7 @@ test.describe("touch navigation", () => {
     page,
   }) => {
     await register(page, "Lea Studio", randomUUID() + "@example.test");
-    await page.getByRole("button", { name: "Apri navigazione" }).tap();
+    await page.getByRole("button", { name: "Apri menu di navigazione" }).tap();
     const drawer = page.getByRole("dialog", { name: "Menu di navigazione" });
     await expect(drawer).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-touch-focus", "");
@@ -218,7 +218,9 @@ test("personal menu shows login methods and calendars before appearance settings
   for (const width of [320, 390, 768]) {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
     if (width < 761)
-      await page.getByRole("button", { name: "Apri navigazione" }).click();
+      await page
+        .getByRole("button", { name: "Apri menu di navigazione" })
+        .click();
     await openAccountMenu(page);
     const accountName = page
       .locator(".rail-account-name")

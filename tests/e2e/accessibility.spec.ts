@@ -96,7 +96,7 @@ for (const device of ["Desktop Chrome", "iPhone SE"] as const) {
       );
       await scan(page, "Home");
       const navigation = page.getByRole("button", {
-        name: "Apri navigazione",
+        name: "Apri menu di navigazione",
         exact: true,
       });
       if (await navigation.isVisible()) await navigation.click();

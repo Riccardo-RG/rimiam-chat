@@ -3,7 +3,15 @@ import { connectionName, connectionUsage } from "../shared/connection-name";
 import { useUiLanguage } from "./ui-language";
 import { DismissButton } from "./dismiss-button";
 
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useImperativeHandle,
+  type Ref,
+  type ReactNode,
+} from "react";
 import {
   assistantSettingsSchema,
   type AssistantSettings,
@@ -144,6 +152,8 @@ export function AssistantSettingsDialog({
   actor,
   scope,
   personalSettings,
+  guide,
+  canLeave,
   close,
   onSaved,
   onScope,
@@ -151,6 +161,8 @@ export function AssistantSettingsDialog({
   actor: string;
   scope: SettingsScope;
   personalSettings?: AssistantSettings;
+  guide?: ReactNode;
+  canLeave?: Ref<() => boolean>;
   close: () => void;
   onSaved: () => void;
   onScope: (scope: SettingsScope) => void;
@@ -198,6 +210,7 @@ export function AssistantSettingsDialog({
         <DismissButton onClick={close} />
       </header>
       <div className={styles.body}>
+        {guide}
         {read.error ? (
           <div role="alert">
             {read.error}{" "}
@@ -209,6 +222,7 @@ export function AssistantSettingsDialog({
           <SettingsForm
             key={read.loadId}
             actor={actor}
+            canLeave={canLeave}
             settings={read.data}
             personalSettings={personalSettings}
             scope={scope}
@@ -226,6 +240,7 @@ export function AssistantSettingsDialog({
 
 function SettingsForm({
   actor,
+  canLeave,
   settings,
   personalSettings,
   scope,
@@ -234,6 +249,7 @@ function SettingsForm({
   onScope,
 }: {
   actor: string;
+  canLeave?: Ref<() => boolean>;
   settings: AssistantSettings;
   personalSettings?: AssistantSettings;
   scope: SettingsScope;
@@ -256,6 +272,14 @@ function SettingsForm({
     connectionId !== saved.connectionId ||
     displayName.trim() !== saved.displayName ||
     instructions.trim() !== saved.instructions;
+  useImperativeHandle(
+    canLeave,
+    () => () =>
+      !guard.current &&
+      (!modified ||
+        window.confirm(uiText("Uscire senza salvare le modifiche?"))),
+    [modified, uiText],
+  );
   const dirty = saved.needsReconfirmation || modified;
   const overview = scope.workspaceId ? personalSettings : saved;
   const isShared = Boolean(scope.workspaceId);

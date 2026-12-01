@@ -20,7 +20,7 @@ const sharedPeople = `WITH my_spaces AS (
 ), membership_changes AS (
   SELECT c.workspace_id, c.revision, c.kind, c.created_at
   FROM my_spaces s JOIN workspace_change c USING(workspace_id)
-  WHERE c.kind IN ('workspace.created', 'member.joined', 'member.remove', 'member.leave')
+  WHERE c.kind IN ('workspace.created', 'member.joined', 'member.remove', 'member.leave', 'workspace.delete')
 ), periods AS (
   SELECT h.workspace_id, h.user_id, h.created_at AS joined_at, d.created_at AS left_at,
     times.join_transaction_at, admission.latest_join, departure.earliest_departure
