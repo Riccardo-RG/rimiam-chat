@@ -665,6 +665,7 @@ function WorkspaceApp({
   const [spacesStatus, setSpacesStatus] =
     useState<AvailabilityStatus>("loading");
   const [spacesError, setSpacesError] = useState("");
+  const [betaReadyActor, setBetaReadyActor] = useState<string | null>(null);
   const spacesRead = useRef<AbortController | null>(null);
 
   const [personalTab, setPersonalTab] = useState<PersonalTab>(() => {
@@ -2243,7 +2244,9 @@ function WorkspaceApp({
               retry={() => void workspaceSync.refresh()}
             />
           )}
-          <BetaNotice actorId={session.user.id}>{guideInvitation}</BetaNotice>
+          <BetaNotice actorId={session.user.id} onReady={setBetaReadyActor}>
+            {guideInvitation}
+          </BetaNotice>
           {(stop === "home" || (stop === "chat" && snapshot)) && guideCard}
           {!creatingSpace && !inviteToken && session.user.emailVerified && (
             <IncomingInvitations
@@ -2535,6 +2538,11 @@ function WorkspaceApp({
                   <PersonalLauncher
                     key={session.user.id}
                     actor={session.user.id}
+                    layoutPending={
+                      spacesStatus === "loading" ||
+                      inboxAvailability === "checking" ||
+                      betaReadyActor !== session.user.id
+                    }
                     onOpen={choose}
                     onConfigure={() => setAssistantScope(homeAssistantScope)}
                   />

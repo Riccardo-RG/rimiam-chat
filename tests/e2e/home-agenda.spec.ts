@@ -1,5 +1,10 @@
 import { test, expect, devices } from "@playwright/test";
-import { openWithSession, register, joinTestWorkspace } from "./helpers";
+import {
+  openWithSession,
+  register,
+  joinTestWorkspace,
+  reloadWithSession,
+} from "./helpers";
 test.use({
   contextOptions: async ({ browserName }, provide) => {
     await provide(browserName === "webkit" ? devices["iPhone 13 Pro"] : {});
@@ -262,7 +267,7 @@ test("the same rail connects a private chat, its group spaces and the focused ag
     await expect(
       page.getByRole("region", { name: "Elenco degli spazi disponibili" }),
     ).toHaveCount(0);
-    await page.reload();
+    await reloadWithSession(page);
     await expect(
       page.getByRole("region", { name: "Agenda personale" }),
     ).toBeVisible();

@@ -8,6 +8,7 @@ import {
   openWorkspacePanel,
   openWithSession,
   register,
+  reloadWithSession,
 } from "./helpers";
 
 function requireTestDatabase() {
@@ -62,6 +63,50 @@ async function applyWebUpdate(page: Page, whileBlocked?: () => Promise<void>) {
   await page.unroute(match);
 }
 
+test("the Home journal shortcut opens on the first click even if the Home reads fail", async ({
+  page,
+}) => {
+  await register(page, "Ada", crypto.randomUUID() + "@example.test");
+  const release = Promise.withResolvers<void>();
+  const beta = Promise.withResolvers<void>();
+  const directory = Promise.withResolvers<void>();
+  await page.route("**/api/workspaces", async (route) => {
+    directory.resolve();
+    await release.promise;
+    await route.fulfill({
+      status: 503,
+      json: { error: "SERVICE_UNAVAILABLE" },
+    });
+  });
+  await page.route("**/api/v1/beta-rules", async (route) => {
+    beta.resolve();
+    await release.promise;
+    await route.fulfill({
+      status: 503,
+      json: { error: "SERVICE_UNAVAILABLE" },
+    });
+  });
+  await reloadWithSession(page);
+  const shortcut = page
+    .getByRole("region", { name: "Personale", exact: true })
+    .getByRole("button", { name: "Diario", exact: true });
+  try {
+    await Promise.all([directory.promise, beta.promise]);
+    await expect(shortcut).toBeDisabled();
+  } finally {
+    release.resolve();
+  }
+  await shortcut.click();
+  const diary = page.getByRole("region", {
+    name: "Diario personale",
+    exact: true,
+  });
+  await expect(diary).toHaveCount(1);
+  await expect(
+    diary.getByRole("button", { name: "Aggiungi nota" }),
+  ).toBeVisible();
+});
+
 for (const personal of [false, true]) {
   test(`a required Web update preserves an unsaved ${personal ? "personal" : "space"} journal note`, async ({
     page,
@@ -84,6 +129,7 @@ for (const personal of [false, true]) {
     const diary = page.getByRole("region", {
       name: personal ? "Diario personale" : "Diario dello spazio",
     });
+    await expect(diary).toHaveCount(1);
     const note = diary.getByRole("textbox", { name: "Testo della nota" });
     const body = "Rivedere il preventivo domani.";
     await diary.getByRole("button", { name: "Aggiungi nota" }).click();

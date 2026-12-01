@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'protected_thumbnail.dart';
 import 'assistant_instruction_export.dart';
+import 'studio_theme.dart';
 import 'ui_language.dart';
 import 'voice_device.dart';
 
@@ -356,7 +357,8 @@ class _PreviewState extends State<_Preview> with WidgetsBindingObserver {
                 alignment: WrapAlignment.center,
                 children: [
                   if (widget.linkedMessage)
-                    TextButton.icon(
+                    FilledButton.icon(
+                      style: studioPrimaryAction,
                       onPressed: () =>
                           Navigator.pop(context, _PreviewAction.message),
                       icon: const Icon(Icons.chat_bubble_outline),

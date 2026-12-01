@@ -13,9 +13,11 @@ import styles from "./beta-notice.module.css";
 export function BetaNotice({
   actorId,
   children,
+  onReady,
 }: {
   actorId: string;
   children?: ReactNode;
+  onReady?: (actorId: string) => void;
 }) {
   const { t: uiText, locale } = useUiLanguage();
   const [view, setView] = useState<BetaRulesView | null>(null);
@@ -38,11 +40,14 @@ export function BetaNotice({
       .catch(() => {
         if (active)
           setError(uiText("Non riesco a verificare l’accettazione. Riprova."));
+      })
+      .finally(() => {
+        if (active) onReady?.(actorId);
       });
     return () => {
       active = false;
     };
-  }, [actorId, attempt, uiText]);
+  }, [actorId, attempt, onReady, uiText]);
 
   async function accept() {
     if (!view || busy) return;

@@ -91,7 +91,8 @@ test("accent changes persist without tinting the reading surface; the account me
     }
   }
   await page
-    .getByRole("heading", { name: "I tuoi spazi", exact: true })
+    .getByRole("region", { name: "Elenco degli spazi disponibili" })
+    .getByText(/Non hai ancora spazi/)
     .click();
   await expect(accents).toBeHidden();
   await page.reload();

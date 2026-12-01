@@ -82,11 +82,19 @@ test("private Context stays empty until resumed, preserves two turns and address
     parentId: second.id,
     question: "E perché?",
   });
-  // No real provider is enabled in the local release configuration.
-  expect(response.status()).toBe(503);
-  await expect(
-    panel.getByRole("button", { name: "Riprova", exact: true }),
-  ).toBeVisible();
+  if (process.env.MIRIAM_E2E_CONSULTATION_MODEL === "true") {
+    expect(response.status()).toBe(200);
+    await expect(
+      panel.getByText("La sessione di lancio è in preparazione.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+  } else {
+    expect(response.status()).toBe(503);
+    await expect(
+      panel.getByRole("button", { name: "Riprova", exact: true }),
+    ).toBeVisible();
+  }
   await expect(page.locator(".messages")).not.toContainText(second.answer);
   await panel.getByRole("button", { name: "Nuova consultazione" }).click();
   await expect(panel.getByText(second.answer, { exact: true })).toHaveCount(0);

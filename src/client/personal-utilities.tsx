@@ -609,7 +609,10 @@ export function PersonalUtilities({
           }
         }}
       />
-      <section className={styles.content} aria-labelledby="personal-heading">
+      <section
+        className={styles.content}
+        aria-labelledby={tab === "diary" ? undefined : "personal-heading"}
+      >
         {tab !== "diary" && (
           <h2 tabIndex={-1} id="personal-heading" ref={heading}>
             {uiText(tabs[tab][0])}

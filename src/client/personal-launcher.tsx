@@ -31,10 +31,12 @@ const when = localizedDate({
 
 export function PersonalLauncher({
   actor,
+  layoutPending,
   onOpen,
   onConfigure,
 }: {
   actor: string;
+  layoutPending: boolean;
   onConfigure: () => void;
   onOpen: (id: string, tab: PersonalTab) => void;
 }) {
@@ -145,7 +147,11 @@ export function PersonalLauncher({
     }
   }
   return (
-    <section className={styles.personal} aria-label={uiText("Personale")}>
+    <section
+      className={styles.personal}
+      aria-label={uiText("Personale")}
+      aria-busy={layoutPending}
+    >
       <div className={styles.personalHeading}>
         <h2>
           {uiText("Personale")} <small>{uiText("Solo io")}</small>
@@ -154,6 +160,7 @@ export function PersonalLauncher({
           type="button"
           className="quiet"
           aria-haspopup="dialog"
+          disabled={layoutPending}
           onClick={onConfigure}
         >
           <WorkspaceIcon name="settings" />
@@ -165,7 +172,7 @@ export function PersonalLauncher({
           <button
             key={tab}
             type="button"
-            disabled={!!opening}
+            disabled={layoutPending || !!opening}
             aria-busy={opening === tab}
             onClick={() => void open(tab)}
           >
@@ -178,7 +185,7 @@ export function PersonalLauncher({
         <button
           type="button"
           className="quiet"
-          disabled={!!opening}
+          disabled={layoutPending || !!opening}
           onClick={() => void open("chat", ready)}
         >
           {uiText("Ricerca pronta · Apri in Tu ed Emme")}

@@ -5,6 +5,7 @@ import {
   openMessageComposer,
   openWorkspacePanel,
   register,
+  reloadWithSession,
 } from "./helpers";
 
 test.use({
@@ -79,7 +80,7 @@ test("two members share an ordered batch, resume a draft, find photos by preview
     await queue
       .getByRole("button", { name: "Sposta prima " + other.name })
       .click();
-    await page.reload();
+    await reloadWithSession(page);
     await expect(await openMessageComposer(page)).toHaveValue(caption);
     await expect(queue.getByRole("listitem").first()).toContainText(other.name);
     await expect(queue.getByRole("checkbox").first()).not.toBeChecked();
@@ -109,7 +110,7 @@ test("two members share an ordered batch, resume a draft, find photos by preview
     );
     // Even losing the tab's in-memory receipt after the server committed must
     // not create another message or discard the original attachment order.
-    await page.reload();
+    await reloadWithSession(page);
     await expect(await openMessageComposer(page)).toHaveValue(caption);
     await expect(queue.getByRole("listitem")).toHaveCount(2);
     await expect(send).toBeEnabled();
