@@ -163,8 +163,9 @@ test("the English journal fits a narrow screen, keeps long notes readable and na
 }) => {
   await register(page, "Vera", crypto.randomUUID() + "@example.test");
   const origin = new URL(page.url()).origin;
-  const session = await page.request.get("/api/auth/get-session");
-  const actor = (await session.json()).user.id;
+  const profile = await page.request.get("/api/v1/profile");
+  await expect(profile).toBeOK();
+  const actor = (await profile.json()).id;
   const headers = { Origin: origin };
   const creation = await page.request.post("/api/v1/workspaces", {
     headers,
