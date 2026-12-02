@@ -33,8 +33,57 @@ import { LibraryLinks } from "./library-links";
 import { api, errorText } from "./api";
 import { personalSpaceResultSchema } from "../contracts/v1";
 import { newCommand } from "./command-journal";
-import { WorkspaceIcon } from "./workspace-icon";
+import { WorkspaceIcon, type WorkspaceIconName } from "./workspace-icon";
 import styles from "./shared-file-library.module.css";
+
+const categoryIcons: Record<LibraryTab, WorkspaceIconName> = {
+  Recenti: "history",
+  File: "files",
+  Media: "image",
+  Collegamenti: "link",
+  Preferiti: "favoriteSelected",
+};
+
+const categoryOutlines: Partial<Record<LibraryTab, string>> = {
+  Recenti: "M4 10a8 8 0 1 1 1 7 M4 5v5h5 M12 7v5l3 2",
+  File: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v1H7l-4 8Zm0 11 3.4-7a2 2 0 0 1 1.8-1H21l-3.1 8a1.5 1.5 0 0 1-1.4 1H4.4A1.4 1.4 0 0 1 3 18Z",
+  Media: "M4 4.5h16v15H4z M4 16l5-5 4 4 2.5-2.5L20 17 M15 8.5h.02",
+};
+
+function CategoryIcon({
+  label,
+  selected,
+}: {
+  label: LibraryTab;
+  selected: boolean;
+}) {
+  const outline = !selected && categoryOutlines[label];
+  if (!outline) {
+    return (
+      <WorkspaceIcon
+        name={
+          label === "Preferiti" && !selected ? "favorite" : categoryIcons[label]
+        }
+        className={styles.categoryIcon}
+      />
+    );
+  }
+  return (
+    <svg
+      className={styles.categoryIcon}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={outline} />
+    </svg>
+  );
+}
 
 type Props = {
   personal?: boolean;
@@ -540,7 +589,8 @@ export function SharedFileLibrary(props: Props) {
             aria-pressed={label === tab}
             onClick={() => setTab(label)}
           >
-            {uiText(label)}
+            <CategoryIcon label={label} selected={label === tab} />
+            {uiText(label === "Collegamenti" ? "Link" : label)}
           </button>
         ))}
       </nav>

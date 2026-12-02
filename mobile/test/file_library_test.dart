@@ -15,6 +15,7 @@ import '../lib/library_entries.dart';
 import '../lib/library_documents.dart';
 import '../lib/library_document_view.dart';
 import '../lib/studio_theme.dart';
+import '../lib/ui_language.dart';
 
 class _Vault implements DraftVault {
   final entries = <String, String>{};
@@ -200,6 +201,112 @@ class _Api extends RimiamApi {
 }
 
 void main() {
+  testWidgets(
+    'the English category bar scrolls, exposes the selected tab and keeps full touch targets',
+    (t) async {
+      await t.runAsync(() => UiMessages.delegate.load(const Locale('en')));
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 680);
+      addTearDown(t.view.reset);
+      final api = _Api();
+      addTearDown(api.close);
+      await t.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: const [UiMessages.delegate],
+          home: FileLibrary(api: api, vault: _Vault(), workspaceId: 'group'),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Shared'), findsOneWidget);
+      final recent = find.widgetWithText(Tab, 'Recent');
+      expect(
+        t
+            .getSemantics(recent)
+            .getSemanticsData()
+            .flagsCollection
+            .isSelected
+            .toBoolOrNull(),
+        isTrue,
+      );
+      final file = find.widgetWithText(Tab, 'Files');
+      final touch = file;
+      expect(t.getSize(touch).width, greaterThanOrEqualTo(48));
+      expect(t.getSize(touch).height, greaterThanOrEqualTo(48));
+      expect(
+        find.descendant(of: recent, matching: find.byIcon(Icons.watch_later)),
+        findsOneWidget,
+      );
+      expect(t.widget<TabBar>(find.byType(TabBar)).indicatorWeight, 0);
+      await t.drag(find.byType(TabBar), const Offset(-190, 0));
+      await t.pumpAndSettle();
+      final favorite = find.widgetWithText(Tab, 'Favorites');
+      await t.tap(favorite);
+      await t.pumpAndSettle();
+      expect(
+        t
+            .getSemantics(favorite)
+            .getSemanticsData()
+            .flagsCollection
+            .isSelected
+            .toBoolOrNull(),
+        isTrue,
+      );
+      expect(find.text('Links'), findsOneWidget);
+      expect(
+        find.descendant(of: favorite, matching: find.byIcon(Icons.star)),
+        findsOneWidget,
+      );
+      expect(t.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'le categorie accolgono il testo ingrandito e conservano tutte le azioni',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 740);
+      t.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(t.view.reset);
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      final api = _Api();
+      addTearDown(api.close);
+      await t.pumpWidget(
+        MaterialApp(
+          home: FileLibrary(api: api, vault: _Vault(), workspaceId: 'group'),
+        ),
+      );
+      await t.pumpAndSettle();
+      final list = find.descendant(
+        of: find.byType(TabBar),
+        matching: find.byType(Scrollable),
+      );
+      expect(
+        t.state<ScrollableState>(list).position.maxScrollExtent,
+        greaterThan(0),
+      );
+      final last = find.widgetWithText(Tab, 'Preferiti');
+      for (
+        var swipe = 0;
+        swipe < 4 && last.hitTestable().evaluate().isEmpty;
+        swipe++
+      ) {
+        await t.dragFrom(
+          t.getTopLeft(list) + const Offset(215, 20),
+          const Offset(-160, 0),
+        );
+        await t.pumpAndSettle();
+      }
+      expect(t.state<ScrollableState>(list).position.pixels, greaterThan(0));
+      expect(last.hitTestable(), findsOneWidget);
+      await t.tap(last);
+      await t.pumpAndSettle();
+      expect(
+        find.descendant(of: last, matching: find.byIcon(Icons.star)),
+        findsOneWidget,
+      );
+      expect(t.takeException(), isNull);
+    },
+  );
   test('collection projection keeps exact latest file version, chronological media, original links and privacy rules', () {
     final index = LibraryIndex({
       'sources': [

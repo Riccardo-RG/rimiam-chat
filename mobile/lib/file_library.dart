@@ -613,7 +613,10 @@ class _FileLibraryState extends State<FileLibrary> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final ready = _current && model.ready;
     final personal = widget.workspaceId == null;
-    final title = personal ? 'Documenti personali' : 'Condivisi';
+    final title = uiText(
+      context,
+      personal ? 'Documenti personali' : 'Condivisi',
+    );
     final (from, until) = _bounds;
     final entries = ready
         ? model.index!.filter(
@@ -841,42 +844,9 @@ class _FileLibraryState extends State<FileLibrary> with WidgetsBindingObserver {
                             if (_ack.isNotEmpty)
                               Semantics(liveRegion: true, child: Text(_ack)),
                             if (_special.isEmpty)
-                              DefaultTabController(
-                                length: collectionTabs.length,
-                                initialIndex: collectionTabs.indexOf(_tab),
-                                child: TabBar(
-                                  isScrollable: true,
-                                  tabAlignment: TabAlignment.start,
-                                  dividerHeight: 0,
-                                  labelPadding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                  ),
-                                  labelColor: Theme.of(context)
-                                      .colorScheme
-                                      .primary,
-                                  unselectedLabelColor: Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant,
-                                  labelStyle: Theme.of(context)
-                                      .textTheme
-                                      .labelLarge
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                  unselectedLabelStyle: Theme.of(context)
-                                      .textTheme
-                                      .labelLarge
-                                      ?.copyWith(fontWeight: FontWeight.w500),
-                                  indicator: _CategoryUnderline(
-                                    Theme.of(context).colorScheme.primary,
-                                  ),
-                                  onTap: (i) => _tabTo(collectionTabs[i]),
-                                  tabs: [
-                                    for (final category in collectionTabs)
-                                      Tab(
-                                        height: 48,
-                                        text: uiText(context, category),
-                                      ),
-                                  ],
-                                ),
+                              _CollectionCategories(
+                                selected: _tab,
+                                onChanged: _tabTo,
                               ),
                             const SizedBox(height: 8),
                             Row(
@@ -987,27 +957,89 @@ class _FileLibraryState extends State<FileLibrary> with WidgetsBindingObserver {
   }
 }
 
-/// Keep the mark the same width for short and translated labels. The native
-/// tab bar still handles horizontal scrolling, focus, selection and animation.
-class _CategoryUnderline extends Decoration {
-  const _CategoryUnderline(this.color);
-  final Color color;
-  @override
-  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
-      _UnderlinePainter(color);
-}
+class _CollectionCategories extends StatelessWidget {
+  const _CollectionCategories({
+    required this.selected,
+    required this.onChanged,
+  });
+  final String selected;
+  final ValueChanged<String> onChanged;
+  static const icons = {
+    'Recenti': (Icons.watch_later_outlined, Icons.watch_later),
+    'File': (Icons.insert_drive_file_outlined, Icons.insert_drive_file),
+    'Media': (Icons.photo_outlined, Icons.photo),
+    'Collegamenti': (Icons.link_outlined, Icons.link),
+    'Preferiti': (Icons.star_outline, Icons.star),
+  };
 
-class _UnderlinePainter extends BoxPainter {
-  _UnderlinePainter(Color color) : paintColor = Paint()..color = color;
-  final Paint paintColor;
   @override
-  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
-    final size = configuration.size!;
-    final center = offset + Offset(size.width / 2, size.height - 2);
-    final rect = Rect.fromCenter(center: center, width: 22, height: 2);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, const Radius.circular(1)),
-      paintColor,
-    );
-  }
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final theme = Theme.of(context);
+      final label = theme.textTheme.labelMedium!;
+      final scaled = MediaQuery.textScalerOf(context).scale(label.fontSize!);
+      // Intrinsic widths can grow past this minimum when text scaling needs room.
+      final width = (constraints.maxWidth / collectionTabs.length).clamp(
+        48.0,
+        108.0,
+      );
+      final height = (scaled * (label.height ?? 1.4) + 32).clamp(
+        54.0,
+        double.infinity,
+      );
+      return DefaultTabController(
+        length: collectionTabs.length,
+        initialIndex: collectionTabs.indexOf(selected),
+        child: TabBar(
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          indicator: const BoxDecoration(),
+          indicatorWeight: 0,
+          dividerHeight: 0,
+          labelPadding: EdgeInsets.zero,
+          labelColor: theme.colorScheme.primary,
+          unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
+          labelStyle: label.copyWith(fontWeight: FontWeight.w700),
+          unselectedLabelStyle: label.copyWith(fontWeight: FontWeight.w500),
+          onTap: (i) => onChanged(collectionTabs[i]),
+          tabs: [
+            for (final category in collectionTabs)
+              Tab(
+                height: height,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: width),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          category == selected
+                              ? icons[category]!.$2
+                              : icons[category]!.$1,
+                          size: 20,
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          uiText(
+                            context,
+                            category == 'Collegamenti' &&
+                                    constraints.maxWidth < 600
+                                ? 'Link'
+                                : category,
+                          ),
+                          maxLines: 1,
+                          softWrap: false,
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    },
+  );
 }

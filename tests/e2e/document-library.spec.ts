@@ -29,7 +29,7 @@ test("collection categories stay flat and keyboard-accessible on a wide or narro
   const categories = page.getByRole("navigation", { name: "Raccoglitore" });
   const media = categories.getByRole("button", { name: "Media", exact: true });
   const links = categories.getByRole("button", {
-    name: "Collegamenti",
+    name: "Link",
     exact: true,
   });
   for (const width of [1280, 390, 320]) {
@@ -42,19 +42,24 @@ test("collection categories stay flat and keyboard-accessible on a wide or narro
       await expect(media).toHaveCSS("border-bottom-width", "0px");
       await expect(media).toHaveCSS("border-radius", "0px");
       await expect(media).toHaveCSS("box-shadow", "none");
-      const marker = await media.evaluate((button) => {
-        const line = getComputedStyle(button, "::after");
-        return {
-          height: button.getBoundingClientRect().height,
-          width: parseFloat(line.width),
-          buttonWidth: button.clientWidth,
-          thickness: line.borderBottomWidth,
-        };
-      });
-      expect(marker.height).toBeGreaterThanOrEqual(44);
-      expect(marker.width).toBeGreaterThan(0);
-      expect(marker.width).toBeLessThan(marker.buttonWidth);
-      expect(marker.thickness).toBe("2px");
+      await expect(media.locator("svg")).toBeVisible();
+      expect(
+        await media.evaluate(
+          (button) => getComputedStyle(button, "::after").content,
+        ),
+      ).toBe("none");
+      const layout = await categories.evaluate((nav) => ({
+        visible: nav.clientWidth,
+        total: nav.scrollWidth,
+        targets: [...nav.querySelectorAll("button")].map(
+          (el) => el.getBoundingClientRect().height,
+        ),
+      }));
+      expect(layout.total).toBeLessThanOrEqual(layout.visible + 1);
+      expect(Math.min(...layout.targets)).toBeGreaterThanOrEqual(44);
+      await expect(
+        categories.getByRole("button", { name: "Preferiti" }),
+      ).toBeInViewport();
       await categories.screenshot({
         path: info.outputPath(`categories-${width}-${colorScheme}.png`),
       });
@@ -133,9 +138,7 @@ test("the document library shares files and pages and keeps unsent input when ex
     library.getByRole("button", { name: "Apri " + filename }),
   ).toBeVisible();
   const file = library.getByRole("button", { name: "Apri " + filename });
-  await library
-    .getByRole("button", { name: "Collegamenti", exact: true })
-    .click();
+  await library.getByRole("button", { name: "Link", exact: true }).click();
   await expect(saved).toBeVisible();
   await expect(file).toHaveCount(0);
   // Neither the document nor the actual scrollable panel should pan sideways.

@@ -175,35 +175,39 @@ class _NativePushSettingsState extends State<NativePushSettings>
     }
   }
 
+  String? _status() {
+    final preference = _preference;
+    if (preference?['configured'] == false)
+      return 'Le notifiche per questo sistema sono disattivate sul server.';
+    if (_configured == false)
+      return 'Questa versione dell’app non include le notifiche per il telefono.';
+    if (preference == null || _configured == null)
+      return _issue.isEmpty ? 'Verifica degli avvisi…' : null;
+    if (_checkingToken) return 'Verifica della registrazione…';
+    if (preference['optedIn'] == true) {
+      if (_matches)
+        return widget.personal
+            ? 'Avvisi attivi su questo telefono.'
+            : 'Avvisi attivi per questo spazio.';
+      if (_issue.isNotEmpty) return null;
+      if (!_allowed)
+        return 'Per ricevere gli avvisi, consenti le notifiche nelle impostazioni del telefono.';
+      return 'La registrazione del telefono è cambiata. Conferma per ricevere di nuovo gli avvisi.';
+    }
+    if (!widget.personal)
+      return 'Ricevi un avviso quando ci sono novità nello spazio. Il testo dei messaggi resta nella chat.';
+    return widget.workspaceId == null
+        ? 'Ricevi su questo telefono gli avvisi dei tuoi promemoria personali.'
+        : 'Ricevi un avviso per le ricerche di questa conversazione quando scegli «Avvisami».';
+  }
+
   @override
   Widget build(BuildContext context) {
     final pref = _preference, optedIn = pref?['optedIn'] == true;
     final available = pref?['configured'] == true && _configured == true;
     final personal = widget.personal,
         research = personal && widget.workspaceId != null;
-    final status = pref?['configured'] == false
-        ? 'Le notifiche per questo sistema sono disattivate sul server.'
-        : _configured == false
-        ? 'Questa versione dell’app non include le notifiche per il telefono.'
-        : pref == null || _configured == null
-        ? (_issue.isEmpty ? 'Verifica degli avvisi…' : null)
-        : _checkingToken
-        ? 'Verifica della registrazione…'
-        : optedIn && _matches
-        ? (personal
-              ? 'Avvisi attivi su questo telefono.'
-              : 'Avvisi attivi per questo spazio.')
-        : optedIn && !_allowed
-        ? 'Per ricevere gli avvisi, consenti le notifiche nelle impostazioni del telefono.'
-        : optedIn && _issue.isNotEmpty
-        ? null
-        : optedIn
-        ? 'La registrazione del telefono è cambiata. Conferma per ricevere di nuovo gli avvisi.'
-        : research
-        ? 'Ricevi un avviso per le ricerche di questa conversazione quando scegli «Avvisami».'
-        : personal
-        ? 'Ricevi su questo telefono gli avvisi dei tuoi promemoria personali.'
-        : 'Ricevi un avviso quando ci sono novità nello spazio. Il testo dei messaggi resta nella chat.';
+    final status = _status();
     return Scaffold(
       appBar: AppBar(
         title: Text(

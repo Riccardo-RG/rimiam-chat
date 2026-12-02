@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rimiam_mobile/api.dart';
 import 'package:rimiam_mobile/native_push.dart';
+import 'package:rimiam_mobile/participant_profile.dart';
 
 const workspace = 'b05da1aa-fd1d-491b-a51d-ec8cd00409b6',
     deviceId = '60d1c461-0225-442e-b60a-dc902617370b',
@@ -27,6 +28,18 @@ class TestApi extends RimiamApi {
   Future<Map<String, dynamic>> get(String path) async {
     paths.add(path);
     if (reject != null) throw ApiError(reject!, 'PUSH_DELIVERY_UNAVAILABLE');
+    if (path == '/api/v1/profile')
+      return {
+        'id': actorId,
+        'name': 'Ada',
+        'email': 'ada@example.test',
+        'version': 1,
+      };
+    if (path == '/api/v1/identity-photos')
+      return {
+        'actor': actorId,
+        'own': {'present': false, 'version': 0},
+      };
     if (path.contains('/target?')) return target;
     return {
       'configured': configured,
@@ -216,11 +229,13 @@ void main() {
   testWidgets(
     'il profilo attiva solo i promemoria personali e la ricerca solo il thread scelto',
     (t) async {
-      await t.pumpWidget(
-        MaterialApp(home: NativePushSettings.personal(api: api)),
-      );
+      await t.pumpWidget(MaterialApp(home: AccountProfilePage(api: api)));
       await t.pumpAndSettle();
-      expect(api.paths.first, '/api/v1/personal-space');
+      final settings = find.text('Notifiche personali');
+      await t.ensureVisible(settings);
+      await t.tap(settings);
+      await t.pumpAndSettle();
+      expect(api.paths, contains('/api/v1/personal-space'));
       expect(api.paths.last, contains('workspace=$workspace'));
       allowed = false;
       await t.tap(find.text('Attiva su questo telefono'));
@@ -234,6 +249,8 @@ void main() {
       await t.tap(find.text('Disattiva su questo telefono'));
       await t.pumpAndSettle();
       expect(api.writes.last['operation'], 'disable');
+      await t.pageBack();
+      await t.pumpAndSettle();
       api.paths.clear();
       await t.pumpWidget(
         MaterialApp(

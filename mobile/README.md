@@ -10,6 +10,8 @@ Nella chat di uno spazio, scrivi il messaggio e tocca la freccia per inviarlo al
 
 Su telefono, tocca il titolo con la freccia per aprire il menu da «I tuoi spazi», «Tu ed Emme», «Documenti personali», «Configura Emme» e «Oggi». Gli spazi recenti compaiono sotto «I tuoi spazi». «Altri spazi» mostra il resto dell’elenco. Su tablet con almeno 840 pixel logici di larghezza, la barra laterale è sempre visibile.
 
+Dal profilo, «Notifiche personali» gestisce gli avvisi dei promemoria su quel telefono. Per un gruppo apri «Strumenti» e poi «Notifiche». Nella ricerca privata, «Avvisi per questa conversazione» abilita il telefono per il thread aperto. Per ogni ricerca scegli «Avvisami quando è pronta». Toccando l’avviso si apre il risultato nella conversazione di origine. Quando cambia il token del telefono o inizi una nuova sessione, riattiva gli avvisi nelle conversazioni desiderate.
+
 Si può passare dalla chat personale all’agenda direttamente. «Indietro» riporta alla Home. Se un editor richiede conferma prima di uscire, chiudilo o salva le modifiche prima di cambiare sezione.
 
 Nella chat di gruppo, data e ora separano le giornate e gli scambi distanti almeno due ore. Sul telefono il nome introduce una serie di messaggi della stessa persona. Emme mantiene il proprio simbolo. Sul tablet compare anche la foto di chi scrive, oppure le sue iniziali. Quando uno stesso messaggio ha più suggerimenti, tocca «Passi proposti» per leggerli. Aprirli lascia a te la scelta di agire.
