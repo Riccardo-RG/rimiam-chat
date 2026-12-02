@@ -270,7 +270,14 @@ async function accessibleDelivery(tx: Tx, id: string) {
     row.vapid_key_hash === sender;
   if (!allowed) return { row, allowed: false };
   let relevant = true;
-  if (row.kind.startsWith("work.")) {
+  if (row.kind === "message" || row.kind === "result") {
+    relevant = !!(
+      await tx.query(
+        "SELECT 1 FROM visible_message WHERE workspace_id=$1 AND id=$2",
+        [row.workspace_id, row.reference_id],
+      )
+    ).rowCount;
+  } else if (row.kind.startsWith("work.")) {
     relevant = !!(
       await tx.query(
         "SELECT 1 FROM active_work WHERE workspace_id=$1 AND id=$2 AND contract_version=$3 AND phase=$4 AND validity='current'",
@@ -285,7 +292,12 @@ async function accessibleDelivery(tx: Tx, id: string) {
   } else if (row.kind === "personal_research") {
     relevant = !!(
       await tx.query(
-        "SELECT 1 FROM personal_research_preference p JOIN personal_research_brief b ON b.work_id=p.work_id AND b.generation=$3 AND b.status='ready' WHERE p.workspace_id=$1 AND p.work_id=$2 AND p.actor_id=$4 AND p.notify AND p.read_at IS NULL",
+        `SELECT 1 FROM personal_research_preference p
+         JOIN research_work w ON w.workspace_id=p.workspace_id AND w.id=p.work_id AND w.requested_by=p.actor_id
+         JOIN personal_research_brief b ON b.work_id=w.id AND b.generation=w.generation
+         JOIN workspace s ON s.id=p.workspace_id AND s.personal_owner_id=p.actor_id
+         WHERE p.workspace_id=$1 AND p.work_id=$2 AND w.generation=$3 AND p.actor_id=$4
+         AND p.notify AND p.read_at IS NULL AND w.status='completed' AND b.status='ready'`,
         [
           row.workspace_id,
           row.reference_id,
@@ -327,6 +339,7 @@ export async function workspaceForPush(
   channel: "web" | "native",
   includeMessage = false,
   includeOccurrence = false,
+  includeResearch = false,
 ) {
   z.uuid().parse(id);
   z.uuid().parse(device);
@@ -346,19 +359,15 @@ export async function workspaceForPush(
     );
     await member(tx, view.row.workspace_id, actor);
     const workspaceId = view.row.workspace_id as string;
+    if (includeResearch && view.row.kind === "personal_research")
+      return { workspaceId, workId: view.row.reference_id as string };
     if (includeOccurrence && view.occurrence)
       return { workspaceId, reminder: view.occurrence };
     if (
       includeMessage &&
       ["message", "result", "followup.chat"].includes(view.row.kind)
-    ) {
-      const original = await tx.query<{ id: string }>(
-        "SELECT id FROM visible_message WHERE workspace_id=$1 AND id=$2",
-        [workspaceId, view.row.reference_id],
-      );
-      if (original.rows[0])
-        return { workspaceId, messageId: original.rows[0].id };
-    }
+    )
+      return { workspaceId, messageId: view.row.reference_id as string };
     return { workspaceId };
   });
 }
@@ -369,6 +378,7 @@ export async function pushDeliveryTarget(
   id: string,
   device: string,
   detailed = false,
+  includeResearch = false,
 ) {
   const target = await workspaceForPush(
     actor,
@@ -378,6 +388,7 @@ export async function pushDeliveryTarget(
     "web",
     detailed,
     detailed,
+    includeResearch,
   );
   if (target.reminder) {
     const query = new URLSearchParams({
@@ -390,6 +401,7 @@ export async function pushDeliveryTarget(
   }
   const query = new URLSearchParams({ workspace: target.workspaceId });
   if (target.messageId) query.set("message", target.messageId);
+  if (target.workId) query.set("research", target.workId);
   return { url: "/?" + query };
 }
 

@@ -10,6 +10,8 @@ function notificationEntry(target: URLSearchParams) {
   const workspace = target.get("workspace") ?? "";
   const message = target.get("message") ?? "";
   if (uuid.test(workspace) && uuid.test(message)) return { message };
+  const research = target.get("research") ?? "";
+  if (uuid.test(workspace) && uuid.test(research)) return { research };
   const workspaceId = target.get("agenda") ?? "";
   const id = target.get("reminder") ?? "";
   const version = target.get("version") ?? "";
@@ -41,9 +43,16 @@ export function safeAccountReturn(raw: string | null | undefined): string {
       ? `/?invite=${encodeURIComponent(invite)}`
       : "/";
   const workspace = url.searchParams.get("workspace");
-  const { reminder, message } = notificationEntry(url.searchParams);
+  const { reminder, message, research } = notificationEntry(url.searchParams);
   if (workspace && uuid.test(workspace))
-    return `/?workspace=${workspace}` + (message ? `&message=${message}` : "");
+    return (
+      `/?workspace=${workspace}` +
+      (message
+        ? `&message=${message}`
+        : research
+          ? `&research=${research}`
+          : "")
+    );
   if (reminder)
     return `/?agenda=${reminder.workspaceId}&reminder=${reminder.id}&version=${reminder.version}&at=${reminder.at}`;
   return "/";

@@ -417,7 +417,15 @@ it("retains one account budget across thread creation and enforces both device c
   const d = ready.out[0];
   expect(
     (await pushDeliveryTarget(a.id, a.session, d.id, d.device_id)).url,
-  ).toContain(w);
+  ).toBe(`/?workspace=${w}`);
+  expect(
+    (await pushDeliveryTarget(a.id, a.session, d.id, d.device_id, true, true))
+      .url,
+  ).toBe(`/?workspace=${w}&research=${ready.id}`);
+  const other = await account();
+  await expect(
+    pushDeliveryTarget(other.id, other.session, d.id, d.device_id, true, true),
+  ).rejects.toThrow("PUSH_DELIVERY_UNAVAILABLE");
   await act(a, {
     action: "research_read",
     workId: ready.id,
@@ -425,6 +433,6 @@ it("retains one account budget across thread creation and enforces both device c
     expectedActorId: a.id,
   });
   await expect(
-    pushDeliveryTarget(a.id, a.session, d.id, d.device_id),
+    pushDeliveryTarget(a.id, a.session, d.id, d.device_id, true, true),
   ).rejects.toThrow("PUSH_DELIVERY_UNAVAILABLE");
 });

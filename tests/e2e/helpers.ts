@@ -1,5 +1,6 @@
 import {
   expect,
+  test,
   type APIResponse,
   type Page,
   type Response,
@@ -357,19 +358,26 @@ export async function navigateWithSession(
     navigate(),
   ]);
   let response = initial;
-  while (response.status() === 429) {
-    const seconds = Number(
-      response.headers()["x-retry-after"] ??
-        response.headers()["retry-after"] ??
-        60,
-    );
+  for (let attempt = 0; response.status() === 429 && attempt < 2; attempt++) {
+    const header =
+      response.headers()["retry-after"] ?? response.headers()["x-retry-after"];
+    const seconds = Number(header);
+    const wait =
+      header && Number.isFinite(seconds)
+        ? Math.max(1, seconds) * 1000
+        : Math.max(1000, Date.parse(header ?? "") - Date.now()) || 60000;
     // The app retries this read itself. Allow the real server's wait without
     // reloading the browser, resending a write, or relaxing UI assertions.
+    const info = test.info();
+    if (info.timeout > 0) info.setTimeout(info.timeout + wait);
     response = await page.waitForResponse(relevantSession, {
-      timeout:
-        (Number.isFinite(seconds) ? Math.max(1, seconds) : 60) * 1000 + 5000,
+      timeout: wait + 5000,
     });
   }
+  expect(
+    response.status(),
+    "Session still rate-limited after two retry windows",
+  ).not.toBe(429);
   return { rateLimited: initial.status() === 429 };
 }
 

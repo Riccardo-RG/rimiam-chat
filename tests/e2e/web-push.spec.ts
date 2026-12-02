@@ -345,4 +345,28 @@ test("distinguishes a local notification preview from the push service result fo
   await expect(panel.getByText(/Ultimo avviso dello spazio/)).toContainText(
     "in coda",
   );
+  await page.context().addCookies([
+    {
+      name: "rimiam-ui-language",
+      value: "en",
+      url: new URL(page.url()).origin,
+    },
+  ]);
+  await page.reload();
+  await page.getByRole("button", { name: "Space notifications" }).click();
+  const english = page.getByRole("dialog");
+  await english
+    .getByRole("button", { name: "Test alert on this device" })
+    .click();
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-preview",
+    "RIMIAM This is a test alert on this device.",
+  );
+  await expect(english.getByText(/Test alert requested/)).toBeVisible();
+  await english
+    .getByText("Check the last send attempt", { exact: true })
+    .click();
+  await expect(english.getByText(/Last space notification/)).toContainText(
+    "queued for sending",
+  );
 });

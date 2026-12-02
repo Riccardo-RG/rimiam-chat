@@ -12,6 +12,7 @@ import 'account_guide.dart';
 import 'attachment_staging.dart';
 import 'profile_photo_codec.dart';
 import 'profile_phone.dart';
+import 'native_push.dart';
 import 'studio_appearance.dart';
 
 typedef ProfileJson = Map<String, dynamic>;
@@ -295,6 +296,18 @@ class _ProfileState extends State<_ProfilePage> with WidgetsBindingObserver {
                     subtitle: SelectableText(row['phone'] as String),
                   ),
               ],
+              if (own)
+                ListTile(
+                  leading: const Icon(Icons.notifications_outlined),
+                  title: Text(uiText(c, 'Notifiche personali')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(c).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          NativePushSettings.personal(api: widget.api),
+                    ),
+                  ),
+                ),
               if (own)
                 ListTile(
                   leading: const Icon(Icons.explore_outlined),

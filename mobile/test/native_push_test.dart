@@ -41,6 +41,11 @@ class TestApi extends RimiamApi {
     String path,
     Map<String, dynamic> body,
   ) async {
+    paths.add(path);
+    if (path == '/api/v1/personal-space') {
+      expect(body, {'expectedActorId': actorId});
+      return {'id': workspace};
+    }
     writes.add(body);
     optedIn = body['operation'] == 'enable';
     return {'enabled': optedIn, 'deviceId': deviceId};
@@ -122,6 +127,7 @@ void main() {
       workspaceId: workspace,
       messageId: message,
       reminder: null,
+      workId: null,
     ));
     expect(api.paths.last, contains('anchor=message'));
     expect(api.paths.last, contains('occurrence=1'));
@@ -137,6 +143,13 @@ void main() {
     ));
     api.target['reminder']['at'] = 'invalid';
     expect(await reg.resolve(address), isNull);
+    api.target = {'workspaceId': workspace, 'workId': delivery};
+    expect((await reg.resolve(address))?.workId, delivery);
+    expect(api.paths.last, contains('research=1'));
+    api.target['messageId'] = message;
+    expect(await reg.resolve(address), null);
+    api.target = {'workspaceId': workspace, 'workId': 'invalid'};
+    expect(await reg.resolve(address), null);
     api.actorId = 'other';
     expect(await reg.resolve(address), null);
     expect((await reg.binding()), isEmpty);
@@ -167,10 +180,16 @@ void main() {
 
       api.configured = false;
       await render();
-      expect(find.textContaining('Il gestore deve'), findsOneWidget);
+      expect(find.textContaining('disattivate sul server'), findsOneWidget);
+      expect(find.text('Apri impostazioni del dispositivo'), findsNothing);
+      expect(native, isEmpty);
       expect(find.text('Attiva per questo spazio'), findsNothing);
       expect(native, isNot(contains('request')));
       api.configured = true;
+      osConfigured = false;
+      await render();
+      expect(find.textContaining('Questa versione'), findsOneWidget);
+      expect(native, isNot(contains('request')));
       osConfigured = true;
       await render();
       await t.tap(find.text('Attiva per questo spazio'));
@@ -178,7 +197,7 @@ void main() {
       expect(find.text('Avvisi attivi per questo spazio.'), findsOneWidget);
       token = 'b' * 64;
       await render();
-      expect(find.text('Attiva per questo spazio'), findsOneWidget);
+      expect(find.text('Riattiva gli avvisi'), findsOneWidget);
       expect(api.writes.length, 1);
       failReading = true;
       await render();
@@ -194,6 +213,42 @@ void main() {
       expect(api.optedIn, isFalse);
     },
   );
+  testWidgets(
+    'il profilo attiva solo i promemoria personali e la ricerca solo il thread scelto',
+    (t) async {
+      await t.pumpWidget(
+        MaterialApp(home: NativePushSettings.personal(api: api)),
+      );
+      await t.pumpAndSettle();
+      expect(api.paths.first, '/api/v1/personal-space');
+      expect(api.paths.last, contains('workspace=$workspace'));
+      allowed = false;
+      await t.tap(find.text('Attiva su questo telefono'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('consenti le notifiche'), findsOneWidget);
+      expect(api.writes, isEmpty);
+      allowed = true;
+      await t.tap(find.text('Attiva su questo telefono'));
+      await t.pumpAndSettle();
+      expect(api.writes.single['workspaceId'], workspace);
+      await t.tap(find.text('Disattiva su questo telefono'));
+      await t.pumpAndSettle();
+      expect(api.writes.last['operation'], 'disable');
+      api.paths.clear();
+      await t.pumpWidget(
+        MaterialApp(
+          home: NativePushSettings.personal(api: api, thread: delivery),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Avvisi per questa conversazione'), findsOneWidget);
+      expect(api.paths.single, contains('workspace=$delivery'));
+      await t.tap(find.text('Attiva su questo telefono'));
+      await t.pumpAndSettle();
+      expect(api.writes.last['workspaceId'], delivery);
+    },
+  );
+
   testWidgets(
     'il tocco risolve il messaggio, riprova dopo un errore temporaneo, scarta una revoca e ignora avvisi di un altro account',
     (t) async {
@@ -224,7 +279,12 @@ void main() {
       api.reject = null;
       await visit();
       expect(opened, [
-        (workspaceId: workspace, messageId: message, reminder: null),
+        (
+          workspaceId: workspace,
+          messageId: message,
+          reminder: null,
+          workId: null,
+        ),
       ]);
       expect(pending, null);
       api.reject = 404;

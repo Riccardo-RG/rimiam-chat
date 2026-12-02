@@ -69,6 +69,7 @@ type Props = {
   state: Snapshot;
   sessionId: string;
   requestedMessage?: string;
+  requestedResearch?: string;
   actor: string;
   busy: boolean;
   aiUnavailable: boolean;
@@ -251,6 +252,7 @@ export function PersonalUtilities({
   state,
   sessionId,
   requestedMessage,
+  requestedResearch,
   actor,
   busy,
   action,
@@ -278,6 +280,9 @@ export function PersonalUtilities({
     state.workspace.revision,
     tab === "chat",
   );
+  const researchMessage = chat.state?.research.find(
+    (item) => item.id === requestedResearch && item.status === "ready",
+  )?.messageId;
   useEffect(() => {
     if (tab !== "chat" && archive !== workspace) navigate(archive, tab);
   }, [archive, workspace, navigate, tab]);
@@ -360,7 +365,7 @@ export function PersonalUtilities({
     ids,
     scroll.onScroll,
     false,
-    requestedMessage,
+    requestedMessage ?? researchMessage,
   );
   useEffect(() => {
     const message =
@@ -714,6 +719,7 @@ export function PersonalUtilities({
                           <PrivateResearchResult
                             key={r.id}
                             item={r}
+                            requested={requestedResearch === r.id}
                             thread={workspace}
                             actor={actor}
                             state={chat.state!}

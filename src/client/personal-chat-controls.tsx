@@ -419,8 +419,13 @@ export function PrivateResearchResult({
   state,
   reload,
   item,
+  requested = false,
   command,
-}: Scope & { item: ChatState["research"][number]; command: Exec }) {
+}: Scope & {
+  item: ChatState["research"][number];
+  requested?: boolean;
+  command: Exec;
+}) {
   const { t: uiText } = useUiLanguage();
   const [opened, setOpened] = useState(false),
     [error, setError] = useState(""),
@@ -432,19 +437,22 @@ export function PrivateResearchResult({
   const el = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!ready) return;
-    let jump = false;
+    let jump = requested;
     try {
       const key = "rimiam-open-research:" + actor + ":" + thread;
-      jump = sessionStorage.getItem(key) === item.id;
-      if (jump) sessionStorage.removeItem(key);
+      if (sessionStorage.getItem(key) === item.id) {
+        jump = true;
+        sessionStorage.removeItem(key);
+      }
     } catch {
       /* Temporary browser storage may be unavailable. */
     }
     if (jump) {
       queueMicrotask(() => setOpened(true));
+      el.current?.querySelector("button")?.focus({ preventScroll: true });
       el.current?.scrollIntoView({ block: "center" });
     }
-  }, [actor, thread, item.id, ready]);
+  }, [actor, thread, item.id, ready, requested]);
   useEffect(() => {
     if (!opened || !ready || item.read) return;
     let active = true;

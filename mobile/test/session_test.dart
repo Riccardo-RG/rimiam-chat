@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,6 +7,27 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/api.dart';
 import '../lib/local_secure_storage.dart';
+
+class PendingConnection implements HttpClient {
+  PendingConnection(this.client);
+  final HttpClient client;
+  final waiting = Completer<void>(), release = Completer<void>();
+  @override
+  set connectionTimeout(Duration? value) => client.connectionTimeout = value;
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) async {
+    if (url.path == '/api/v1/files/pending') {
+      waiting.complete();
+      await release.future;
+    }
+    return client.openUrl(method, url);
+  }
+
+  @override
+  void close({bool force = false}) => client.close(force: force);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   late HttpServer server;
@@ -87,6 +109,23 @@ void main() {
     }
     clients.clear();
     await server.close(force: true);
+  });
+
+  test('a pending request never adopts a newly signed-in account', () async {
+    final connection = PendingConnection(HttpClient());
+    final api = HttpOverrides.runZoned(
+      () => open(),
+      createHttpClient: (_) => connection,
+    );
+    final result = api.getBytes('/api/v1/files/pending');
+    await connection.waiting.future;
+    await api.login('tester@example.test', 'synthetic-password');
+    connection.release.complete();
+    await expectLater(
+      result,
+      throwsA(isA<ApiError>().having((e) => e.status, 'status', 401)),
+    );
+    expect(await api.getBytes('/api/v1/files/ok'), [255, 0, 193]);
   });
 
   test('binary source reads retain auth, refuse redirects and bound a chunked body', () async {

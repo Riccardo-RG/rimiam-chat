@@ -509,6 +509,60 @@ describe("opt-in Web Push boundary", () => {
       deliveries.map((row) => ({ id: row.id, deviceId: recipient.deviceId })),
     );
   });
+  it("withdraws a deleted message from pending delivery and from notifications already submitted", async () => {
+    const t = await setup(),
+      device = await t.enable(),
+      p = transport();
+    const first = await t.say(),
+      second = await t.say(),
+      third = await t.say();
+    const [submitted, pending, untouched] = await t.deliveries();
+    expect([
+      submitted.reference_id,
+      pending.reference_id,
+      untouched.reference_id,
+    ]).toEqual([first.messageId, second.messageId, third.messageId]);
+    await processWebPush(submitted.id, p.sender);
+    for (const messageId of [first.messageId, second.messageId]) {
+      await execute(
+        t.a.id,
+        t.w,
+        randomUUID(),
+        { type: "message.delete", messageId, confirmed: true },
+        t.a.session,
+      );
+    }
+    await processWebPush(pending.id, p.sender);
+    expect(p.calls).toEqual([{ id: submitted.id, deviceId: device.deviceId }]);
+    expect((await t.deliveries()).map((d) => d.status)).toEqual([
+      "submitted",
+      "suppressed",
+      "queued",
+    ]);
+    for (const d of [submitted, pending]) {
+      for (const detailed of [false, true])
+        await expect(
+          pushDeliveryTarget(
+            t.b.id,
+            t.b.session,
+            d.id,
+            device.deviceId,
+            detailed,
+          ),
+        ).rejects.toMatchObject({ code: "PUSH_DELIVERY_UNAVAILABLE" });
+    }
+    await processWebPush(untouched.id, p.sender);
+    expect(p.calls).toHaveLength(2);
+    expect(
+      await pushDeliveryTarget(
+        t.b.id,
+        t.b.session,
+        untouched.id,
+        device.deviceId,
+        true,
+      ),
+    ).toEqual({ url: `/?workspace=${t.w}&message=${third.messageId}` });
+  });
   it.each(["logout", "expiry", "membership", "ineligible", "disable"] as const)(
     "fences a queued push after %s",
     async (reason) => {

@@ -524,7 +524,7 @@ void main() {
         await t.pumpAndSettle();
       }
 
-      await t.tap(find.widgetWithText(ChoiceChip, 'Media'));
+      await t.tap(find.widgetWithText(Tab, 'Media'));
       await t.pumpAndSettle();
       await open();
       await choose('Annulla');
@@ -717,7 +717,7 @@ void main() {
         );
         await t.tap(find.text('Apri raccolta'));
         await t.pumpAndSettle();
-        await t.tap(find.widgetWithText(ChoiceChip, 'Media'));
+        await t.tap(find.widgetWithText(Tab, 'Media'));
         await t.pumpAndSettle();
         expect(find.text('verbale.txt'), findsNothing);
         expect(find.text('schermata.png'), findsOneWidget);
@@ -728,10 +728,12 @@ void main() {
         await t.pageBack();
         await t.pumpAndSettle();
         expect(
-          t
-              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Media'))
-              .selected,
-          isTrue,
+          DefaultTabController.of(t.element(find.byType(TabBar))).index,
+          collectionTabs.indexOf('Media'),
+        );
+        expect(
+          t.getSize(find.widgetWithText(Tab, 'Media')).height,
+          greaterThanOrEqualTo(48),
         );
         await t.tap(find.bySemanticsLabel(RegExp('Apri schermata.png')));
         await t.pumpAndSettle();

@@ -46,6 +46,7 @@ export const nativePushReceipt = z.object({
 });
 export const nativePushTarget = z.object({
   workspaceId: z.uuid(),
+  workId: z.uuid().optional(),
   messageId: z.uuid().optional(),
   reminder: z
     .object({

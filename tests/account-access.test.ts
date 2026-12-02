@@ -81,6 +81,7 @@ it("preserves only valid notification targets across a local sign-in return", ()
   const id = crypto.randomUUID();
   for (const url of [
     `/?workspace=${workspace}&message=${id}`,
+    `/?workspace=${workspace}&research=${id}`,
     `/?agenda=${workspace}&reminder=${id}&version=2&at=1893456000000`,
   ]) {
     const search =

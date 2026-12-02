@@ -12,6 +12,77 @@ test.use({
   },
 });
 
+test("a private research notice opens only its original ready result", async ({
+  page,
+}) => {
+  await register(
+    page,
+    "Elena",
+    "research-notice-" + crypto.randomUUID() + "@example.test",
+  );
+  const headers = { Origin: new URL(page.url()).origin };
+  const { user } = await (
+    await page.request.get("/api/auth/get-session")
+  ).json();
+  const thread = crypto.randomUUID();
+  const created = await page.request.post("/api/v1/personal-chats", {
+    headers,
+    data: { action: "new", thread, expectedActorId: user.id },
+  });
+  expect(created.ok(), await created.text()).toBe(true);
+  async function research(query: string) {
+    const r = await page.request.post(`/api/v1/workspaces/${thread}/commands`, {
+      headers,
+      data: {
+        commandId: crypto.randomUUID(),
+        command: {
+          type: "research.private_request",
+          query,
+          discloseQuery: true,
+          analyzeExcerpts: true,
+          notify: true,
+        },
+      },
+    });
+    expect(r.ok(), await r.text()).toBe(true);
+    return (await r.json()).result.workId as string;
+  }
+  const selected = await research("Verifica dei preventivi iniziali");
+  const other = await research("Alternative per organizzare il lancio");
+  async function results(): Promise<
+    { id: string; status: string; messageId: string; read: boolean }[]
+  > {
+    const response = await page.request.get(
+      "/api/v1/personal-chats?thread=" + thread,
+    );
+    expect(response.ok(), await response.text()).toBe(true);
+    return (await response.json()).research;
+  }
+  await expect
+    .poll(
+      async () => (await results()).filter((r) => r.status === "ready").length,
+    )
+    .toBe(2);
+  const ready = await results();
+  await openWithSession(page, `/?workspace=${thread}&research=${selected}`);
+  const exact = page.locator(
+    "#source-" + ready.find((r) => r.id === selected)!.messageId,
+  );
+  const sibling = page.locator(
+    "#source-" + ready.find((r) => r.id === other)!.messageId,
+  );
+  const opened = exact.getByRole("button", { name: /Chiudi risultato/ });
+  await expect(opened).toBeVisible();
+  await expect(opened).toBeFocused();
+  await expect(opened).toBeInViewport();
+  await expect(
+    sibling.getByRole("button", { name: /Apri risultato/ }),
+  ).toHaveAttribute("aria-expanded", "false");
+  await expect
+    .poll(async () => (await results()).filter((r) => r.read).map((r) => r.id))
+    .toEqual([selected]);
+});
+
 test("a notification opens its original message or the exact group or personal reminder", async ({
   page,
 }) => {

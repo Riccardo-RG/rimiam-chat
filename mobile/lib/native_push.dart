@@ -26,6 +26,7 @@ typedef PushDestination = ({
   String workspaceId,
   String? messageId,
   ReminderOccurrence? reminder,
+  String? workId,
 });
 
 PushAddress? notificationAddress(Object? value) {
@@ -173,6 +174,7 @@ class PushRegistration {
           'device': address.deviceId,
           'anchor': 'message',
           'occurrence': '1',
+          'research': '1',
         },
       ).toString(),
     );
@@ -182,10 +184,15 @@ class PushRegistration {
         !_uuid.hasMatch(workspace) ||
         (message != null && (message is! String || !_uuid.hasMatch(message))))
       return null;
+    final workId = result['workId'];
+    if (workId != null &&
+        (workId is! String || !_uuid.hasMatch(workId) || message != null)) {
+      return null;
+    }
     ReminderOccurrence? reminder;
     final raw = result['reminder'];
     if (raw != null) {
-      if (raw is! Map || message != null) return null;
+      if (raw is! Map || message != null || workId != null) return null;
       final id = raw['id'], version = raw['version'], when = raw['at'];
       final at = when is String ? DateTime.tryParse(when) : null;
       if (id is! String ||
@@ -201,6 +208,7 @@ class PushRegistration {
       workspaceId: workspace,
       messageId: message as String?,
       reminder: reminder,
+      workId: workId as String?,
     );
   }
 }

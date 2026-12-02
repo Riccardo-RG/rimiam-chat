@@ -18,6 +18,8 @@ import {
 } from "../src/server/native-push-provider";
 import { processWebPush, pushDeliveryTarget } from "../src/server/web-push";
 import { processFollowup } from "../src/server/tasks-worker";
+import { processResearch } from "../src/server/research";
+import { processPersonalBrief } from "../src/server/personal-research";
 
 const keys = generateKeyPairSync("ec", { namedCurve: "P-256" }),
   rsa = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -191,6 +193,19 @@ it("binds local native opt-ins to the authenticated session, keeps repeated cons
     pushDeliveryTarget(recipient.id, session, queued.id, deviceId),
   ).rejects.toMatchObject({ code: "PUSH_DELIVERY_UNAVAILABLE" });
   await send();
+  const withdrawn = await delivery();
+  const withdraw = (messageId: string) =>
+    call("workspaces/" + space + "/commands", writer.token, {
+      commandId: randomUUID(),
+      command: { type: "message.delete", messageId, confirmed: true },
+    });
+  expect((await withdraw(withdrawn.reference_id)).status).toBe(200);
+  await processWebPush(withdrawn.id, { send: web }, sender);
+  expect((await delivery()).status).toBe("suppressed");
+  expect(sender).toHaveBeenCalledTimes(1);
+  expect((await withdraw(queued.reference_id)).status).toBe(200);
+  expect((await call(anchored, recipient.token)).status).toBe(404);
+  await send();
   expect(
     (
       await call("native/push", recipient.token, {
@@ -206,6 +221,84 @@ it("binds local native opt-ins to the authenticated session, keeps repeated cons
   expect(sender).toHaveBeenCalledTimes(1);
   expect((await call(target, recipient.token)).status).toBe(404);
   expect((await call(anchored, recipient.token)).status).toBe(404);
+});
+it("resolves only the bound owner's unread personal research and keeps provider payloads opaque", async () => {
+  const thread = randomUUID();
+  expect(
+    (
+      await call("personal-chats", recipient.token, {
+        action: "new",
+        thread,
+        expectedActorId: recipient.id,
+      })
+    ).status,
+  ).toBe(200);
+  const enable = await call("native/push", recipient.token, {
+    operation: "enable",
+    workspaceId: thread,
+    consent: true,
+    installation: randomUUID(),
+    subscription: {
+      provider: "apns",
+      token:
+        randomUUID().replaceAll("-", "") + randomUUID().replaceAll("-", ""),
+    },
+  });
+  expect(enable.status).toBe(200);
+  const { deviceId } = await enable.json();
+  const requested = await call(
+    "workspaces/" + thread + "/commands",
+    recipient.token,
+    {
+      commandId: randomUUID(),
+      command: {
+        type: "research.private_request",
+        query: "Verifica dei preventivi",
+        notify: true,
+        discloseQuery: true,
+        analyzeExcerpts: true,
+      },
+    },
+  );
+  expect(requested.status).toBe(200);
+  const {
+    result: { workId },
+  } = await requested.json();
+  await processResearch(workId, { name: "test", search: async () => [] });
+  await processPersonalBrief(thread, workId, 1);
+  const {
+    rows: [notice],
+  } = await pool.query(
+    "SELECT id FROM web_push_delivery WHERE device_id=$1 AND reference_id=$2",
+    [deviceId, workId],
+  );
+  const target = `native/push/target?id=${notice.id}&device=${deviceId}`;
+  const sender = vi.fn(async () => undefined);
+  await processWebPush(notice.id, undefined, sender);
+  expect(sender).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+    id: notice.id,
+    deviceId,
+  });
+  expect(await (await call(target, recipient.token)).json()).toEqual({
+    workspaceId: thread,
+  });
+  expect(
+    await (await call(target + "&research=1", recipient.token)).json(),
+  ).toEqual({ workspaceId: thread, workId });
+  expect((await call(target + "&research=1", writer.token)).status).toBe(404);
+  expect(
+    (
+      await call("personal-chats", recipient.token, {
+        action: "research_read",
+        expectedActorId: recipient.id,
+        thread,
+        workId,
+      })
+    ).status,
+  ).toBe(200);
+  expect((await call(target + "&research=1", recipient.token)).status).toBe(
+    404,
+  );
 });
 it("opens the exact delivered reminder occurrence for the bound visible participant", async () => {
   const space = (await createWorkspace(recipient.id, "Reminders", randomUUID()))

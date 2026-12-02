@@ -87,7 +87,7 @@ describe("notification service worker with persistent IndexedDB", () => {
       },
     });
     expect(w.fetch).toHaveBeenCalledWith(
-      `/api/web-push/deliveries/${payload.id}?device=${binding.device}&detail=1`,
+      `/api/web-push/deliveries/${payload.id}?device=${binding.device}&detail=1&research=1`,
       { credentials: "include", cache: "no-store", redirect: "error" },
     );
     const restarted = worker(w.database);
@@ -186,6 +186,7 @@ describe("notification service worker with persistent IndexedDB", () => {
     const notification = { close: vi.fn(), data: w.shown[0].options.data };
     for (const url of [
       `/?workspace=${randomUUID()}&message=${randomUUID()}`,
+      `/?workspace=${randomUUID()}&research=${randomUUID()}`,
       `/?agenda=${randomUUID()}&reminder=${randomUUID()}&version=2&at=1893456000000`,
     ]) {
       w.fetch.mockResolvedValueOnce(Response.json({ url }));
@@ -200,7 +201,7 @@ describe("notification service worker with persistent IndexedDB", () => {
       }),
     );
     await w.dispatch("notificationclick", { notification });
-    expect(w.openWindow).toHaveBeenCalledTimes(2);
+    expect(w.openWindow).toHaveBeenCalledTimes(3);
   });
   it("requires a same-origin message and an exact expected binding for changes", async () => {
     const w = worker(),

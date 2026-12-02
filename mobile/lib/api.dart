@@ -145,11 +145,14 @@ class RimiamApi {
         url.hasFragment) {
       throw ArgumentError('Percorso non autorizzato');
     }
+    // A socket may open after sign-out or a new sign-in. Keep this request
+    // bound to the session that initiated it.
+    final token = _token;
     final req = await _http.openUrl(method, url);
     req.followRedirects = false;
     req.headers.set(HttpHeaders.acceptHeader, accept);
-    if (_token != null)
-      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $_token');
+    if (token != null)
+      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
     if (body != null) {
       req.headers.contentType = ContentType.json;
       req.write(jsonEncode(body));

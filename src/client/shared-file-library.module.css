@@ -206,12 +206,46 @@
   gap: 0.6rem;
 }
 .tabs {
+  flex-wrap: nowrap;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-x: auto;
   border-bottom: 1px solid var(--line);
   margin-block: 1rem 0.7rem;
 }
+.tabs button {
+  appearance: none;
+  position: relative;
+  flex: none;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding: 0.45rem 0.5rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+.tabs button:focus-visible {
+  outline-offset: -3px;
+}
+.tabs button:hover {
+  color: var(--ink);
+  box-shadow: none;
+}
 .tabs button[aria-pressed="true"] {
-  border-bottom: 2px solid var(--graphite-ink, var(--accent));
-  color: var(--graphite-ink, var(--ink));
+  color: var(--navigation-ink);
+  font-weight: 650;
+}
+.tabs button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 1px;
+  margin-inline: auto;
+  inline-size: 1.25rem;
+  border-block-end: 2px solid currentColor;
 }
 .filters label {
   flex: 1 1 8rem;

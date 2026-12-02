@@ -151,6 +151,7 @@ export async function nativePushRequest(
       "native",
       url.searchParams.get("anchor") === "message",
       url.searchParams.get("occurrence") === "1",
+      url.searchParams.get("research") === "1",
     );
   }
   if (request.method === "POST") {

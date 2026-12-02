@@ -188,18 +188,35 @@ class _EntryState extends State<Entry> {
         key: ValueKey((api.origin, api.actorId)),
         api: api,
         onOpen: (target) {
-          unawaited(
-            visit(
-              target.reminder != null
-                  ? AgendaPage(api: api, initialReminder: target.reminder)
-                  : WorkspaceJourney(
-                      api: api,
-                      workspaceId: target.workspaceId,
-                      workspaceName: 'Spazio',
-                      initialMessageId: target.messageId,
-                    ),
-            ),
-          );
+          final work = target.workId;
+          if (work != null) {
+            unawaited(
+              visit(
+                personalPage(
+                  PersonalSection.emme,
+                  PersonalChatPage(
+                    api: api,
+                    research: (thread: target.workspaceId, workId: work),
+                  ),
+                ),
+              ),
+            );
+          } else if (target.reminder != null) {
+            unawaited(
+              visit(AgendaPage(api: api, initialReminder: target.reminder)),
+            );
+          } else {
+            unawaited(
+              visit(
+                WorkspaceJourney(
+                  api: api,
+                  workspaceId: target.workspaceId,
+                  workspaceName: 'Spazio',
+                  initialMessageId: target.messageId,
+                ),
+              ),
+            );
+          }
         },
         child: personalPage(
           PersonalSection.home,

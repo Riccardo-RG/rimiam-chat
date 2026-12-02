@@ -536,7 +536,6 @@ export function SharedFileLibrary(props: Props) {
         {libraryTabs.map((label) => (
           <button
             type="button"
-            className="quiet"
             key={label}
             aria-pressed={label === tab}
             onClick={() => setTab(label)}

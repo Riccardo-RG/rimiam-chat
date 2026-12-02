@@ -405,8 +405,7 @@ export function WorkspacePushPrompt({
   );
 }
 function PushSettings({ workspaceId, actor, sessionId }: PushSettingsProps) {
-  const { locale: uiLocale } = useUiLanguage();
-  const { t: uiText } = useUiLanguage();
+  const { locale: uiLocale, t: uiText } = useUiLanguage();
   const [preference, setPreference] = useState<Preference | null>(null);
   const availability = useAvailability();
   const [busy, setBusy] = useState(false),
@@ -590,7 +589,7 @@ function PushSettings({ workspaceId, actor, sessionId }: PushSettingsProps) {
       )
         throw new Error("AUTH_CONTEXT_CHANGED");
       await reg.showNotification("RIMIAM", {
-        body: "Questa è la prova degli avvisi su questo dispositivo.",
+        body: uiText("Questa è la prova degli avvisi su questo dispositivo."),
         icon: "/icons/rimiam-192.png",
         tag: "rimiam-local-preview",
       });
@@ -714,7 +713,7 @@ function PushSettings({ workspaceId, actor, sessionId }: PushSettingsProps) {
           >
             {uiText("Prova avviso sul dispositivo")}
           </button>
-          {preview && <p role="status">{preview}</p>}
+          {preview && <p role="status">{uiText(preview)}</p>}
         </>
       )}
       {preference?.configured && preference.optedIn && (
@@ -729,7 +728,7 @@ function PushSettings({ workspaceId, actor, sessionId }: PushSettingsProps) {
                       uiLocale,
                     ),
                   ),
-                  String(deliveryStatus[preference.lastDelivery.status]),
+                  uiText(deliveryStatus[preference.lastDelivery.status]),
                 )
               : uiText(
                   "Nessun avviso in questa iscrizione. Chiedi a un’altra persona di scrivere nello spazio, poi aggiorna il controllo.",

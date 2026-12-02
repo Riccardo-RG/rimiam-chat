@@ -14,6 +14,60 @@ test.use({
   },
 });
 
+test("collection categories stay flat and keyboard-accessible on a wide or narrow screen", async ({
+  page,
+}, info) => {
+  await register(
+    page,
+    "Ada",
+    "library-tabs-" + crypto.randomUUID() + "@example.test",
+  );
+  await page
+    .getByRole("region", { name: "Personale", exact: true })
+    .getByRole("button", { name: "Documenti", exact: true })
+    .click();
+  const categories = page.getByRole("navigation", { name: "Raccoglitore" });
+  const media = categories.getByRole("button", { name: "Media", exact: true });
+  const links = categories.getByRole("button", {
+    name: "Collegamenti",
+    exact: true,
+  });
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: width === 1280 ? 800 : 700 });
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await media.click();
+      await expect(media).toHaveAttribute("aria-pressed", "true");
+      await expect(categories.locator("[aria-pressed=true]")).toHaveCount(1);
+      await expect(media).toHaveCSS("border-bottom-width", "0px");
+      await expect(media).toHaveCSS("border-radius", "0px");
+      await expect(media).toHaveCSS("box-shadow", "none");
+      const marker = await media.evaluate((button) => {
+        const line = getComputedStyle(button, "::after");
+        return {
+          height: button.getBoundingClientRect().height,
+          width: parseFloat(line.width),
+          buttonWidth: button.clientWidth,
+          thickness: line.borderBottomWidth,
+        };
+      });
+      expect(marker.height).toBeGreaterThanOrEqual(44);
+      expect(marker.width).toBeGreaterThan(0);
+      expect(marker.width).toBeLessThan(marker.buttonWidth);
+      expect(marker.thickness).toBe("2px");
+      await categories.screenshot({
+        path: info.outputPath(`categories-${width}-${colorScheme}.png`),
+      });
+      await media.press("Tab");
+      await expect(links).toBeFocused();
+      await expect(links).toHaveCSS("outline-style", "solid");
+      await links.press("Enter");
+      await expect(links).toHaveAttribute("aria-pressed", "true");
+      await expect(media).toHaveAttribute("aria-pressed", "false");
+    }
+  }
+});
+
 test("the document library shares files and pages and keeps unsent input when expanded", async ({
   page,
   browserName,

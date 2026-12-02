@@ -15,6 +15,7 @@ export async function GET(
       (await params).id,
       query.get("device") ?? "",
       query.get("detail") === "1",
+      query.get("research") === "1",
     );
     return { ...destination, locale: (await pageLanguage()).initialLocale };
   });

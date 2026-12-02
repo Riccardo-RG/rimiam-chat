@@ -5,7 +5,7 @@ const idPattern = uuid.source.slice(1, -1);
 const destinationPath = new RegExp(
   "^/\\?(?:workspace=" +
     idPattern +
-    "(?:&message=" +
+    "(?:&(?:message|research)=" +
     idPattern +
     ")?|agenda=" +
     idPattern +
@@ -110,7 +110,7 @@ function same(a, b) {
 async function target(data, current) {
   if (!current || current.device !== data.deviceId) return null;
   const response = await fetch(
-    `/api/web-push/deliveries/${data.id}?device=${data.deviceId}&detail=1`,
+    `/api/web-push/deliveries/${data.id}?device=${data.deviceId}&detail=1&research=1`,
     {
       credentials: "include",
       cache: "no-store",

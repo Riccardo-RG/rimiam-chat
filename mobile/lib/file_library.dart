@@ -841,21 +841,39 @@ class _FileLibraryState extends State<FileLibrary> with WidgetsBindingObserver {
                             if (_ack.isNotEmpty)
                               Semantics(liveRegion: true, child: Text(_ack)),
                             if (_special.isEmpty)
-                              SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: Row(
-                                  children: [
-                                    for (final t in collectionTabs)
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                          right: 6,
-                                        ),
-                                        child: ChoiceChip(
-                                          selected: _tab == t,
-                                          showCheckmark: false,
-                                          label: Text(t),
-                                          onSelected: (_) => _tabTo(t),
-                                        ),
+                              DefaultTabController(
+                                length: collectionTabs.length,
+                                initialIndex: collectionTabs.indexOf(_tab),
+                                child: TabBar(
+                                  isScrollable: true,
+                                  tabAlignment: TabAlignment.start,
+                                  dividerHeight: 0,
+                                  labelPadding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  labelColor: Theme.of(context)
+                                      .colorScheme
+                                      .primary,
+                                  unselectedLabelColor: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                  labelStyle: Theme.of(context)
+                                      .textTheme
+                                      .labelLarge
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                  unselectedLabelStyle: Theme.of(context)
+                                      .textTheme
+                                      .labelLarge
+                                      ?.copyWith(fontWeight: FontWeight.w500),
+                                  indicator: _CategoryUnderline(
+                                    Theme.of(context).colorScheme.primary,
+                                  ),
+                                  onTap: (i) => _tabTo(collectionTabs[i]),
+                                  tabs: [
+                                    for (final category in collectionTabs)
+                                      Tab(
+                                        height: 48,
+                                        text: uiText(context, category),
                                       ),
                                   ],
                                 ),
@@ -965,6 +983,31 @@ class _FileLibraryState extends State<FileLibrary> with WidgetsBindingObserver {
                 ),
               ),
       ),
+    );
+  }
+}
+
+/// Keep the mark the same width for short and translated labels. The native
+/// tab bar still handles horizontal scrolling, focus, selection and animation.
+class _CategoryUnderline extends Decoration {
+  const _CategoryUnderline(this.color);
+  final Color color;
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
+      _UnderlinePainter(color);
+}
+
+class _UnderlinePainter extends BoxPainter {
+  _UnderlinePainter(Color color) : paintColor = Paint()..color = color;
+  final Paint paintColor;
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final size = configuration.size!;
+    final center = offset + Offset(size.width / 2, size.height - 2);
+    final rect = Rect.fromCenter(center: center, width: 22, height: 2);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, const Radius.circular(1)),
+      paintColor,
     );
   }
 }

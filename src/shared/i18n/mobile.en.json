@@ -728,5 +728,15 @@
   "{0} · A {1}": "{0} · To {1}",
   "{0} · Termina": "{0} · End",
   "{0} · {1} tentativi": "{0} · {1} attempts",
-  "{0} è temporaneamente indisponibile. Il messaggio è salvo.": "{0} is temporarily unavailable. Your message is saved."
+  "{0} è temporaneamente indisponibile. Il messaggio è salvo.": "{0} is temporarily unavailable. Your message is saved.",
+  "Attiva su questo telefono": "Turn on for this phone",
+  "Avvisi attivi su questo telefono.": "Notifications are on for this phone.",
+  "Avvisi per questa conversazione": "Notifications for this conversation",
+  "Disattiva su questo telefono": "Turn off for this phone",
+  "La registrazione del telefono è cambiata. Conferma per ricevere di nuovo gli avvisi.": "Your phone’s registration has changed. Confirm to receive notifications again.",
+  "Le notifiche per questo sistema sono disattivate sul server.": "Notifications for this platform are turned off on the server.",
+  "Questa versione dell’app non include le notifiche per il telefono.": "This app build does not support phone notifications.",
+  "Riattiva gli avvisi": "Turn notifications back on",
+  "Ricevi su questo telefono gli avvisi dei tuoi promemoria personali.": "Get alerts for your personal reminders on this phone.",
+  "Ricevi un avviso per le ricerche di questa conversazione quando scegli «Avvisami».": "Get an alert for research in this conversation when you choose “Notify me”."
 }

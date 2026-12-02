@@ -1,6 +1,26 @@
 import { expect, test } from "@playwright/test";
 import { openWithSession, testAccountMail } from "./helpers";
 
+test("the session helper reserves only a requested rate-limit wait", async ({
+  page,
+}, info) => {
+  const initial = info.timeout;
+  await page.route(
+    "**/api/auth/get-session",
+    (route) =>
+      route.fulfill({
+        status: 429,
+        headers: { "Retry-After": "1" },
+        json: { code: "TOO_MANY_REQUESTS" },
+      }),
+    { times: 1 },
+  );
+  expect(await openWithSession(page, "/")).toEqual({ rateLimited: true });
+  expect(info.timeout).toBe(initial + 1000);
+  expect(await openWithSession(page, "/")).toEqual({ rateLimited: false });
+  expect(info.timeout).toBe(initial + 1000);
+});
+
 test("a confirmed registration stays visible while a limited session read recovers, without resubmitting", async ({
   page,
 }) => {

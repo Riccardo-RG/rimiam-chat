@@ -472,6 +472,9 @@ function WorkspaceApp({
   const [notificationReminder, setNotificationReminder] = useState(
     entry.reminder,
   );
+  const [notificationResearch, setNotificationResearch] = useState(
+    entry.research,
+  );
   const [creatingSpace, setCreatingSpace] = useState(false);
   const draftKey = "rimiam-draft:" + session?.session.id + ":" + workspaceId;
   const [panel, setPanelState] = useState(() => {
@@ -1313,6 +1316,7 @@ function WorkspaceApp({
   function choose(w: string, utility?: PersonalTab) {
     closeGuide();
     setNotificationReminder(undefined);
+    setNotificationResearch(undefined);
     setAgendaPage(false);
     setAgendaTarget(null);
     setCreatingSpace(false);
@@ -1820,6 +1824,9 @@ function WorkspaceApp({
           state={snapshot}
           sessionId={session.session.id}
           requestedMessage={requestedSource?.id}
+          requestedResearch={
+            entry.workspace === workspaceId ? notificationResearch : undefined
+          }
           actor={session.user.id}
           busy={busy}
           action={action}

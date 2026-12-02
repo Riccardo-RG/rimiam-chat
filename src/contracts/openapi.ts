@@ -645,13 +645,26 @@ export const openAPI = {
     },
     "/native/push/target": {
       get: {
-        ...operation(
-          "NativePushTarget",
-          undefined,
-          ["id", "device"].map((k) =>
+        ...operation("NativePushTarget", undefined, [
+          ...["id", "device"].map((k) =>
             parameter(k, "query", true, { type: "string", format: "uuid" }),
           ),
-        ),
+          parameter("anchor", "query", false, {
+            type: "string",
+            enum: ["message"],
+          }),
+          parameter("occurrence", "query", false, {
+            type: "string",
+            enum: ["1"],
+          }),
+          parameter(
+            "research",
+            "query",
+            false,
+            { type: "string", enum: ["1"] },
+            "Resolve the exact ready, unread personal research result.",
+          ),
+        ]),
         security: [{ nativeSession: [] }],
       },
     },

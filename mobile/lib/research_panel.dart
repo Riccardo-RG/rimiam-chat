@@ -175,6 +175,19 @@ extension _ResearchPanel on _WorkState {
                 : uiText(context, 'Nuova ricerca'),
           ),
         ),
+      if (private)
+        TextButton.icon(
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => NativePushSettings.personal(
+                api: widget.api,
+                thread: widget.workspaceId,
+              ),
+            ),
+          ),
+          icon: const Icon(Icons.notifications_outlined),
+          label: Text(uiText(context, 'Avvisi per questa conversazione')),
+        ),
       if (results.isEmpty)
         Text(
           private
