@@ -232,6 +232,8 @@ export interface Snapshot extends ArtifactSnapshot {
     taskOffer?: TaskOffer | null;
     reminder?: ReminderLineData | null;
     citation_source_ids: string[];
+    deleted?: boolean;
+    quoteDeleted?: boolean;
     reply_to_source_id: string | null;
     quoteMessageId?: string | null;
     consultationReferences?: import("./private-consultation.ts").ConsultationRef[];

@@ -14,6 +14,7 @@ import 'chat_journal.dart';
 import 'direct_recap.dart';
 import 'direct_view.dart';
 import 'journey.dart';
+import 'message_deletion.dart';
 import 'workspace_creation.dart';
 import 'timeline_visibility.dart';
 
@@ -45,6 +46,7 @@ class _DirectConversationState extends State<DirectConversation>
   Map<String, dynamic>? _view;
   List<Map<String, dynamic>> _messages = const [];
   Map<String, Map<String, dynamic>> _byId = {};
+  final _deleting = <String>{}, _removed = <String>{};
   String? _pivotId, _lastAnchor;
   bool _away = false, _alignBottom = true, _restoring = false;
   bool _initial = true,
@@ -208,6 +210,7 @@ class _DirectConversationState extends State<DirectConversation>
   Future<void> _send() async {
     final j = _journal;
     if (j == null || j.sending || !_current) return;
+    if (j.pending == null && _deleted(_byId[j.quoteId])) return;
     try {
       await j.submit(
         widget.api,
@@ -316,6 +319,63 @@ class _DirectConversationState extends State<DirectConversation>
     }
   }
 
+  bool _deleted(Map<String, dynamic>? message) =>
+      message != null &&
+      (message['deleted'] == true || _removed.contains(message['id']));
+
+  void _reply(String id) {
+    if (!_current || _journal?.ready != true || _deleted(_byId[id])) return;
+    _journal!.quote(id);
+    _focus.requestFocus();
+  }
+
+  Future<void> _delete(String id) async {
+    final epoch = _epoch;
+    bool allowed() =>
+        _current &&
+        epoch == _epoch &&
+        _byId[id]?['authorId'] == _actor &&
+        !_deleted(_byId[id]);
+    if (!allowed() || !_deleting.add(id)) return;
+    try {
+      final confirm = await confirmMessageDeletion(
+        context,
+        conversation: _view!['peer']['name'] as String,
+        direct: true,
+        hasAttachments: (_byId[id]!['files'] as List).isNotEmpty,
+      );
+      if (!confirm || !allowed()) return;
+      final result = await widget.api.post(directPath(widget.id), {
+        'expectedActorId': _actor,
+        'type': 'delete',
+        'messageId': id,
+        'confirmed': true,
+      });
+      if (result['messageId'] != id)
+        throw const FormatException('Messaggio inatteso');
+      if (mounted && _epoch == epoch && widget.api.actorId == _actor) {
+        setState(() => _removed.add(id));
+      }
+    } catch (e) {
+      if (mounted && _epoch == epoch && widget.api.actorId == _actor) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              uiText(
+                context,
+                'Impossibile verificare l’eliminazione. Controlla la chat e riprova.',
+              ),
+            ),
+          ),
+        );
+      }
+    } finally {
+      _deleting.remove(id);
+    }
+    if (mounted && _epoch == epoch && widget.api.actorId == _actor)
+      await _load();
+  }
+
   Widget _row(Map<String, dynamic> m) {
     final id = m['id'] as String;
     final original = _byId[m['quoteId']];
@@ -345,38 +405,75 @@ class _DirectConversationState extends State<DirectConversation>
                     ),
                     style: Theme.of(rowContext).textTheme.labelSmall,
                   ),
-                  IconButton(
-                    tooltip: uiText(rowContext, 'Rispondi a {0}', [m['name']]),
-                    icon: const Icon(Icons.reply, size: 18),
-                    onPressed: _journal?.ready != true
-                        ? null
-                        : () {
-                            _journal!.quote(id);
-                            _focus.requestFocus();
-                          },
-                  ),
+                  if (!_deleted(m) && m['authorId'] == _actor)
+                    PopupMenuButton<String>(
+                      key: ValueKey('message-actions-$id'),
+                      tooltip: uiText(
+                        rowContext,
+                        'Azioni sul messaggio di {0}',
+                        [m['name']],
+                      ),
+                      icon: const Icon(Icons.more_horiz, size: 20),
+                      onSelected: (action) {
+                        if (action == 'reply') _reply(id);
+                        if (action == 'delete') _delete(id);
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'reply',
+                          enabled: _journal?.ready == true,
+                          child: Text(uiText(rowContext, 'Rispondi')),
+                        ),
+                        PopupMenuItem(
+                          value: 'delete',
+                          enabled: !_deleting.contains(id),
+                          child: Text(
+                            uiText(rowContext, 'Elimina per tutti'),
+                            style: TextStyle(
+                              color: Theme.of(rowContext).colorScheme.error,
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  else if (!_deleted(m))
+                    IconButton(
+                      tooltip: uiText(rowContext, 'Rispondi a {0}', [
+                        m['name'],
+                      ]),
+                      icon: const Icon(Icons.reply, size: 18),
+                      onPressed: _journal?.ready != true
+                          ? null
+                          : () => _reply(id),
+                    ),
                 ],
               ),
-              if (original != null)
-                TextButton.icon(
-                  onPressed: () => _jump(original['id'] as String),
-                  icon: const Icon(Icons.format_quote, size: 16),
-                  label: Text(
-                    '${original['name']} · ${original['text']}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+              if (_deleted(m))
+                const DeletedMessage()
+              else ...[
+                if (original != null)
+                  TextButton.icon(
+                    onPressed: () => _jump(original['id'] as String),
+                    icon: const Icon(Icons.format_quote, size: 16),
+                    label: Text(
+                      '${original['name']} · ${m['quoteDeleted'] == true || _deleted(original) ? uiText(context, 'Messaggio eliminato') : original['text']}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  )
+                else if (m['quoteDeleted'] == true)
+                  const DeletedMessage(),
+                if ((m['text'] as String).isNotEmpty) Text(m['text'] as String),
+                for (final f in m['files'] as List)
+                  ReceivedAttachment(
+                    api: widget.api,
+                    path:
+                        '${directPath(widget.id)}/files/${Uri.encodeComponent(f['id'] as String)}',
+                    filename: f['filename'] as String,
+                    mediaType: f['type'] as String?,
+                    onMessage: () => _jump(id),
                   ),
-                ),
-              if ((m['text'] as String).isNotEmpty) Text(m['text'] as String),
-              for (final f in m['files'] as List)
-                ReceivedAttachment(
-                  api: widget.api,
-                  path:
-                      '${directPath(widget.id)}/files/${Uri.encodeComponent(f['id'] as String)}',
-                  filename: f['filename'] as String,
-                  mediaType: f['type'] as String?,
-                  onMessage: () => _jump(id),
-                ),
+              ],
             ],
           ),
         );
@@ -551,7 +648,9 @@ class _DirectConversationState extends State<DirectConversation>
                           const Icon(Icons.format_quote, size: 18),
                           Expanded(
                             child: Text(
-                              '${quote['name']} · ${quote['text']}',
+                              _deleted(quote)
+                                  ? uiText(context, 'Messaggio eliminato')
+                                  : '${quote['name']} · ${quote['text']}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -641,6 +740,7 @@ class _DirectConversationState extends State<DirectConversation>
                                   onPressed:
                                       j.sending ||
                                           j.pending != null ||
+                                          _deleted(quote) ||
                                           (value.text.trim().isEmpty &&
                                               j.files.isEmpty) ||
                                           value.text.trim().length > 12000

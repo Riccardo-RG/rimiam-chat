@@ -27,7 +27,7 @@ const inspectableSources = `(
    d.kind,d.title,d.url,CASE WHEN v.withdrawn THEN 'File ritirato da chi lo ha condiviso.' ELSE d.qualification||' Testo del file non disponibile.' END AS qualification,
    d.document_id,d.document_version,d.content_hash
  FROM external_source d LEFT JOIN document_visibility v ON (v.workspace_id,v.source_id)=(d.workspace_id,d.id)
- WHERE d.kind='document' AND NOT EXISTS (
+ WHERE d.kind='document' AND NOT EXISTS (SELECT 1 FROM deleted_message_file f WHERE (f.workspace_id,f.source_id)=(d.workspace_id,d.id)) AND NOT EXISTS (
    SELECT 1 FROM workspace_source published WHERE published.workspace_id=d.workspace_id AND published.id=d.id)
 )`;
 

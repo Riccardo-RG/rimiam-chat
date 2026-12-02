@@ -59,6 +59,10 @@ export async function api<T>(
 }
 export const errors: Record<string, string> = {
   ...workspaceCreationErrors,
+  MESSAGE_DELETE_DENIED: "Puoi eliminare solo i tuoi messaggi.",
+  MESSAGE_DELETED: "Messaggio eliminato",
+  DIRECT_RECAP_STALE:
+    "La conversazione è cambiata. Puoi richiedere un nuovo riepilogo.",
   PERSONAL_CHAT_UNAVAILABLE:
     "Questa conversazione personale non è disponibile.",
   CONSULTATION_SELECTION_CHANGED:

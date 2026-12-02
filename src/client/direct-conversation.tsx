@@ -28,6 +28,10 @@ import { initials } from "./conversation-presentation";
 import styles from "./direct-conversation.module.css";
 import { FilePreviewButton } from "./file-preview";
 import { DismissButton } from "./dismiss-button";
+import {
+  MessageDeletionDialog,
+  type MessageDeletionTarget,
+} from "./message-deletion-dialog";
 
 export function DirectConversation({ id }: { id: string }) {
   const { t: uiText } = useUiLanguage();
@@ -68,6 +72,8 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
     }),
     [creating, setCreating] = useState(false),
     [showRecap, setShowRecap] = useState(false);
+  const [deleteTarget, setDeleteTarget] =
+    useState<MessageDeletionTarget | null>(null);
   const apiPath = "/api/v1/direct-chats/" + id,
     storageKey = "rimiam:direct-draft:" + actor + ":" + id;
 
@@ -169,6 +175,9 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
     }
   }
   const keys = view?.messages.map((m) => m.id).join(":") ?? "";
+  const draftQuote = quote
+    ? view?.messages.find((m) => m.id === quote)
+    : undefined;
   const scroll = useConversationScroll(
     root,
     id,
@@ -205,6 +214,14 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
   }
   async function send() {
     if (active.current || (!text.trim() && !files.length)) return;
+    if (draftQuote?.deleted) {
+      setSendError(
+        uiText(
+          "Rimuovi la citazione del messaggio eliminato prima di inviare.",
+        ),
+      );
+      return;
+    }
     active.current = true;
     setBusy(true);
     setSendError("");
@@ -412,7 +429,7 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
                   pendingControl.consent ||
                   !view.consent ||
                   !view.peerConsent ||
-                  !view.messages.length
+                  !view.messages.some((message) => !message.deleted)
                 }
                 onClick={() =>
                   void run({
@@ -450,6 +467,7 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
           )}
           <div
             className={styles.timeline}
+            data-message-timeline
             ref={root}
             onScroll={scroll.onScroll}
             onDragOver={(e) => {
@@ -469,8 +487,9 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
               </p>
             )}
             {view.messages.map((m, index) => {
-              const origin =
-                  m.quoteId && view.messages.find((q) => q.id === m.quoteId),
+              const origin = m.quoteId
+                  ? view.messages.find((q) => q.id === m.quoteId)
+                  : undefined,
                 date = new Date(m.sentAt),
                 prev = view.messages[index - 1];
               return (
@@ -478,6 +497,7 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
                   key={m.id}
                   id={"source-" + m.id}
                   data-chat-message={m.id}
+                  aria-describedby={m.deleted ? "removed-" + m.id : undefined}
                   tabIndex={-1}
                 >
                   {(!prev ||
@@ -516,47 +536,81 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
                       minute: "2-digit",
                     })}
                   </time>
-                  {origin && (
-                    <button
-                      type="button"
-                      className="quiet"
-                      onClick={() => jump(origin.id)}
-                    >
-                      {origin.name} · {origin.text.slice(0, 90)}
-                    </button>
+                  {m.deleted ? (
+                    <p className="message-tombstone" id={"removed-" + m.id}>
+                      {uiText("Messaggio eliminato")}
+                    </p>
+                  ) : (
+                    <>
+                      {m.quoteId && (origin || m.quoteDeleted) && (
+                        <button
+                          type="button"
+                          className="quiet"
+                          onClick={() => jump(m.quoteId!)}
+                        >
+                          {origin && <>{origin.name} · </>}
+                          {origin?.deleted || m.quoteDeleted
+                            ? uiText("Messaggio eliminato")
+                            : origin?.text.slice(0, 90)}
+                        </button>
+                      )}
+                      {m.text && <p>{m.text}</p>}
+                      {m.files.map((f) => (
+                        <FilePreviewButton
+                          key={f.id}
+                          path={apiPath + "/files/" + f.id}
+                          original={apiPath + "/files/" + f.id}
+                          name={f.filename}
+                          onMessage={() => jump(m.id)}
+                        >
+                          {f.type.startsWith("image/") && (
+                            <Image
+                              unoptimized
+                              width={320}
+                              height={180}
+                              className={styles.photo}
+                              src={apiPath + "/files/" + f.id}
+                              alt={f.filename}
+                            />
+                          )}{" "}
+                          {f.filename}
+                        </FilePreviewButton>
+                      ))}
+                      <button
+                        className="quiet"
+                        type="button"
+                        onClick={() => {
+                          saveDraft(text, m.id);
+                          composer.current?.focus();
+                        }}
+                      >
+                        {uiText("Rispondi")}
+                      </button>
+                      {m.authorId === actor && (
+                        <details className={styles.messageActions}>
+                          <summary
+                            aria-label={uiText("Opzioni del messaggio")}
+                            title={uiText("Opzioni del messaggio")}
+                          >
+                            <WorkspaceIcon name="more" />
+                          </summary>
+                          <button
+                            type="button"
+                            className="quiet danger"
+                            aria-haspopup="dialog"
+                            onClick={() =>
+                              setDeleteTarget({
+                                messageId: m.id,
+                                hasFiles: m.files.length > 0,
+                              })
+                            }
+                          >
+                            {uiText("Elimina per tutti")}
+                          </button>
+                        </details>
+                      )}
+                    </>
                   )}
-                  {m.text && <p>{m.text}</p>}
-                  {m.files.map((f) => (
-                    <FilePreviewButton
-                      key={f.id}
-                      path={apiPath + "/files/" + f.id}
-                      original={apiPath + "/files/" + f.id}
-                      name={f.filename}
-                      onMessage={() => jump(m.id)}
-                    >
-                      {f.type.startsWith("image/") && (
-                        <Image
-                          unoptimized
-                          width={320}
-                          height={180}
-                          className={styles.photo}
-                          src={apiPath + "/files/" + f.id}
-                          alt={f.filename}
-                        />
-                      )}{" "}
-                      {f.filename}
-                    </FilePreviewButton>
-                  ))}
-                  <button
-                    className="quiet"
-                    type="button"
-                    onClick={() => {
-                      saveDraft(text, m.id);
-                      composer.current?.focus();
-                    }}
-                  >
-                    {uiText("Rispondi")}
-                  </button>
                 </article>
               );
             })}
@@ -573,7 +627,9 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
             {quote && (
               <p>
                 {uiText("In risposta a")}{" "}
-                {view.messages.find((m) => m.id === quote)?.text.slice(0, 90)}{" "}
+                {draftQuote?.deleted
+                  ? uiText("Messaggio eliminato")
+                  : draftQuote?.text.slice(0, 90)}{" "}
                 <button
                   type="button"
                   className="quiet"
@@ -641,6 +697,36 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
               </p>
             )}
           </form>
+          {deleteTarget && (
+            <MessageDeletionDialog
+              target={deleteTarget}
+              name={view.peer.name}
+              direct
+              close={() => setDeleteTarget(null)}
+              remove={async () => {
+                const messageId = deleteTarget.messageId;
+                await api(apiPath, {
+                  type: "delete",
+                  expectedActorId: actor,
+                  messageId,
+                  confirmed: true,
+                } satisfies DirectInput);
+                if (!live.current) return;
+                setView(
+                  (current) =>
+                    current && {
+                      ...current,
+                      messages: current.messages.map((message) =>
+                        message.id === messageId
+                          ? { ...message, deleted: true, text: "", files: [] }
+                          : message,
+                      ),
+                    },
+                );
+                void read();
+              }}
+            />
+          )}
         </>
       )}
     </main>

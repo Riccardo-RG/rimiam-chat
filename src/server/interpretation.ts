@@ -243,7 +243,7 @@ export async function claimInterpretation(interpretationId: string) {
       trigger.kind === "message"
         ? (
             await tx.query<{ author_id: string | null }>(
-              "SELECT m.author_id FROM conversation_quote q JOIN message m ON (m.workspace_id,m.id)=(q.workspace_id,q.quoted_id) WHERE q.workspace_id=$1 AND q.message_id=$2",
+              "SELECT m.author_id FROM conversation_quote q JOIN visible_message m ON (m.workspace_id,m.id)=(q.workspace_id,q.quoted_id) WHERE q.workspace_id=$1 AND q.message_id=$2",
               [w, trigger.id],
             )
           ).rows[0]
@@ -313,7 +313,7 @@ export async function claimInterpretation(interpretationId: string) {
     const conversation = (
       await tx.query(
         `SELECT COALESCE(voice.source_id,m.id) AS id,COALESCE(extracted.content,m.content) AS content,m.actor_kind,COALESCE(u.name,m.assistant_display_name,'Emme') AS author_name,m.sequence
-       FROM message m LEFT JOIN "user" u ON u.id=m.author_id
+       FROM visible_message m LEFT JOIN "user" u ON u.id=m.author_id
        LEFT JOIN voice_message voice ON voice.message_id=m.id
        LEFT JOIN document_extraction extracted ON extracted.source_id=voice.source_id AND extracted.publication='published' 
        WHERE m.workspace_id=$1 AND m.purpose NOT IN ('workstream_event','goal_event') AND (m.created_at<=(SELECT created_at FROM workspace_source WHERE workspace_id=$1 AND id=$2)
@@ -424,9 +424,13 @@ export async function claimInterpretation(interpretationId: string) {
     await requireAvailableDocuments(
       tx,
       w,
-      [trigger, ...selectedSources]
-        .filter((s) => s.kind === "document")
-        .map((s) => s.id),
+      [
+        ...new Set([
+          trigger.id,
+          ...selectedSources.map((s) => s.id),
+          ...conversation.map((m) => m.id as string),
+        ]),
+      ],
       visibilityVersions,
     );
     const diary =
@@ -805,9 +809,13 @@ export async function processInterpretation(
         await requireAvailableDocuments(
           tx,
           ws.id,
-          [claim.context.trigger, ...claim.context.sources]
-            .filter((s) => s.kind === "document")
-            .map((s) => s.id),
+          [
+            ...new Set([
+              ...claim.visibilityVersions.keys(),
+              claim.context.trigger.id,
+              ...claim.context.sources.map((s) => s.id),
+            ]),
+          ],
           claim.visibilityVersions,
         );
         requireThat(

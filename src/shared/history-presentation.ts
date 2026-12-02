@@ -7,6 +7,8 @@ export function timelineMessage(
     id: m.id,
     sequence: m.sequence,
     content: m.content,
+    deleted: m.deleted,
+    quoteDeleted: m.quoteDeleted,
     author_id: m.authorId,
     actor_kind: m.actorKind,
     author_name: m.authorName,

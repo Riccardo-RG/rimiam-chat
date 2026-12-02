@@ -48,6 +48,7 @@ class _TestApi extends RimiamApi {
   }
   final _Vault store;
   bool writable;
+  bool personal = false;
   bool guideDismissed = true;
   bool denied = false;
   final submissions = <Map<String, dynamic>>[];
@@ -62,7 +63,7 @@ class _TestApi extends RimiamApi {
   final requested = <String>{};
   bool includeReading = false;
   final readings = <Map<String, dynamic>>[];
-  int ids = 0, checks = 0;
+  int ids = 0, checks = 0, externalChanges = 0;
   bool loseResponse = false, loseRequest = false;
   int photoReads = 0;
   Map<String, dynamic> settings = config('work');
@@ -98,7 +99,8 @@ class _TestApi extends RimiamApi {
         'workspace': {
           'id': path.split('/')[4],
           'name': 'Laboratorio',
-          'revision': rows.length + 1,
+          'personal': personal,
+          'revision': rows.length + 1 + externalChanges,
           'assistant_settings_revision': settings['revision'],
         },
         'members': [
@@ -121,7 +123,8 @@ class _TestApi extends RimiamApi {
           },
       };
     }
-    if (path.contains('/changes?')) return {'headRevision': rows.length + 1};
+    if (path.contains('/changes?'))
+      return {'headRevision': rows.length + 1 + externalChanges};
     if (path.contains('/milestones?')) return {'items': milestones};
     if (path.contains('/handoffs?')) {
       final source = Uri.parse(path).queryParameters['sourceId'];
@@ -170,6 +173,18 @@ class _TestApi extends RimiamApi {
     final id = body['commandId'] as String;
     final result = receipts.putIfAbsent(id, () {
       final command = body['command'];
+      if (command['type'] == 'message.delete') {
+        expect(command['confirmed'], true);
+        final m = rows.singleWhere((r) => r['id'] == command['messageId']);
+        expect(m['author_id'], actorId);
+        m['deleted'] = true;
+        m['content'] = '';
+        return {
+          'commandId': id,
+          'status': 'committed',
+          'result': <String, dynamic>{},
+        };
+      }
       if (command['type'] == 'conversation.requestAnswer' ||
           command['type'] == 'conversation.answered') {
         if (command['type'] == 'conversation.answered')
@@ -587,6 +602,167 @@ void main() {
       expect(api.photoReads, 1);
       expect(find.byType(IdentityAvatar), findsNWidgets(2));
       expect(find.byTooltip('Azioni sul messaggio di Lina'), findsNWidgets(3));
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'group deletion names the space, requires confirmation, and updates the message, its replies and a quoted draft',
+    (t) async {
+      final api = _TestApi()
+        ..rows.addAll([
+          {
+            ..._historyRow(1, 'Ada', 'Appunto da eliminare'),
+            'author_id': 'reader',
+            'purpose': 'conversation',
+          },
+          {
+            ..._historyRow(2, 'Matteo', 'Risposta del gruppo'),
+            'purpose': 'conversation',
+            'quoteMessageId': 'old1',
+          },
+        ]);
+      addTearDown(api.close);
+      await open(t, api);
+      final mine = find.byTooltip('Azioni sul messaggio di Ada');
+      await t.tap(mine);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Rispondi'));
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.byKey(const Key('workspace-composer')),
+        'Bozza da conservare',
+      );
+      Future<void> startDelete() async {
+        await t.tap(mine);
+        await t.pumpAndSettle();
+        await t.tap(find.text('Elimina per tutti'));
+        await t.pumpAndSettle();
+        expect(
+          find.textContaining('nello spazio «Laboratorio»'),
+          findsOneWidget,
+        );
+      }
+
+      await startDelete();
+      await t.tap(find.text('Annulla'));
+      await t.pumpAndSettle();
+      expect(api.submissions, isEmpty);
+      expect(find.text('Appunto da eliminare'), findsOneWidget);
+      await startDelete();
+      await t.tap(find.text('Elimina per tutti'));
+      await t.pumpAndSettle();
+      expect(api.submissions.single['command'], {
+        'type': 'message.delete',
+        'messageId': 'old1',
+        'confirmed': true,
+      });
+      expect(find.textContaining('Appunto da eliminare'), findsNothing);
+      expect(find.text('Messaggio eliminato'), findsNWidgets(2));
+      expect(find.text('Ada · Messaggio eliminato'), findsOneWidget);
+      expect(find.text('Risposta del gruppo'), findsOneWidget);
+      expect(find.text('Bozza da conservare'), findsOneWidget);
+      expect(mine, findsNothing);
+      await t.tap(find.byTooltip('Rimuovi citazione'));
+      await t.pumpAndSettle();
+      expect(find.text('Bozza da conservare'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'a group refresh replaces a peer message and references already loaded in the timeline and composer',
+    (t) async {
+      final api = _TestApi()
+        ..rows.addAll([
+          {
+            ..._historyRow(1, 'Matteo', 'Nota del gruppo'),
+            'purpose': 'conversation',
+          },
+          {..._historyRow(2, 'Ada', 'Ricevuto'), 'quoteMessageId': 'old1'},
+        ]);
+      addTearDown(api.close);
+      await open(t, api);
+      await t.tap(find.byTooltip('Azioni sul messaggio di Matteo'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Rispondi'));
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.byKey(const Key('workspace-composer')),
+        'La mia bozza',
+      );
+      await t.pump();
+      api.rows[0] = {...api.rows[0], 'deleted': true, 'content': ''};
+      api.externalChanges++;
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Nota del gruppo'), findsNothing);
+      expect(find.text('Messaggio eliminato'), findsNWidgets(2));
+      expect(find.text('Matteo · Messaggio eliminato'), findsOneWidget);
+      expect(find.text('La mia bozza'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'a current read-only member can delete an earlier message of their own',
+    (t) async {
+      final api = _TestApi(writable: false)
+        ..rows.add({
+          ..._historyRow(1, 'Ada', 'Mio messaggio'),
+          'author_id': 'reader',
+          'purpose': 'conversation',
+        });
+      addTearDown(api.close);
+      await open(t, api);
+      await t.tap(find.byTooltip('Azioni sul messaggio di Ada'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Elimina per tutti'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Elimina per tutti'));
+      await t.pumpAndSettle();
+      expect(find.text('Messaggio eliminato'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'group deletion stays unavailable for another author, assistant, notices and personal spaces',
+    (t) async {
+      final api = _TestApi()
+        ..rows.addAll([
+          {..._historyRow(1, 'Matteo', 'Altrui'), 'purpose': 'conversation'},
+          {
+            ..._historyRow(2, 'Emme', 'Risposta'),
+            'author_id': 'reader',
+            'actor_kind': 'miriam',
+            'purpose': 'conversation',
+          },
+          {
+            ..._historyRow(3, 'Ada', 'Obiettivo aggiornato'),
+            'author_id': 'reader',
+            'purpose': 'goal_event',
+          },
+        ]);
+      addTearDown(api.close);
+      await open(t, api);
+      Future<void> noDelete(String name) async {
+        await t.tap(find.byTooltip('Azioni sul messaggio di $name'));
+        await t.pumpAndSettle();
+        expect(find.text('Elimina per tutti'), findsNothing);
+        await t.binding.handlePopRoute();
+        await t.pumpAndSettle();
+      }
+
+      for (final name in ['Matteo', 'Emme', 'Ada']) {
+        await noDelete(name);
+      }
+      await t.pumpWidget(const SizedBox());
+      api.personal = true;
+      api.rows.singleWhere((m) => m['author_name'] == 'Ada')['purpose'] =
+          'conversation';
+      await open(t, api);
+      await noDelete('Ada');
       await t.pumpWidget(const SizedBox());
     },
   );

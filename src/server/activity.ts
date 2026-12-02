@@ -42,6 +42,7 @@ const events = `
  JOIN document_visibility v ON (v.workspace_id,v.source_id)=(s.workspace_id,s.id) AND v.withdrawn
  LEFT JOIN document_processing p ON p.source_id=s.id LEFT JOIN document_extraction e ON e.source_id=s.id AND e.publication='published'
  WHERE s.workspace_id=$1 AND (p.source_id IS NULL OR e.attempt_id IS NOT NULL)
+ AND NOT EXISTS(SELECT 1 FROM deleted_message_file f WHERE (f.workspace_id,f.source_id)=(s.workspace_id,s.id))
 `;
 const projection = `SELECT e.*,COALESCE(u.name,CASE WHEN e.actor IS NULL AND e.kind ~ '^(work[.]|workstream[.])' THEN 'Emme' ELSE 'Atto registrato' END) AS actor_name,
  to_char(e.occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_time FROM (${events}) e LEFT JOIN "user" u ON u.id=e.actor`;

@@ -27,6 +27,14 @@ export const directInputSchema = z.discriminatedUnion("type", [
     .refine((i) => !!i.text || !!i.attachments?.length),
   z
     .object({
+      type: z.literal("delete"),
+      expectedActorId: actor,
+      messageId: z.uuid(),
+      confirmed: z.literal(true),
+    })
+    .strict(),
+  z
+    .object({
       type: z.literal("read"),
       expectedActorId: actor,
       seen: z.array(z.uuid()).max(100),
@@ -54,6 +62,7 @@ export const directEntrySchema = z.object({
   photoVersion: z.int().nullable(),
   lastActivityAt: z.string(),
   preview: z.string().nullable(),
+  previewDeleted: z.boolean().optional(),
   unreadCount: z.int().nonnegative(),
 });
 export type DirectEntry = z.infer<typeof directEntrySchema>;
@@ -76,6 +85,8 @@ export const directViewSchema = z.object({
       text: z.string(),
       sentAt: z.string(),
       quoteId: z.uuid().nullable(),
+      deleted: z.boolean().optional(),
+      quoteDeleted: z.boolean().optional(),
       files: z.array(
         z.object({ id: z.uuid(), filename: z.string(), type: z.string() }),
       ),

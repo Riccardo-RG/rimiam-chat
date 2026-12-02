@@ -9,6 +9,7 @@ import 'api.dart';
 import 'account_guide.dart';
 import 'answer_recipients.dart';
 import 'message_sources.dart';
+import 'message_deletion.dart';
 import 'chat_message_layout.dart';
 import 'diary.dart';
 import 'participant_profile.dart' show IdentityAvatar;
@@ -78,6 +79,8 @@ class _Message {
       authorId = data['author_id'] as String?,
       fromEmme = data['actor_kind'] == 'miriam',
       human = data['actor_kind'] == 'human',
+      deleted = data['deleted'] == true,
+      quoteDeleted = data['quoteDeleted'] == true,
       quote = data['quoteMessageId'] as String?,
       reference = data['reference'] as GroupRecord?,
       operation = data['operationResult'] as GroupRecord?,
@@ -89,7 +92,7 @@ class _Message {
       sentAt = DateTime.parse(data['created_at'] as String).toLocal();
 
   final String id, author, content;
-  final bool fromEmme, human;
+  final bool fromEmme, human, deleted, quoteDeleted;
   final String? quote;
   final String? authorId;
   final String? purpose;
@@ -122,6 +125,8 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
   late final Timer _poll;
   List<_Message> _messages = const [];
   Map<String, _Message> _byId = {};
+  final _deleting = <String>{}, _removed = <String>{};
+  bool _personal = false;
   List<MentionPerson> _people = const [];
   List<MentionPerson> _recipients = const [];
   Map<String, List<Map<String, dynamic>>> _filesByMessage = {};
@@ -240,7 +245,10 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
   }
 
   void _prepareReply(_Message message, bool ask) {
-    if (!_canPost || _journal?.ready != true || widget.api.actorId != _actor)
+    if (!_canPost ||
+        _isDeleted(message) ||
+        _journal?.ready != true ||
+        widget.api.actorId != _actor)
       return;
     if (ask && !_connection.ready) {
       unawaited(_explainConnection());
@@ -1001,6 +1009,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
             .where((p) => p.name.toLowerCase() != 'emme')
             .toList();
         _name = workspace['name'] as String;
+        _personal = workspace['personal'] == true;
         _revision = workspace['revision'] as int;
         _canPost = members.any(
           (m) =>
@@ -1102,6 +1111,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
   Future<void> _send() async {
     final journal = _journal;
     if (!_canPost || journal == null || journal.sending) return;
+    if (journal.pending == null && _quotedDeleted(journal.quoteId)) return;
     if (journal.pending == null && journal.askAssistant && !_connection.ready) {
       await _explainConnection();
       return;
@@ -1283,10 +1293,79 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     );
   }
 
+  bool _isDeleted(_Message m) => m.deleted || _removed.contains(m.id);
+  bool _quotedDeleted(String? id) {
+    final target = _byId[id];
+    return target != null && _isDeleted(target);
+  }
+
+  bool _mayDelete(_Message m) =>
+      !_personal &&
+      m.human &&
+      m.authorId == _actor &&
+      m.purpose == 'conversation' &&
+      !_isDeleted(m);
+
+  Future<void> _deleteMessage(_Message item) async {
+    final epoch = _accessEpoch;
+    if (!_sameVisit(epoch) || !_mayDelete(item) || !_deleting.add(item.id))
+      return;
+    try {
+      final confirm = await confirmMessageDeletion(
+        context,
+        conversation: _name,
+        direct: false,
+        hasAttachments: (_filesByMessage[item.id] ?? []).any(
+          (f) => f['withdrawn'] != true,
+        ),
+      );
+      final current = _byId[item.id];
+      if (!confirm ||
+          !_sameVisit(epoch) ||
+          current == null ||
+          !_mayDelete(current))
+        return;
+      final commandId = widget.api.newId();
+      final receipt = await widget.api.post('$_path/commands', {
+        'expectedActorId': _actor,
+        'commandId': commandId,
+        'command': {
+          'type': 'message.delete',
+          'messageId': item.id,
+          'confirmed': true,
+        },
+      });
+      if (receipt['status'] != 'committed' ||
+          receipt['commandId'] != commandId) {
+        throw const FormatException('Ricevuta non riconosciuta');
+      }
+      if (_sameVisit(epoch)) setState(() => _removed.add(item.id));
+    } catch (_) {
+      if (_sameVisit(epoch)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              uiText(
+                context,
+                'Impossibile verificare l’eliminazione. Controlla la chat e riprova.',
+              ),
+            ),
+          ),
+        );
+      }
+    } finally {
+      _deleting.remove(item.id);
+    }
+    if (_sameVisit(epoch)) await _refresh(force: true);
+  }
+
   Widget _messageMenu(_Message item) => PopupMenuButton<String>(
+    key: ValueKey('message-actions-${item.id}'),
     tooltip: uiText(context, 'Azioni sul messaggio di {0}', [item.author]),
     onSelected: (action) {
-      if (action == 'question') {
+      if (action == 'delete') {
+        _deleteMessage(item);
+      } else if (action == 'question') {
         _openTool('questions', messageId: item.id);
       } else if (action == 'handoffs') {
         _readMessageHandoffs(item.id);
@@ -1338,6 +1417,15 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
         PopupMenuItem(
           value: 'feedback',
           child: Text(uiText(context, 'Feedback')),
+        ),
+      if (_mayDelete(item))
+        PopupMenuItem(
+          value: 'delete',
+          enabled: !_deleting.contains(item.id),
+          child: Text(
+            uiText(context, 'Elimina per tutti'),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
         ),
     ],
     icon: const Icon(Icons.more_horiz, size: 20),
@@ -1653,46 +1741,63 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                           item.authorId != null &&
                                           prev.authorId == item.authorId);
                               final local = MaterialLocalizations.of(context);
+                              final padding = EdgeInsetsDirectional.fromSTEB(
+                                16,
+                                continuation ? 2 : 8,
+                                16,
+                                2,
+                              );
+                              final heading = <Widget>[
+                                if (startOfDay || compact && interval)
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      bottom: 6,
+                                      top: 6,
+                                    ),
+                                    child: Text(
+                                      compact
+                                          ? [
+                                              if (startOfDay)
+                                                chatDayLabel(
+                                                  context,
+                                                  item.sentAt,
+                                                  DateTime.now(),
+                                                ),
+                                              local.formatTimeOfDay(
+                                                TimeOfDay.fromDateTime(
+                                                  item.sentAt,
+                                                ),
+                                              ),
+                                            ].join(' · ')
+                                          : local.formatMediumDate(item.sentAt),
+                                      style: theme.textTheme.labelMedium
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ),
+                              ];
+                              if (_isDeleted(item)) {
+                                return Padding(
+                                  padding: padding,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      ...heading,
+                                      if (!continuation)
+                                        _signature(item, compact, photos),
+                                      const DeletedMessage(),
+                                    ],
+                                  ),
+                                );
+                              }
                               return Padding(
-                                padding: EdgeInsetsDirectional.fromSTEB(
-                                  16,
-                                  continuation ? 2 : 8,
-                                  16,
-                                  2,
-                                ),
+                                padding: padding,
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    if (startOfDay || compact && interval)
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                          bottom: 6,
-                                          top: 6,
-                                        ),
-                                        child: Text(
-                                          compact
-                                              ? [
-                                                  if (startOfDay)
-                                                    chatDayLabel(
-                                                      context,
-                                                      item.sentAt,
-                                                      DateTime.now(),
-                                                    ),
-                                                  local.formatTimeOfDay(
-                                                    TimeOfDay.fromDateTime(
-                                                      item.sentAt,
-                                                    ),
-                                                  ),
-                                                ].join(' · ')
-                                              : local.formatMediumDate(
-                                                  item.sentAt,
-                                                ),
-                                          style: theme.textTheme.labelMedium
-                                              ?.copyWith(
-                                                color: colors.onSurfaceVariant,
-                                              ),
-                                        ),
-                                      ),
+                                    ...heading,
                                     Stack(
                                       children: [
                                         ConstrainedBox(
@@ -1727,12 +1832,14 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                                       size: 16,
                                                     ),
                                                     label: Text(
-                                                      '${original.author} · ${original.content}',
+                                                      '${original.author} · ${item.quoteDeleted || _isDeleted(original) ? uiText(context, 'Messaggio eliminato') : original.content}',
                                                       maxLines: 1,
                                                       overflow:
                                                           TextOverflow.ellipsis,
                                                     ),
-                                                  ),
+                                                  )
+                                                else if (item.quoteDeleted)
+                                                  const DeletedMessage(),
                                                 const SizedBox(height: 2),
                                                 if (item.reference != null &&
                                                     (item.purpose ==
@@ -2011,7 +2118,9 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                             children: [
                               Expanded(
                                 child: Text(
-                                  quoted == null
+                                  _quotedDeleted(quotedId)
+                                      ? uiText(context, 'Messaggio eliminato')
+                                      : quoted == null
                                       ? uiText(
                                           context,
                                           'Messaggio citato non disponibile',
@@ -2262,7 +2371,10 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                                       null ||
                                                   _journal?.pending != null ||
                                                   (quotedId != null &&
-                                                      quoted == null) ||
+                                                      (quoted == null ||
+                                                          _isDeleted(
+                                                            quoted,
+                                                          ))) ||
                                                   (value.text.trim().isEmpty &&
                                                       (_journal!
                                                               .files

@@ -11,6 +11,8 @@ import {
   workspaceDirectory,
 } from "../src/server/conversation-reading";
 import { pool, transaction } from "../src/server/db";
+import { history, messages } from "../src/server/sync";
+import { readDocument, requireAvailableDocuments } from "../src/server/sources";
 import { snapshot } from "../src/server/queries";
 
 afterAll(() => pool.end());
@@ -136,4 +138,123 @@ it("does not turn an email address or an ambiguous given name into a personal me
   expect(addressedMembers("a@Mara @Mara @Emme", people)).toEqual([]);
   expect(addressedMembers("@Mara Rossi, controlli?", people)).toEqual(["a"]);
   expect(addressedMembers("@Mara", people, ["b"])).toEqual(["b"]);
+});
+
+it("withdraws only the author's ordinary group publication for both readers while preserving source identity and independent replies", async () => {
+  const owner = await person("Owner"),
+    author = await person("Author");
+  const { id: w } = await createWorkspace(owner.id, "Foto", randomUUID());
+  await join(owner, author, w);
+  const text = "Private wording before withdrawal";
+  const sent = await cmd(author, w, {
+    type: "message.send",
+    content: text,
+    attachments: [
+      {
+        filename: "appunti.txt",
+        bytesBase64: Buffer.from("Original attachment").toString("base64"),
+      },
+    ],
+  });
+  const messageId = sent.messageId as string;
+  const source = (await snapshot(owner.id, w)).sources.find(
+    (s) => s.shared_message_id === messageId,
+  )!;
+  const reply = await send(owner, w, "Independent reply", messageId);
+  const remove = { type: "message.delete", messageId, confirmed: true };
+  await expect(cmd(owner, w, remove)).rejects.toMatchObject({
+    code: "MESSAGE_DELETE_DENIED",
+  });
+  await expect(
+    cmd(author, w, { ...remove, confirmed: false }),
+  ).rejects.toThrow();
+  await expect(
+    execute(author.id, w, randomUUID(), remove),
+  ).rejects.toMatchObject({ code: "AUTHENTICATED_SESSION_REQUIRED" });
+  await expect(
+    cmd(
+      author,
+      (await createWorkspace(author.id, "Other", randomUUID())).id,
+      remove,
+    ),
+  ).rejects.toMatchObject({ code: "MESSAGE_DELETE_DENIED" });
+  const receipt = randomUUID();
+  await Promise.all([
+    execute(author.id, w, receipt, remove, author.session),
+    cmd(author, w, remove),
+  ]);
+  expect(await execute(author.id, w, receipt, remove, author.session)).toEqual({
+    messageId,
+    deleted: true,
+  });
+  for (const member of [owner, author]) {
+    const snapshotAfter = await snapshot(member.id, w);
+    const rows = snapshotAfter.messages;
+    expect(rows.find((m) => m.id === messageId)).toMatchObject({
+      deleted: true,
+      content: "",
+      reference: null,
+    });
+    expect(rows.find((m) => m.id === reply)).toMatchObject({
+      content: "Independent reply",
+      quoteMessageId: messageId,
+      quoteDeleted: true,
+    });
+    expect(snapshotAfter.sources.some((s) => s.id === source.id)).toBe(false);
+    expect(snapshotAfter.reading.unreadIds).not.toContain(messageId);
+    for (const result of [
+      await history(member.id, w, 100, 99, 10),
+      await messages(member.id, w, 0, 99, 10),
+    ]) {
+      expect(result.messages.find((m) => m.id === messageId)).toMatchObject({
+        deleted: true,
+        content: "",
+      });
+      expect(result.messages.find((m) => m.id === reply)).toMatchObject({
+        quoteDeleted: true,
+        quoteMessageId: messageId,
+      });
+    }
+    await expect(readDocument(member.id, w, source.id)).rejects.toMatchObject({
+      code: "SOURCE_NOT_FOUND",
+    });
+  }
+  await expect(send(owner, w, "New quote", messageId)).rejects.toMatchObject({
+    code: "MESSAGE_NOT_FOUND",
+  });
+  await expect(
+    cmd(author, w, {
+      type: "document.restore",
+      sourceId: source.id,
+      documentVersion: 1,
+      expectedVisibilityVersion: 2,
+    }),
+  ).rejects.toMatchObject({ code: "DOCUMENT_VISIBILITY_DENIED" });
+  await expect(
+    transaction((tx) => requireAvailableDocuments(tx, w, [messageId])),
+  ).rejects.toMatchObject({ code: "MESSAGE_DELETED" });
+  expect(
+    (
+      await pool.query(
+        "SELECT content FROM message WHERE workspace_id=$1 AND id=$2",
+        [w, messageId],
+      )
+    ).rows[0].content,
+  ).toBe(text);
+  expect(
+    (
+      await pool.query(
+        "SELECT count(*)::int AS n FROM workspace_change WHERE workspace_id=$1 AND kind='message.delete'",
+        [w],
+      )
+    ).rows[0].n,
+  ).toBe(1);
+  await cmd(owner, w, { ...remove, messageId: reply });
+  const directory = await transaction((tx) =>
+    workspaceDirectory(tx, author.id),
+  );
+  expect(directory.find((s) => s.id === w)).toMatchObject({
+    preview: null,
+    previewDeleted: true,
+  });
 });

@@ -1,6 +1,9 @@
 import { reminderProjection } from "./conversation-reminder.ts";
 import { taskOfferProjection } from "./task-offer-message.ts";
-import { quoteProjection } from "./conversation-reading.ts";
+import {
+  quoteProjection,
+  quoteDeletedProjection,
+} from "./conversation-reading.ts";
 import {
   productAssistanceJoin,
   productAssistanceProjection,
@@ -99,7 +102,7 @@ export async function messages(
     await requireReadableWorkstream(tx, w, workstreamId);
     const rows = (
       await tx.query(
-        `SELECT m.id,m.sequence,m.content,COALESCE(m.author_id,'miriam') AS "authorId",COALESCE(u.name,m.assistant_display_name,'Emme') AS "authorName",m.actor_kind AS "actorKind",m.purpose,m.reply_to_source_id AS "replyToSourceId",${reminderProjection("$6")} AS reminder,${taskOfferProjection} AS "taskOffer",${quoteProjection} AS "quoteMessageId",${messageFocusProjection} AS "workstreamFocus",${messageReferenceProjection} AS reference,${productAssistanceProjection} AS "assistanceContext",${conversationOperationProjection} AS "operationResult",COALESCE(r.source_ids,CASE WHEN cwa.reply_message_id IS NOT NULL THEN ARRAY[cwa.source_message_id] END,'{}'::uuid[]) AS "citationSourceIds",m.created_at AS "createdAt" FROM message m LEFT JOIN "user" u ON u.id=m.author_id LEFT JOIN miriam_response r ON (r.workspace_id,r.message_id)=(m.workspace_id,m.id) ${messageFocusJoin} ${messageReferenceJoin} ${productAssistanceJoin} WHERE m.workspace_id=$1 AND m.sequence>$2 AND m.sequence<=$3 AND ${focusedMessagePredicate} ORDER BY m.sequence LIMIT $4`,
+        `SELECT m.id,m.sequence,m.content,m.deleted,COALESCE(m.author_id,'miriam') AS "authorId",COALESCE(u.name,m.assistant_display_name,'Emme') AS "authorName",m.actor_kind AS "actorKind",m.purpose,m.reply_to_source_id AS "replyToSourceId",CASE WHEN NOT m.deleted THEN ${reminderProjection("$6")} END AS reminder,CASE WHEN NOT m.deleted THEN ${taskOfferProjection} END AS "taskOffer",CASE WHEN NOT m.deleted THEN ${quoteProjection} END AS "quoteMessageId",${quoteDeletedProjection} AS "quoteDeleted",CASE WHEN NOT m.deleted THEN ${messageFocusProjection} END AS "workstreamFocus",CASE WHEN NOT m.deleted THEN ${messageReferenceProjection} END AS reference,CASE WHEN NOT m.deleted THEN ${productAssistanceProjection} END AS "assistanceContext",CASE WHEN NOT m.deleted THEN ${conversationOperationProjection} END AS "operationResult",COALESCE(r.source_ids,CASE WHEN cwa.reply_message_id IS NOT NULL THEN ARRAY[cwa.source_message_id] END,'{}'::uuid[]) AS "citationSourceIds",m.created_at AS "createdAt" FROM timeline_message m LEFT JOIN "user" u ON u.id=m.author_id LEFT JOIN miriam_response r ON (r.workspace_id,r.message_id)=(m.workspace_id,m.id) ${messageFocusJoin} ${messageReferenceJoin} ${productAssistanceJoin} WHERE m.workspace_id=$1 AND m.sequence>$2 AND m.sequence<=$3 AND ${focusedMessagePredicate} ORDER BY m.sequence LIMIT $4`,
         [w, after, through, limit + 1, workstreamId ?? null, actor],
       )
     ).rows;
@@ -164,7 +167,7 @@ export async function history(
     await requireReadableWorkstream(tx, w, workstreamId);
     const rows = (
       await tx.query(
-        `SELECT m.id,m.sequence,m.content,COALESCE(m.author_id,'miriam') AS "authorId",COALESCE(u.name,m.assistant_display_name,'Emme') AS "authorName",m.actor_kind AS "actorKind",m.purpose,m.reply_to_source_id AS "replyToSourceId",${reminderProjection("$6")} AS reminder,${taskOfferProjection} AS "taskOffer",${quoteProjection} AS "quoteMessageId",${messageFocusProjection} AS "workstreamFocus",${messageReferenceProjection} AS reference,${productAssistanceProjection} AS "assistanceContext",${conversationOperationProjection} AS "operationResult",COALESCE(r.source_ids,CASE WHEN cwa.reply_message_id IS NOT NULL THEN ARRAY[cwa.source_message_id] END,'{}'::uuid[]) AS "citationSourceIds",m.created_at AS "createdAt" FROM message m LEFT JOIN "user" u ON u.id=m.author_id LEFT JOIN miriam_response r ON (r.workspace_id,r.message_id)=(m.workspace_id,m.id) ${messageFocusJoin} ${messageReferenceJoin} ${productAssistanceJoin} WHERE m.workspace_id=$1 AND m.sequence<$2 AND m.sequence<=$3 AND ${focusedMessagePredicate} ORDER BY m.sequence DESC LIMIT $4`,
+        `SELECT m.id,m.sequence,m.content,m.deleted,COALESCE(m.author_id,'miriam') AS "authorId",COALESCE(u.name,m.assistant_display_name,'Emme') AS "authorName",m.actor_kind AS "actorKind",m.purpose,m.reply_to_source_id AS "replyToSourceId",CASE WHEN NOT m.deleted THEN ${reminderProjection("$6")} END AS reminder,CASE WHEN NOT m.deleted THEN ${taskOfferProjection} END AS "taskOffer",CASE WHEN NOT m.deleted THEN ${quoteProjection} END AS "quoteMessageId",${quoteDeletedProjection} AS "quoteDeleted",CASE WHEN NOT m.deleted THEN ${messageFocusProjection} END AS "workstreamFocus",CASE WHEN NOT m.deleted THEN ${messageReferenceProjection} END AS reference,CASE WHEN NOT m.deleted THEN ${productAssistanceProjection} END AS "assistanceContext",CASE WHEN NOT m.deleted THEN ${conversationOperationProjection} END AS "operationResult",COALESCE(r.source_ids,CASE WHEN cwa.reply_message_id IS NOT NULL THEN ARRAY[cwa.source_message_id] END,'{}'::uuid[]) AS "citationSourceIds",m.created_at AS "createdAt" FROM timeline_message m LEFT JOIN "user" u ON u.id=m.author_id LEFT JOIN miriam_response r ON (r.workspace_id,r.message_id)=(m.workspace_id,m.id) ${messageFocusJoin} ${messageReferenceJoin} ${productAssistanceJoin} WHERE m.workspace_id=$1 AND m.sequence<$2 AND m.sequence<=$3 AND ${focusedMessagePredicate} ORDER BY m.sequence DESC LIMIT $4`,
         [w, before, through, limit + 1, workstreamId ?? null, actor],
       )
     ).rows;

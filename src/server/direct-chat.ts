@@ -74,10 +74,15 @@ export async function directDirectory(
   return transaction(async (tx) => {
     await user(tx, actor, session);
     const { rows } = await tx.query(
-      `SELECT c.id,u.name,u.id AS "contactId",(SELECT p.version FROM profile_photo p WHERE p.owner_id=u.id AND p.image IS NOT NULL AND u.eligible AND u."emailVerified") AS "photoVersion",last.sent_at AS "lastActivityAt",left(coalesce(nullif(last.body,''),f.filename),180) AS preview,
-      (SELECT count(*)::int FROM direct_message m WHERE m.chat_id=c.id AND m.sender_id<>$1 AND NOT EXISTS (SELECT FROM direct_seen s WHERE (s.chat_id,s.actor_id,s.message_id)=(c.id,$1,m.id))) AS "unreadCount"
+      `SELECT c.id,u.name,u.id AS "contactId",(SELECT p.version FROM profile_photo p WHERE p.owner_id=u.id AND p.image IS NOT NULL AND u.eligible AND u."emailVerified") AS "photoVersion",last.sent_at AS "lastActivityAt",
+      CASE WHEN deleted.message_id IS NOT NULL THEN 'Messaggio eliminato' ELSE left(coalesce(nullif(last.body,''),f.filename),180) END AS preview,
+      deleted.message_id IS NOT NULL AS "previewDeleted",
+      (SELECT count(*)::int FROM direct_message m WHERE m.chat_id=c.id AND m.sender_id<>$1
+        AND NOT EXISTS (SELECT FROM direct_message_deletion d WHERE d.chat_id=c.id AND d.message_id=m.id)
+        AND NOT EXISTS (SELECT FROM direct_seen s WHERE (s.chat_id,s.actor_id,s.message_id)=(c.id,$1,m.id))) AS "unreadCount"
       FROM direct_chat c JOIN "user" u ON u.id=CASE WHEN person_a=$1 THEN person_b ELSE person_a END
       JOIN LATERAL(SELECT m.id,m.body,m.sent_at FROM direct_message m WHERE m.chat_id=c.id ORDER BY m.ordinal DESC LIMIT 1) last ON true
+      LEFT JOIN direct_message_deletion deleted ON deleted.chat_id=c.id AND deleted.message_id=last.id
       LEFT JOIN LATERAL(SELECT filename FROM direct_file WHERE chat_id=c.id AND message_id=last.id ORDER BY position LIMIT 1) f ON true
       WHERE $1 IN(person_a,person_b) ORDER BY last.sent_at DESC,c.id`,
       [actor],
@@ -112,14 +117,20 @@ export async function directView(
       [id, b.peer],
     );
     const { rows: messages } = await tx.query(
-      `SELECT m.id,m.sender_id AS "authorId",u.name,m.body AS text,m.sent_at AS "sentAt",m.quote_id AS "quoteId",
-      NOT EXISTS(SELECT FROM direct_seen s WHERE (s.chat_id,s.actor_id,s.message_id)=($1,$2,m.id)) AND m.sender_id<>$2 AS unread,
-      ARRAY(SELECT json_build_object('id',f.id,'filename',f.filename,'type',f.content_type) FROM direct_file f WHERE f.chat_id=m.chat_id AND f.message_id=m.id ORDER BY f.position) AS files
-      FROM direct_message m JOIN "user" u ON u.id=m.sender_id WHERE m.chat_id=$1 ORDER BY m.ordinal`,
+      `SELECT m.id,m.sender_id AS "authorId",u.name,
+      CASE WHEN d.message_id IS NULL THEN m.body ELSE '' END AS text,m.sent_at AS "sentAt",
+      CASE WHEN d.message_id IS NULL THEN m.quote_id END AS "quoteId",
+      d.message_id IS NOT NULL AS deleted,(d.message_id IS NULL AND q.message_id IS NOT NULL) AS "quoteDeleted",
+      d.message_id IS NULL AND NOT EXISTS(SELECT FROM direct_seen s WHERE (s.chat_id,s.actor_id,s.message_id)=($1,$2,m.id)) AND m.sender_id<>$2 AS unread,
+      ARRAY(SELECT json_build_object('id',f.id,'filename',f.filename,'type',f.content_type) FROM direct_file f WHERE f.chat_id=m.chat_id AND f.message_id=m.id AND d.message_id IS NULL ORDER BY f.position) AS files
+      FROM direct_message m JOIN "user" u ON u.id=m.sender_id
+      LEFT JOIN direct_message_deletion d ON d.chat_id=m.chat_id AND d.message_id=m.id
+      LEFT JOIN direct_message_deletion q ON q.chat_id=m.chat_id AND q.message_id=m.quote_id
+      WHERE m.chat_id=$1 ORDER BY m.ordinal`,
       [id, actor],
     );
     const { rows: recaps } = await tx.query(
-      `SELECT id,body AS text,source_ids AS "sourceIds",created_at AS "createdAt" FROM direct_recap WHERE chat_id=$1 AND actor_id=$2 AND status='ready' ORDER BY created_at DESC`,
+      `SELECT id,body AS text,source_ids AS "sourceIds",created_at AS "createdAt" FROM direct_recap WHERE chat_id=$1 AND actor_id=$2 AND status='ready' AND invalidated_by_message IS NULL ORDER BY created_at DESC`,
       [id, actor],
     );
     return {
@@ -136,6 +147,8 @@ export async function directView(
         text: m.text,
         sentAt: m.sentAt.toISOString(),
         quoteId: m.quoteId,
+        ...(m.deleted && { deleted: true }),
+        ...(m.quoteDeleted && { quoteDeleted: true }),
         files: m.files,
       })),
       reading: {
@@ -195,7 +208,8 @@ export async function directFile(
     const {
       rows: [f],
     } = await tx.query(
-      "SELECT filename,content_type,original_bytes FROM direct_file WHERE chat_id=$1 AND id=$2",
+      `SELECT filename,content_type,original_bytes FROM direct_file f WHERE f.chat_id=$1 AND f.id=$2
+       AND NOT EXISTS (SELECT FROM direct_message_deletion d WHERE d.chat_id=f.chat_id AND d.message_id=f.message_id)`,
       [id, file],
     );
     requireThat(f, "FILE_NOT_FOUND", 404);
@@ -231,6 +245,32 @@ export async function directCommand(
   if (c.type === "recap") return generateRecap(actor, session, id, c.id, model);
   return transaction(async (tx) => {
     const b = await boundary(tx, actor, session, id, true);
+    if (c.type === "delete") {
+      requireThat(c.confirmed === true, "CONFIRMATION_REQUIRED", 400);
+      const {
+        rows: [target],
+      } = await tx.query(
+        "SELECT sender_id,ordinal FROM direct_message WHERE chat_id=$1 AND id=$2",
+        [id, c.messageId],
+      );
+      requireThat(target, "MESSAGE_NOT_FOUND", 404);
+      requireThat(target.sender_id === actor, "MESSAGE_DELETE_DENIED", 403);
+      const deletion = await tx.query(
+        "INSERT INTO direct_message_deletion(chat_id,message_id,actor_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+        [id, c.messageId, actor],
+      );
+      if (deletion.rowCount) {
+        await tx.query(
+          `UPDATE direct_recap r SET invalidated_by_message=$2,
+             status=CASE WHEN r.status='processing' THEN 'failed' ELSE r.status END
+           FROM direct_message last_input
+           WHERE r.chat_id=$1 AND last_input.chat_id=r.chat_id AND last_input.id=r.through_message
+             AND last_input.ordinal >= $3 AND r.invalidated_by_message IS NULL`,
+          [id, c.messageId, target.ordinal],
+        );
+      }
+      return { messageId: c.messageId };
+    }
     if (c.type === "send") {
       await eligible(tx, b.peer, true);
       const hash = createHash("sha256")
@@ -252,7 +292,8 @@ export async function directCommand(
         requireThat(
           (
             await tx.query(
-              "SELECT FROM direct_message WHERE chat_id=$1 AND id=$2",
+              `SELECT FROM direct_message m WHERE m.chat_id=$1 AND m.id=$2
+               AND NOT EXISTS (SELECT FROM direct_message_deletion d WHERE d.chat_id=m.chat_id AND d.message_id=m.id)`,
               [id, c.quoteId],
             )
           ).rowCount,
@@ -385,11 +426,12 @@ async function generateRecap(
     const version = await allowed(tx, actor, session, id);
     const previous = (
       await tx.query(
-        "SELECT status FROM direct_recap WHERE id=$1 AND chat_id=$2 AND actor_id=$3",
+        "SELECT status,invalidated_by_message FROM direct_recap WHERE id=$1 AND chat_id=$2 AND actor_id=$3",
         [request, id, actor],
       )
     ).rows[0];
     if (previous) {
+      requireThat(!previous.invalidated_by_message, "DIRECT_RECAP_STALE", 409);
       requireThat(
         previous.status === "ready",
         "DIRECT_RECAP_ATTEMPT_EXISTS",
@@ -417,7 +459,9 @@ async function generateRecap(
       text: string;
     }>(
       `SELECT m.id,u.name AS author,concat_ws(' ',nullif(m.body,''),(SELECT string_agg(filename,', ' ORDER BY position) FROM direct_file f WHERE f.chat_id=m.chat_id AND f.message_id=m.id)) AS text
-      FROM direct_message m JOIN "user" u ON u.id=m.sender_id WHERE m.chat_id=$1 ORDER BY m.ordinal`,
+      FROM direct_message m JOIN "user" u ON u.id=m.sender_id WHERE m.chat_id=$1
+      AND NOT EXISTS (SELECT FROM direct_message_deletion d WHERE d.chat_id=m.chat_id AND d.message_id=m.id)
+      ORDER BY m.ordinal`,
       [id],
     );
     requireThat(rows.length, "NO_MESSAGES_TO_SUMMARIZE", 409);
@@ -431,18 +475,22 @@ async function generateRecap(
   });
   if (!source) return { recapId: request };
   try {
-    const validateAccess = () =>
-      transaction(async (tx) => {
-        await allowed(tx, actor, session, id, source.version);
-      });
+    const validate = async (tx: Tx) => {
+      await allowed(tx, actor, session, id, source.version);
+      const { rowCount } = await tx.query(
+        "SELECT FROM direct_recap WHERE id=$1 AND chat_id=$2 AND actor_id=$3 AND invalidated_by_message IS NULL AND status='processing'",
+        [request, id, actor],
+      );
+      requireThat(rowCount, "DIRECT_RECAP_STALE", 409);
+    };
     const recap = await privateRecap({
       model: source.model,
       messages: source.messages,
       admissionScope: { directChat: id, operation: "direct_recap" },
-      validateAccess,
+      validateAccess: () => transaction(validate),
     });
     await transaction(async (tx) => {
-      await allowed(tx, actor, session, id, source.version);
+      await validate(tx);
       requireThat(
         (
           await tx.query(

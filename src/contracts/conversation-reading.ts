@@ -5,6 +5,7 @@ export const conversationDirectoryEntrySchema = z.object({
   name: z.string(),
   lastActivityAt: z.string(),
   preview: z.string().nullable(),
+  previewDeleted: z.boolean().optional(),
   unreadCount: z.number().int().nonnegative(),
   mentionCount: z.number().int().nonnegative(),
   firstMentionId: z.uuid().nullable(),

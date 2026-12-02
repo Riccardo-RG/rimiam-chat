@@ -148,6 +148,13 @@ export async function workspaceConsultation(
         403,
       );
       if (!data.sharedMessageId) {
+        await requireAvailableDocuments(
+          tx,
+          w,
+          data.references
+            .filter((ref) => ref.kind === "source")
+            .map((ref) => ref.id),
+        );
         const id = randomUUID();
         await tx.query(
           `WITH seq AS(UPDATE workspace SET next_message=next_message+1 WHERE id=$1 RETURNING next_message)
@@ -240,7 +247,7 @@ export async function workspaceConsultation(
       requireThat(
         (
           await tx.query(
-            "SELECT 1 FROM message WHERE workspace_id=$1 AND id=$2",
+            "SELECT 1 FROM visible_message WHERE workspace_id=$1 AND id=$2",
             [w, anchor],
           )
         ).rowCount,
@@ -320,11 +327,12 @@ export async function workspaceConsultation(
             `SELECT m.id,coalesce(u.name,'Emme') AS author,m.content AS text,m.sequence,
         EXISTS(SELECT 1 FROM conversation_mention t WHERE (t.workspace_id,t.message_id,t.recipient_id)=($1,m.id,$2))
         OR EXISTS(SELECT 1 FROM conversation_answer_request q WHERE (q.workspace_id,q.message_id,q.recipient_id,q.recipient_admission)=($1,m.id,$2,$5)) AS addressed
-        FROM message m LEFT JOIN "user" u ON u.id=m.author_id WHERE m.workspace_id=$1 AND m.purpose NOT IN ('workstream_event','goal_event') AND m.sequence BETWEEN (SELECT sequence FROM message WHERE workspace_id=$1 AND id=$3) AND $4 ORDER BY m.sequence`,
+        FROM visible_message m LEFT JOIN "user" u ON u.id=m.author_id WHERE m.workspace_id=$1 AND m.purpose NOT IN ('workstream_event','goal_event') AND m.sequence BETWEEN (SELECT sequence FROM message WHERE workspace_id=$1 AND id=$3) AND $4 ORDER BY m.sequence`,
             [w, actor, anchor, claim.last, claim.admission],
           )
         ).rows;
       });
+      for (const message of messages) disclosedSources.set(message.id, 0);
       const result = await privateRecap({
         model,
         messages,
@@ -416,12 +424,10 @@ export async function workspaceConsultation(
                   provenance: { current: true },
                 });
           }
-          await requireAvailableDocuments(
-            tx,
-            w,
-            items.filter((i) => i.kind === "source").map((i) => i.id),
-            disclosedSources,
-          );
+          const sourceIds = items
+            .filter((i) => i.kind === "source")
+            .map((i) => i.id);
+          await requireAvailableDocuments(tx, w, sourceIds, disclosedSources);
           return items;
         });
       }

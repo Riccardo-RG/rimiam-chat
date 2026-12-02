@@ -178,3 +178,186 @@ it("validates bilateral consent through dispatch and delivery; recaps remain pri
   await expect(recap(a)).rejects.toThrow("DIRECT_RECAP_CONSENT_REQUIRED");
   expect((await directView(a.id, a.session, id)).recaps).toHaveLength(1);
 });
+
+it("removes a sender's message for both participants, fencing quotes, bytes, unread counts and retries", async () => {
+  const { a, b, foreign, id, cmd } = await setup();
+  const messageId = randomUUID();
+  const payload = {
+    type: "send",
+    id: messageId,
+    text: "Versione riservata",
+    attachments: [
+      {
+        filename: "piano.txt",
+        bytesBase64: Buffer.from("Budget originale").toString("base64"),
+      },
+    ],
+  };
+  await cmd(a, payload);
+  const before = (await directView(b.id, b.session, id)).messages[0];
+  const fileId = before.files[0].id;
+  const deletion = { type: "delete", messageId, confirmed: true };
+  expect(
+    directInputSchema.safeParse({
+      ...deletion,
+      expectedActorId: a.id,
+      confirmed: false,
+    }).success,
+  ).toBe(false);
+  expect(
+    directInputSchema.safeParse({
+      type: "delete",
+      messageId,
+      expectedActorId: a.id,
+    }).success,
+  ).toBe(false);
+  await expect(cmd(a, { ...deletion, expectedActorId: b.id })).rejects.toThrow(
+    "AUTH_CONTEXT_CHANGED",
+  );
+  await expect(cmd(b, deletion)).rejects.toThrow("MESSAGE_DELETE_DENIED");
+  await expect(cmd(foreign, deletion)).rejects.toThrow("DIRECT_CHAT_NOT_FOUND");
+  await expect(
+    cmd(a, { ...deletion, messageId: randomUUID() }),
+  ).rejects.toThrow("MESSAGE_NOT_FOUND");
+  const replyId = randomUUID();
+  await cmd(b, {
+    type: "send",
+    id: replyId,
+    text: "Preso in carico",
+    quoteId: messageId,
+  });
+  const otherMessage = randomUUID();
+  await cmd(a, { type: "send", id: otherMessage, text: "Messaggio eliminato" });
+  expect((await directDirectory(b.id, b.session))[0]).toMatchObject({
+    preview: "Messaggio eliminato",
+    previewDeleted: false,
+    unreadCount: 2,
+  });
+  await cmd(a, { ...deletion, messageId: otherMessage });
+  const receipts = await Promise.all([
+    cmd(a, deletion),
+    cmd(a, deletion),
+    cmd(a, payload),
+  ]);
+  expect(receipts).toEqual(Array(3).fill({ messageId }));
+  for (const p of [a, b]) {
+    const view = await directView(p.id, p.session, id);
+    expect(view.messages[0]).toMatchObject({
+      id: messageId,
+      authorId: a.id,
+      sentAt: before.sentAt,
+      text: "",
+      files: [],
+      quoteId: null,
+      deleted: true,
+    });
+    expect(view.messages[1]).toMatchObject({
+      id: replyId,
+      text: "Preso in carico",
+      quoteId: messageId,
+      quoteDeleted: true,
+    });
+    expect(view.reading.unreadIds).not.toContain(messageId);
+    expect((await directDirectory(p.id, p.session))[0]).toMatchObject({
+      previewDeleted: true,
+      preview: "Messaggio eliminato",
+    });
+    await expect(directFile(p.id, p.session, id, fileId)).rejects.toThrow(
+      "FILE_NOT_FOUND",
+    );
+    await expect(
+      cmd(p, {
+        type: "send",
+        id: randomUUID(),
+        text: "Nuova citazione",
+        quoteId: messageId,
+      }),
+    ).rejects.toThrow("MESSAGE_NOT_FOUND");
+  }
+  expect((await directDirectory(b.id, b.session))[0].unreadCount).toBe(0);
+  const { rows: sources } = await pool.query(
+    `SELECT m.body,f.original_bytes,d.actor_id FROM direct_message m
+      JOIN direct_file f ON f.chat_id=m.chat_id AND f.message_id=m.id
+      JOIN direct_message_deletion d ON d.chat_id=m.chat_id AND d.message_id=m.id
+      WHERE m.id=$1`,
+    [messageId],
+  );
+  expect(sources).toEqual([
+    {
+      body: payload.text,
+      original_bytes: Buffer.from("Budget originale"),
+      actor_id: a.id,
+    },
+  ]);
+});
+
+it("fences prior and in-flight recaps even for uncited inputs, and excludes deleted sources from new requests", async () => {
+  const { a, b, id, cmd } = await setup();
+  for (const p of [a, b])
+    await cmd(p, {
+      type: "consent",
+      expectedVersion: 0,
+      enabled: true,
+      id: randomUUID(),
+    });
+  const removed = randomUUID(),
+    kept = randomUUID();
+  await cmd(a, {
+    type: "send",
+    id: removed,
+    text: "Budget iniziale segreto",
+    attachments: [
+      {
+        filename: "privato.txt",
+        bytesBase64: Buffer.from("Note").toString("base64"),
+      },
+    ],
+  });
+  await cmd(b, { type: "send", id: kept, text: "La revisione è venerdì." });
+  const makeRecap = (p: Person, recapId: string, model: StructuredModel) =>
+    cmd(p, { type: "recap", id: recapId }, model);
+  const output = {
+    text: "La revisione del budget iniziale segreto è venerdì.",
+    sourceIds: [kept],
+  };
+  const early = randomUUID();
+  const oldModel = {
+    generateJSON: async () => output,
+  } as unknown as StructuredModel;
+  await makeRecap(a, early, oldModel);
+  await makeRecap(b, randomUUID(), oldModel);
+  const deletion = { type: "delete", messageId: removed, confirmed: true };
+  const racingModel = {
+    generateJSON: async () => {
+      await cmd(a, deletion);
+      return output;
+    },
+  } as unknown as StructuredModel;
+  await expect(makeRecap(a, randomUUID(), racingModel)).rejects.toThrow(
+    "DIRECT_RECAP_STALE",
+  );
+  for (const p of [a, b])
+    expect((await directView(p.id, p.session, id)).recaps).toHaveLength(0);
+  await expect(makeRecap(a, early, oldModel)).rejects.toThrow(
+    "DIRECT_RECAP_STALE",
+  );
+  const cleanModel = {
+    generateJSON: vi.fn(async ({ prompt }: { prompt: string }) => {
+      expect(prompt).not.toMatch(/segreto|privato\.txt/);
+      expect(prompt).not.toContain(removed);
+      expect(prompt).toContain(kept);
+      return { text: "La revisione è venerdì.", sourceIds: [kept] };
+    }),
+  } as unknown as StructuredModel;
+  const clean = randomUUID();
+  await makeRecap(a, clean, cleanModel);
+  await cmd(a, deletion);
+  expect(
+    (await directView(a.id, a.session, id)).recaps.map((r) => r.id),
+  ).toEqual([clean]);
+  await cmd(b, { ...deletion, messageId: kept });
+  await expect(makeRecap(a, randomUUID(), cleanModel)).rejects.toThrow(
+    "NO_MESSAGES_TO_SUMMARIZE",
+  );
+  expect(cleanModel.generateJSON).toHaveBeenCalledTimes(1);
+});

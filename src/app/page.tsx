@@ -91,6 +91,10 @@ import { usePersonalReading } from "@/client/personal-reading";
 import { ChatReminderLine } from "@/client/chat-reminder-line";
 import { TaskOfferLine } from "@/client/task-offer-line";
 import { MessageAddressActions } from "@/client/message-address-actions";
+import {
+  MessageDeletionDialog,
+  type MessageDeletionTarget,
+} from "@/client/message-deletion-dialog";
 import { resolveMentionIds } from "@/shared/conversation-mentions";
 import { useConversationScroll } from "@/client/conversation-scroll";
 import {
@@ -463,6 +467,8 @@ function WorkspaceApp({
     ),
   );
   const [workspaceId, setWorkspaceId] = useState(entry.workspace);
+  const [deleteTarget, setDeleteTarget] =
+    useState<MessageDeletionTarget | null>(null);
   const [notificationReminder, setNotificationReminder] = useState(
     entry.reminder,
   );
@@ -766,13 +772,15 @@ function WorkspaceApp({
     snapshot?.messages.at(-1)?.sequence ?? 0,
     snapshot?.workspace.revision ?? 0,
   );
-  const displayedMessages = focusedStream
-    ? focusedHistory.messages
-    : (snapshot?.messages ?? []);
-  const messagesById = useMemo(
-    () => new Map(snapshot?.messages.map((row) => [row.id, row])),
-    [snapshot?.messages],
-  );
+  const focusedMessages = focusedStream ? focusedHistory.messages : undefined;
+  const displayedMessages = focusedMessages ?? snapshot?.messages ?? [];
+  const messagesById = useMemo(() => {
+    const byId = new Map(snapshot?.messages.map((row) => [row.id, row]));
+    if (focusedMessages)
+      for (const row of focusedMessages)
+        if (!byId.has(row.id)) byId.set(row.id, row);
+    return byId;
+  }, [snapshot?.messages, focusedMessages]);
   const milestones = useConversationMilestones(
     actor,
     focusedStream ? undefined : snapshot?.workspace.id,
@@ -1154,6 +1162,14 @@ function WorkspaceApp({
             saved.command.interpretationId === c.interpretationId,
         ) ?? null;
     }
+    if (!replay && c.type === "message.delete") {
+      retry =
+        (await pendingCommands(actor!, w)).find(
+          (saved) =>
+            saved.command.type === "message.delete" &&
+            saved.command.messageId === c.messageId,
+        ) ?? null;
+    }
     if (onReceipt && !retry && c.type === "message.send") {
       let id = "";
       try {
@@ -1207,6 +1223,22 @@ function WorkspaceApp({
         "Operazione confermata nello spazio di origine; la vista è cambiata.",
       );
     if (onReceipt) confirmComposerReceipt(pending.commandId);
+    if (c.type === "message.delete") {
+      // The confirmed receipt also applies when the following snapshot cannot be read.
+      setSnapshot((current) =>
+        current?.workspace.id === w
+          ? {
+              ...current,
+              messages: current.messages.map((message) =>
+                message.id === c.messageId
+                  ? { ...message, deleted: true, content: "" }
+                  : message,
+              ),
+            }
+          : current,
+      );
+      if (focusedStream) focusedHistory.retry();
+    }
     // A confirmed chat send releases the editor even if the next snapshot is slow.
     // Other callers retain their existing read-after-write behavior.
     if (
@@ -1299,6 +1331,7 @@ function WorkspaceApp({
       return;
     }
     viewGeneration.current++;
+    setDeleteTarget(null);
     pendingComposerReceipt.current = null;
     setSendingCommandId(null);
     setReplyTarget(null);
@@ -2468,9 +2501,11 @@ function WorkspaceApp({
                                   <> · {customAssistantLabels.get(w.id)}</>
                                 )}
                             </small>
-                            {w.preview && (
+                            {(w.previewDeleted || w.preview) && (
                               <small className={entryStyles.roomPreview}>
-                                {w.preview}
+                                {w.previewDeleted
+                                  ? uiText("Messaggio eliminato")
+                                  : w.preview}
                               </small>
                             )}
                           </span>
@@ -2737,6 +2772,7 @@ function WorkspaceApp({
                     <div
                       className="messages"
                       ref={messagesElement}
+                      data-message-timeline
                       onDragOver={(event) => {
                         if (
                           canContribute &&
@@ -2877,6 +2913,39 @@ function WorkspaceApp({
                             )}
                           </>
                         );
+                        if (m.deleted)
+                          return (
+                            <Fragment key={m.id}>
+                              {intervalHeader}
+                              <article
+                                className="message"
+                                data-chat-message={m.id}
+                                id={`source-${m.id}`}
+                                tabIndex={-1}
+                                aria-label={m.author_name}
+                                aria-describedby={"removed-" + m.id}
+                              >
+                                <div className="message-main">
+                                  <strong className="message-author">
+                                    {m.author_name}
+                                    <time
+                                      className="byline-time"
+                                      dateTime={m.created_at}
+                                    >
+                                      {time(m.created_at, uiLocale)}
+                                    </time>
+                                  </strong>
+                                  <p
+                                    className="message-tombstone"
+                                    id={"removed-" + m.id}
+                                  >
+                                    {uiText("Messaggio eliminato")}
+                                  </p>
+                                </div>
+                              </article>
+                              {milestoneRows(m.id)}
+                            </Fragment>
+                          );
                         if (
                           m.purpose === "workstream_event" ||
                           m.purpose === "goal_event"
@@ -3040,16 +3109,21 @@ function WorkspaceApp({
                                     )}
                                   </strong>
                                 )}
-                                {quoted && (
-                                  <button
-                                    type="button"
-                                    className="message-quote quiet"
-                                    onClick={() => revealSource(quoted.id)}
-                                  >
-                                    {quoted.author_name} ·{" "}
-                                    {quoted.content.slice(0, 120)}
-                                  </button>
-                                )}
+                                {(quoted || m.quoteDeleted) &&
+                                  m.quoteMessageId && (
+                                    <button
+                                      type="button"
+                                      className="message-quote quiet"
+                                      onClick={() =>
+                                        revealSource(m.quoteMessageId!)
+                                      }
+                                    >
+                                      {quoted && <>{quoted.author_name} · </>}
+                                      {quoted?.deleted || m.quoteDeleted
+                                        ? uiText("Messaggio eliminato")
+                                        : quoted?.content.slice(0, 120)}
+                                    </button>
+                                  )}
                                 {snapshot.reading?.requestIds.includes(
                                   m.id,
                                 ) && (
@@ -3184,6 +3258,30 @@ function WorkspaceApp({
                                     <WorkspaceIcon name="more" />
                                   </summary>
                                   <div className="message-inspector">
+                                    {!snapshot.workspace.personal &&
+                                      m.purpose === "conversation" &&
+                                      m.actor_kind === "human" &&
+                                      m.author_id === actor && (
+                                        <button
+                                          type="button"
+                                          className="quiet danger"
+                                          aria-haspopup="dialog"
+                                          disabled={
+                                            busy ||
+                                            workspaceSync.connection ===
+                                              "offline"
+                                          }
+                                          onClick={() =>
+                                            setDeleteTarget({
+                                              messageId: m.id,
+                                              hasFiles:
+                                                attachedFiles.length > 0,
+                                            })
+                                          }
+                                        >
+                                          {uiText("Elimina per tutti")}
+                                        </button>
+                                      )}
                                     {(canContribute ||
                                       snapshot.reading?.requestIds.includes(
                                         m.id,
@@ -3371,8 +3469,10 @@ function WorkspaceApp({
                                                   : uiText("Fonte citata"))}
                                           </span>
                                           <span>
-                                            {source?.content ??
-                                              message?.content}
+                                            {message?.deleted
+                                              ? uiText("Messaggio eliminato")
+                                              : (source?.content ??
+                                                message?.content)}
                                           </span>
                                           {message && (
                                             <button
@@ -3516,6 +3616,17 @@ function WorkspaceApp({
                             replyTarget?.scope === messageScope
                               ? replyTarget
                               : null;
+                          if (
+                            sentReply &&
+                            messagesById.get(sentReply.id)?.deleted
+                          ) {
+                            setSendError(
+                              uiText(
+                                "Rimuovi la citazione del messaggio eliminato prima di inviare.",
+                              ),
+                            );
+                            return;
+                          }
                           const sentDraft = messageDraft;
                           const sentReference = composerReference;
                           const sentHelp = composerAssistance;
@@ -3720,7 +3831,10 @@ function WorkspaceApp({
                                         String(assistantName),
                                       )
                                     : uiText("Risposta a")}{" "}
-                                  · {replyTarget.title}
+                                  ·{" "}
+                                  {messagesById.get(replyTarget.id)?.deleted
+                                    ? uiText("Messaggio eliminato")
+                                    : replyTarget.title}
                                 </span>
                                 <button
                                   type="button"
@@ -4708,6 +4822,20 @@ function WorkspaceApp({
     >
       {shell}
       {settingsDialog}
+      {deleteTarget && snapshot && !snapshot.workspace.personal && (
+        <MessageDeletionDialog
+          target={deleteTarget}
+          name={snapshot.workspace.name}
+          close={() => setDeleteTarget(null)}
+          remove={async () => {
+            await command({
+              type: "message.delete",
+              messageId: deleteTarget.messageId,
+              confirmed: true,
+            });
+          }}
+        />
+      )}
     </ProductHelpProvider>
   );
 }

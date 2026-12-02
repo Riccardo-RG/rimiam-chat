@@ -81,6 +81,7 @@ import { changeQuestion } from "./questions.ts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { transaction, type Tx } from "./db.ts";
+import { deleteOwnMessage } from "./message-deletion.ts";
 import { requireThat, DomainError } from "./errors.ts";
 import {
   uploadDocument,
@@ -560,6 +561,7 @@ export async function execute(
     if (
       sessionId ||
       ws.personal_owner_id ||
+      c.type === "message.delete" ||
       c.type === "conversation.requestAnswer" ||
       c.type === "conversation.answered"
     )
@@ -774,6 +776,8 @@ async function apply(
   if (c.type.startsWith("call."))
     return applyCall(tx, w, actor, c as Parameters<typeof applyCall>[3]);
   switch (c.type) {
+    case "message.delete":
+      return deleteOwnMessage(tx, w, actor, c.messageId);
     case "library.copy": {
       const to = await lockWorkspace(tx, c.destinationId);
       requireThat(

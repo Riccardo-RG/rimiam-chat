@@ -76,7 +76,7 @@ export async function voiceMessages(actor: string, w: string) {
         `SELECT v.message_id AS "messageId",v.source_id AS "sourceId",v.mode,p.status,
       e.content AS transcript,s.qualification || coalesce(' '||e.qualification,'') AS qualification,p.error_code AS "errorCode",
       (SELECT i.status FROM interpretation i WHERE i.workspace_id=v.workspace_id AND i.source_id=v.source_id ORDER BY i.created_at DESC LIMIT 1) AS "interpretationStatus"
-      FROM voice_message v JOIN document_processing p ON p.source_id=v.source_id JOIN external_source s ON s.id=v.source_id
+      FROM voice_message v JOIN document_processing p ON p.source_id=v.source_id JOIN available_external_source s ON s.id=v.source_id
       LEFT JOIN document_extraction e ON e.source_id=v.source_id AND e.publication='published'
       WHERE v.workspace_id=$1 ORDER BY v.created_at`,
         [w],

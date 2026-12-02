@@ -148,6 +148,8 @@ export const stateSchema = z.object({
   ),
 });
 export const messageSchema = z.object({
+  deleted: z.boolean().optional(),
+  quoteDeleted: z.boolean().optional(),
   taskOffer: taskOfferLineSchema.nullable().optional(),
   reminder: reminderLineSchema.nullable().optional(),
   quoteMessageId: z.uuid().nullable().optional(),

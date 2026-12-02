@@ -353,7 +353,7 @@ export async function workspaceForPush(
       ["message", "result", "followup.chat"].includes(view.row.kind)
     ) {
       const original = await tx.query<{ id: string }>(
-        "SELECT id FROM message WHERE workspace_id=$1 AND id=$2",
+        "SELECT id FROM visible_message WHERE workspace_id=$1 AND id=$2",
         [workspaceId, view.row.reference_id],
       );
       if (original.rows[0])

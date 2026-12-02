@@ -178,7 +178,7 @@ export async function changeDocumentVisibility(
     await tx.query(
       `SELECT s.document_version,s.contributed_by,v.version,v.withdrawn FROM document_visibility v
      JOIN external_source s ON (s.workspace_id,s.id)=(v.workspace_id,v.source_id)
-     WHERE v.workspace_id=$1 AND v.source_id=$2`,
+     WHERE v.workspace_id=$1 AND v.source_id=$2 AND NOT EXISTS (SELECT 1 FROM deleted_message_file f WHERE (f.workspace_id,f.source_id)=(v.workspace_id,v.source_id))`,
       [w, input.sourceId],
     )
   ).rows[0];
@@ -237,11 +237,17 @@ export async function requireAvailableDocuments(
     source_id: string;
     version: number;
     withdrawn: boolean;
+    deleted: boolean;
   }>(
-    "SELECT source_id,version,withdrawn FROM document_visibility WHERE workspace_id=$1 AND source_id=ANY($2::uuid[])",
+    `SELECT item.id AS source_id,coalesce(v.version,0) AS version,coalesce(v.withdrawn,false) AS withdrawn,
+       d.message_id IS NOT NULL AS deleted
+     FROM unnest($2::uuid[]) item(id)
+     LEFT JOIN document_visibility v ON (v.workspace_id,v.source_id)=($1,item.id)
+     LEFT JOIN message_deletion d ON (d.workspace_id,d.message_id)=($1,item.id)`,
     [w, sourceIds],
   );
   for (const row of rows) {
+    requireThat(!row.deleted, "MESSAGE_DELETED", 409);
     const observed = observedVersions?.get(row.source_id);
     requireThat(
       !row.withdrawn && (observed === undefined || observed === row.version),
@@ -341,7 +347,7 @@ export async function sourceRecords(tx: Tx, w: string, actor: string) {
  EXISTS(SELECT 1 FROM library_favorite f WHERE f.workspace_id=s.workspace_id AND f.source_id=s.id AND f.user_id=$2) AS favorite,
  p.status AS processing_status,p.error_code AS processing_error,e.attempt_id AS extraction_id,e.provider AS extraction_provider,e.content_hash AS extraction_hash,e.created_at AS extracted_at,
  coalesce((SELECT jsonb_agg(jsonb_build_object('id',h.id,'attempt_id',h.attempt_id,'actor_id',h.actor_id,'kind',h.kind,'error_code',h.error_code,'created_at',h.created_at) ORDER BY h.created_at,h.id) FROM document_processing_event h WHERE h.workspace_id=s.workspace_id AND h.source_id=s.id),'[]'::jsonb) AS processing_history
- FROM external_source s LEFT JOIN voice_message vm ON (vm.workspace_id,vm.source_id)=(s.workspace_id,s.id) LEFT JOIN document_visibility v ON (v.workspace_id,v.source_id)=(s.workspace_id,s.id) LEFT JOIN message_attachment ma ON ma.workspace_id=s.workspace_id AND ma.source_id=s.id LEFT JOIN document_processing p ON p.source_id=s.id LEFT JOIN document_extraction e ON e.source_id=s.id AND e.publication='published' AND v.withdrawn IS NOT TRUE WHERE s.workspace_id=$1 ORDER BY s.created_at`,
+ FROM external_source s LEFT JOIN voice_message vm ON (vm.workspace_id,vm.source_id)=(s.workspace_id,s.id) LEFT JOIN document_visibility v ON (v.workspace_id,v.source_id)=(s.workspace_id,s.id) LEFT JOIN message_attachment ma ON ma.workspace_id=s.workspace_id AND ma.source_id=s.id LEFT JOIN document_processing p ON p.source_id=s.id LEFT JOIN document_extraction e ON e.source_id=s.id AND e.publication='published' AND v.withdrawn IS NOT TRUE WHERE s.workspace_id=$1 AND NOT EXISTS (SELECT 1 FROM deleted_message_file f WHERE (f.workspace_id,f.source_id)=(s.workspace_id,s.id)) ORDER BY s.created_at`,
       [w, actor],
     )
   ).rows;

@@ -316,7 +316,9 @@ class _DirectRecapState extends State<DirectRecap> with WidgetsBindingObserver {
                                 ListTile(
                                   title: Text(m['name'] as String),
                                   subtitle: Text(
-                                    m['text'] as String,
+                                    m['deleted'] == true
+                                        ? uiText(context, 'Messaggio eliminato')
+                                        : m['text'] as String,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),

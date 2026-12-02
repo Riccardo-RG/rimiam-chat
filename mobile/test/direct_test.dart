@@ -112,6 +112,14 @@ class _Api extends RimiamApi {
     expect(path, '/api/v1/direct-chats/$chat');
     expect(body['expectedActorId'], actorId);
     switch (body['type']) {
+      case 'delete':
+        final message = rows.singleWhere((r) => r['id'] == body['messageId']);
+        expect(message['authorId'], actorId);
+        expect(body['confirmed'], true);
+        message['deleted'] = true;
+        message['text'] = '';
+        message['files'] = [];
+        return {'messageId': message['id']};
       case 'read':
         unread.removeAll(body['seen'] as List);
         if (body['anchor'] != null) {
@@ -182,6 +190,88 @@ void main() {
     );
     await t.pumpAndSettle();
   }
+
+  testWidgets(
+    'direct deletion identifies the peer, supports cancelling and leaves a quoted tombstone',
+    (t) async {
+      final api = _Api();
+      addTearDown(api.close);
+      final own = {
+        ...api.message(1),
+        'authorId': 'ada',
+        'name': 'Ada',
+        'text': 'Bolletta',
+        'files': [
+          {
+            'id': 'file1',
+            'filename': 'bolletta.pdf',
+            'type': 'application/pdf',
+          },
+        ],
+      };
+      api.rows.addAll([
+        own,
+        {...api.message(2), 'quoteId': own['id']},
+      ]);
+      await open(t, api, _Vault());
+      final mine = find.byTooltip('Azioni sul messaggio di Ada');
+      expect(find.byTooltip('Azioni sul messaggio di Matteo'), findsNothing);
+      Future<void> startDelete() async {
+        await t.tap(mine);
+        await t.pumpAndSettle();
+        await t.tap(find.text('Elimina per tutti'));
+        await t.pumpAndSettle();
+        expect(find.textContaining('nella chat con Matteo'), findsOneWidget);
+        expect(find.textContaining('Gli allegati condivisi'), findsOneWidget);
+      }
+
+      await startDelete();
+      await t.tap(find.text('Annulla'));
+      await t.pumpAndSettle();
+      expect(api.posts.where((m) => m['type'] == 'delete'), isEmpty);
+      await startDelete();
+      await t.tap(find.text('Elimina per tutti'));
+      await t.pumpAndSettle();
+      expect(api.posts.singleWhere((m) => m['type'] == 'delete'), {
+        'expectedActorId': 'ada',
+        'type': 'delete',
+        'messageId': own['id'],
+        'confirmed': true,
+      });
+      expect(find.text('Messaggio eliminato'), findsOneWidget);
+      expect(find.text('Ada · Messaggio eliminato'), findsOneWidget);
+      expect(find.textContaining('Bolletta'), findsNothing);
+      expect(find.text('bolletta.pdf'), findsNothing);
+      expect(mine, findsNothing);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'peer deletion on refresh clears private draft quotes without discarding the draft',
+    (t) async {
+      final api = _Api()..rows.add(_Api().message(1));
+      addTearDown(api.close);
+      await open(t, api, _Vault());
+      await t.tap(find.byTooltip('Rispondi a Matteo'));
+      await t.pumpAndSettle();
+      final input = find.byKey(const Key('direct-composer'));
+      await t.enterText(input, 'Bozza personale');
+      await t.pump();
+      api.rows[0] = {...api.rows[0], 'deleted': true, 'text': ''};
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Revisione 1'), findsNothing);
+      expect(find.text('Messaggio eliminato'), findsNWidgets(2));
+      final send = find.widgetWithIcon(IconButton, Icons.arrow_upward);
+      expect(t.widget<IconButton>(send).onPressed, isNull);
+      await t.tap(find.byTooltip('Rimuovi citazione'));
+      await t.pumpAndSettle();
+      expect(t.widget<IconButton>(send).onPressed, isNotNull);
+      expect(t.widget<TextField>(input).controller!.text, 'Bozza personale');
+      await t.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets(
     'a space started from a direct chat selects the actual peer and keeps direct history separate',

@@ -350,3 +350,55 @@ it("continues only the explicitly selected private Context exchange, including a
   );
   expect(captured).toHaveLength(4);
 });
+
+it("checks withdrawn group messages again before completing or sharing a recap", async () => {
+  const author = await account(),
+    reader = await account(),
+    w = await space(author, reader);
+  const sent = await cmd(author, w, {
+    type: "message.send",
+    content: "Informazione da ritirare",
+  });
+  const anchorId = sent.messageId as string;
+  const input = {
+    action: "summarize",
+    kind: "recap",
+    id: randomUUID(),
+    expectedActorId: reader.id,
+    anchorId,
+  } as const;
+  const result = { text: "Informazione da ritirare", sourceIds: [anchorId] };
+  const model = { generateJSON: async () => result } as StructuredModel;
+  await workspaceConsultation(reader.id, reader.session, w, input, model);
+  const racing = {
+    generateJSON: async () => {
+      await cmd(author, w, {
+        type: "message.delete",
+        messageId: anchorId,
+        confirmed: true,
+      });
+      return result;
+    },
+  } as StructuredModel;
+  await expect(
+    workspaceConsultation(
+      reader.id,
+      reader.session,
+      w,
+      { ...input, id: randomUUID() },
+      racing,
+    ),
+  ).rejects.toMatchObject({ code: "MESSAGE_DELETED" });
+  await expect(
+    workspaceConsultation(reader.id, reader.session, w, {
+      action: "share",
+      id: input.id,
+      expectedActorId: reader.id,
+    }),
+  ).rejects.toMatchObject({ code: "MESSAGE_DELETED" });
+  expect(
+    (await snapshot(reader.id, w)).messages.some(
+      (m) => m.content === result.text,
+    ),
+  ).toBe(false);
+});

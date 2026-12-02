@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/api.dart';
 import '../lib/conversations_home.dart';
+import '../lib/ui_language.dart';
 
 Map<String, dynamic> entry(String id, String name, int day, int unread) => {
   'id': id,
@@ -16,6 +17,7 @@ class _Directory extends RimiamApi {
   _Directory() : super(Uri.parse('http://localhost'));
   bool hideSpaces = false;
   bool invited = false;
+  bool removed = false;
   int accepted = 0;
   @override
   Future<Map<String, dynamic>> get(String path) async {
@@ -46,6 +48,7 @@ class _Directory extends RimiamApi {
       'workspaces': [
         {
           ...entry('space', 'Lancio RIMIAM', 24, 2),
+          if (removed) ...{'preview': null, 'previewDeleted': true},
           'mentionCount': 1,
           'firstMentionId': 'msg-42',
         },
@@ -72,11 +75,43 @@ class _Directory extends RimiamApi {
   @override
   Future<List<dynamic>> getList(String path) async {
     if (path != '/api/v1/direct-chats') throw StateError(path);
-    return [entry('contact', 'Matteo Rossi', 25, 1)];
+    return [
+      {
+        ...entry('contact', 'Matteo Rossi', 25, 1),
+        if (removed) ...{'preview': null, 'previewDeleted': true},
+      },
+    ];
   }
 }
 
 void main() {
+  testWidgets(
+    'a deleted last message shows a localized preview in both chat types',
+    (tester) async {
+      await tester.runAsync(() => UiMessages.delegate.load(const Locale('en')));
+      final api = _Directory()..removed = true;
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: const [UiMessages.delegate],
+          home: ConversationsHome(
+            api: api,
+            open: (_, _) async {},
+            contacts: () async {},
+            personal: () async {},
+            logout: () async {},
+            createSpace: () async {},
+            enterSpace: (_, _) async {},
+            agenda: const SizedBox(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Message deleted'), findsNWidgets(2));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
   testWidgets(
     'an invitation opens the correct space only after the history disclosure',
     (tester) async {

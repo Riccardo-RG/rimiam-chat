@@ -10,13 +10,13 @@ import { authenticatedSession, changed, member } from "./workspace-state.ts";
 
 // Messages skipped via "go to bottom" stay unread. The entry baseline affects
 // attention only: it must never become a filter on accessible Workspace history.
-const unreadMessages = `FROM message m WHERE m.workspace_id=r.workspace_id
+const unreadMessages = `FROM visible_message m WHERE m.workspace_id=r.workspace_id
   AND m.sequence>r.joined_sequence AND m.author_id IS DISTINCT FROM r.user_id
   AND m.purpose NOT IN ('workspace_welcome','workstream_event','goal_event')
   AND NOT EXISTS (SELECT FROM conversation_seen s WHERE (s.workspace_id,s.user_id,s.admission,s.message_id)
     =(r.workspace_id,r.user_id,r.admission,m.id))`;
 const mentioned = `EXISTS (SELECT FROM conversation_mention t WHERE (t.workspace_id,t.message_id,t.recipient_id)=(m.workspace_id,m.id,r.user_id))`;
-const requests = `FROM conversation_answer_request a JOIN message am ON (am.workspace_id,am.id)=(a.workspace_id,a.message_id)
+const requests = `FROM conversation_answer_request a JOIN visible_message am ON (am.workspace_id,am.id)=(a.workspace_id,a.message_id)
   WHERE (a.workspace_id,a.recipient_id,a.recipient_admission)=(r.workspace_id,r.user_id,r.admission) AND a.resolved_at IS NULL`;
 
 export async function workspaceDirectory(
@@ -25,11 +25,11 @@ export async function workspaceDirectory(
 ): Promise<ConversationDirectoryEntry[]> {
   const result = await tx.query(
     `SELECT w.id,w.name,coalesce(last.created_at,w.created_at) AS "lastActivityAt",
-      left(last.content,180) AS preview,counts.unread AS "unreadCount",counts.tagged AS "mentionCount",
+      CASE WHEN NOT last.deleted THEN left(last.content,180) END AS preview,coalesce(last.deleted,false) AS "previewDeleted",counts.unread AS "unreadCount",counts.tagged AS "mentionCount",
       counts.first_mention AS "firstMentionId",alerts.total AS "requestCount",alerts.first_id AS "firstRequestId"
     FROM membership me JOIN workspace w ON w.id=me.workspace_id
     JOIN conversation_reading r USING(workspace_id,user_id)
-    LEFT JOIN LATERAL (SELECT m.content,m.created_at FROM message m WHERE m.workspace_id=w.id
+    LEFT JOIN LATERAL (SELECT m.content,m.created_at,m.deleted FROM timeline_message m WHERE m.workspace_id=w.id
       AND m.purpose NOT IN ('workspace_welcome','workstream_event','goal_event') ORDER BY m.sequence DESC LIMIT 1) last ON true
     CROSS JOIN LATERAL (SELECT count(*)::int unread,count(*) FILTER(WHERE ${mentioned})::int tagged,
       (array_agg(m.id ORDER BY m.sequence) FILTER(WHERE ${mentioned}))[1] first_mention ${unreadMessages}) counts
@@ -150,7 +150,7 @@ export async function recordConversationAddressing(
   if (options.quoteMessageId) {
     const result = await tx.query(
       `INSERT INTO conversation_quote(workspace_id,message_id,quoted_id)
-      SELECT $1,$2,id FROM message WHERE workspace_id=$1 AND id=$3 AND id<>$2 RETURNING quoted_id`,
+      SELECT $1,$2,id FROM visible_message WHERE workspace_id=$1 AND id=$3 AND id<>$2 RETURNING quoted_id`,
       [w, id, options.quoteMessageId],
     );
     requireThat(result.rowCount, "MESSAGE_NOT_FOUND", 404);
@@ -188,10 +188,10 @@ export async function requestMessageAnswer(
   await member(tx, w, actor, true, true);
   requireThat(
     (
-      await tx.query("SELECT FROM message WHERE workspace_id=$1 AND id=$2", [
-        w,
-        message,
-      ])
+      await tx.query(
+        "SELECT FROM visible_message WHERE workspace_id=$1 AND id=$2",
+        [w, message],
+      )
     ).rowCount,
     "MESSAGE_NOT_FOUND",
     404,
@@ -226,4 +226,5 @@ export async function acknowledgeMessage(
   requireThat(res.rowCount, "ANSWER_REQUEST_NOT_FOUND", 404);
   await changed(tx, w, "conversation.answered");
 }
+export const quoteDeletedProjection = `EXISTS(SELECT 1 FROM conversation_quote cq JOIN message_deletion d ON (d.workspace_id,d.message_id)=(cq.workspace_id,cq.quoted_id) WHERE (cq.workspace_id,cq.message_id)=(m.workspace_id,m.id))`;
 export const quoteProjection = `(SELECT quoted_id FROM conversation_quote cq WHERE (cq.workspace_id,cq.message_id)=(m.workspace_id,m.id))`;

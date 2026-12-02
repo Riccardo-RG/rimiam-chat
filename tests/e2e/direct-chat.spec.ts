@@ -1,10 +1,29 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   openWithSession,
   fillWorkspaceName,
   register,
   joinTestWorkspace,
+  reloadWithSession,
 } from "./helpers";
+
+async function openContactChat(owner: Page, guest: Page, name: string) {
+  const suffix = crypto.randomUUID();
+  await register(owner, "Riccardo", "direct-" + suffix + "@example.test");
+  await fillWorkspaceName(owner, name);
+  await owner.getByRole("button", { name: "Crea spazio", exact: true }).click();
+  await expect(owner.getByRole("heading", { name, exact: true })).toBeVisible();
+  await joinTestWorkspace(owner, guest, name, "Matteo");
+  await openWithSession(owner, "/");
+  await owner.getByRole("button", { name: "Scrivi a un contatto" }).click();
+  await owner
+    .getByRole("button", { name: "Scrivi a Matteo", exact: true })
+    .click();
+  await expect(
+    owner.getByRole("heading", { name: "Matteo", exact: true }),
+  ).toBeVisible();
+}
+
 test("two existing contacts message privately, give separate consent, and create a clean group with their chosen materials", async ({
   page,
   browser,
@@ -12,25 +31,11 @@ test("two existing contacts message privately, give separate consent, and create
   test.setTimeout(120000);
   const guest = await browser.newPage();
   try {
-    const suffix = crypto.randomUUID(),
-      name = "Gruppo iniziale " + suffix;
-    await register(page, "Riccardo", "direct-" + suffix + "@example.test");
-    await fillWorkspaceName(page, name);
-    await page
-      .getByRole("button", { name: "Crea spazio", exact: true })
-      .click();
-    await expect(
-      page.getByRole("heading", { name, exact: true }),
-    ).toBeVisible();
-    await joinTestWorkspace(page, guest, name, "Matteo");
-    await openWithSession(page, "/");
-    await page.getByRole("button", { name: "Scrivi a un contatto" }).click();
-    await page
-      .getByRole("button", { name: "Scrivi a Matteo", exact: true })
-      .click();
-    await expect(
-      page.getByRole("heading", { name: "Matteo", exact: true }),
-    ).toBeVisible();
+    await openContactChat(
+      page,
+      guest,
+      "Gruppo iniziale " + crypto.randomUUID(),
+    );
     const directInput = page.getByLabel("Messaggio privato");
     await directInput.fill("/task");
     await expect(
@@ -190,6 +195,131 @@ test("two existing contacts message privately, give separate consent, and create
       "Privato tra noi",
     );
     await expect(page.locator(".messages")).toContainText("scelto.txt");
+  } finally {
+    await guest.close();
+  }
+});
+
+test("deleting a direct message requires confirmation with the contact and updates both readers and their quotes", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120000);
+  const guest = await browser.newPage();
+  try {
+    await openContactChat(
+      page,
+      guest,
+      "Gruppo per la chat " + crypto.randomUUID(),
+    );
+    const body = "Orario iniziale della riunione";
+    const reply = "Confermo di aver letto";
+    const filename = "promemoria-privato.txt";
+    await page.getByLabel("Scegli file e foto").setInputFiles({
+      name: filename,
+      mimeType: "text/plain",
+      buffer: Buffer.from("Appunti per la riunione"),
+    });
+    await page.getByLabel("Messaggio privato").fill(body);
+    await page.getByRole("button", { name: "Invia", exact: true }).click();
+    const row = page
+      .locator("article")
+      .filter({ has: page.getByText(body, { exact: true }) });
+    await expect(
+      row.getByRole("button", { name: "Apri anteprima di " + filename }),
+    ).toBeVisible();
+    const id = await row.getAttribute("id");
+    expect(id).toBeTruthy();
+    await openWithSession(guest, page.url());
+    const source = guest.locator("#" + id);
+    await expect(source.getByText(body, { exact: true })).toBeVisible();
+    await expect(source.locator("summary")).toHaveCount(0);
+    await source.getByRole("button", { name: "Rispondi" }).click();
+    await guest.getByLabel("Messaggio privato").fill(reply);
+    await guest.getByRole("button", { name: "Invia", exact: true }).click();
+    const replyOn = (reader: Page) =>
+      reader
+        .locator("article")
+        .filter({ has: reader.getByText(reply, { exact: true }) });
+    await expect(
+      replyOn(page).getByRole("button", { name: "Riccardo · " + body }),
+    ).toBeVisible();
+    await source.getByRole("button", { name: "Rispondi" }).click();
+    await guest.getByLabel("Messaggio privato").fill("Bozza da conservare");
+
+    await page.setViewportSize({ width: 375, height: 667 });
+    await row.getByLabel("Opzioni del messaggio").click();
+    const remove = row.getByRole("button", { name: "Elimina per tutti" });
+    await remove.click();
+    const confirm = page.getByRole("dialog", {
+      name: "Eliminare questo messaggio?",
+    });
+    await expect(confirm).toContainText("nella chat con Matteo");
+    await expect(confirm).toContainText("Gli allegati condivisi");
+    const dialogBox = await confirm.boundingBox();
+    expect(dialogBox).not.toBeNull();
+    expect(dialogBox!.x).toBeGreaterThanOrEqual(0);
+    expect(dialogBox!.x + dialogBox!.width).toBeLessThanOrEqual(375);
+    expect(dialogBox!.y + dialogBox!.height).toBeLessThanOrEqual(667);
+    await expect(
+      confirm.getByRole("button", { name: "Annulla" }),
+    ).toBeFocused();
+    await confirm.getByRole("button", { name: "Annulla" }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(remove).toBeFocused();
+    await expect(source.getByText(body, { exact: true })).toBeVisible();
+    await remove.click();
+    await confirm.getByRole("button", { name: "Elimina per tutti" }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(page.locator("#" + id)).toBeFocused();
+
+    async function checkDeleted(reader: Page) {
+      const removed = reader.locator("#" + id);
+      await expect(
+        removed.getByText("Messaggio eliminato", { exact: true }),
+      ).toBeVisible();
+      await expect(removed.locator("summary")).toHaveCount(0);
+      await expect(
+        removed.getByRole("button", { name: "Rispondi" }),
+      ).toHaveCount(0);
+      await expect(reader.getByText(body, { exact: false })).toHaveCount(0);
+      await expect(
+        reader.getByRole("button", { name: "Apri anteprima di " + filename }),
+      ).toHaveCount(0);
+      await expect(
+        replyOn(reader).getByRole("button", {
+          name: "Riccardo · Messaggio eliminato",
+        }),
+      ).toBeVisible();
+    }
+    await Promise.all([checkDeleted(page), checkDeleted(guest)]);
+    await expect(guest.getByLabel("Messaggio privato")).toHaveValue(
+      "Bozza da conservare",
+    );
+    await expect(
+      guest.locator("form").getByText(/In risposta a.*Messaggio eliminato/),
+    ).toBeVisible();
+    await Promise.all([reloadWithSession(page), reloadWithSession(guest)]);
+    await Promise.all([checkDeleted(page), checkDeleted(guest)]);
+    await guest.context().addCookies([
+      {
+        name: "rimiam-ui-language",
+        value: "en",
+        url: new URL(guest.url()).origin,
+      },
+    ]);
+    await reloadWithSession(guest);
+    await expect(
+      source.getByText("Message deleted", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      replyOn(guest).getByRole("button", {
+        name: "Riccardo · Message deleted",
+      }),
+    ).toBeVisible();
+    await expect(guest.getByLabel("Private message")).toHaveValue(
+      "Bozza da conservare",
+    );
   } finally {
     await guest.close();
   }

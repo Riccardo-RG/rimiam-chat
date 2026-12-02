@@ -74,7 +74,7 @@ export async function draftArtifact(
        WHERE workspace_id=$1 AND id=ANY($2::uuid[])
        UNION ALL SELECT s.id,s.kind,NULL,s.title,s.document_version,NULL,'File ritirato da chi lo ha condiviso.',s.created_at
        FROM external_source s JOIN document_visibility v ON (v.workspace_id,v.source_id)=(s.workspace_id,s.id)
-       WHERE s.workspace_id=$1 AND s.id=ANY($2::uuid[]) AND NOT(s.id=ANY($3::uuid[])) AND v.withdrawn ORDER BY created_at,id`,
+       WHERE s.workspace_id=$1 AND s.id=ANY($2::uuid[]) AND NOT(s.id=ANY($3::uuid[])) AND v.withdrawn AND NOT EXISTS (SELECT 1 FROM deleted_message_file f WHERE (f.workspace_id,f.source_id)=(s.workspace_id,s.id)) ORDER BY created_at,id`,
       [w, ids, selected],
     )
   ).rows;

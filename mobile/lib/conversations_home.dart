@@ -22,6 +22,7 @@ class Conversation {
       name = row['name'] as String,
       at = DateTime.parse(row['lastActivityAt'] as String).toLocal(),
       preview = row['preview'] as String?,
+      previewDeleted = row['previewDeleted'] == true,
       unread = row['unreadCount'] as int,
       mentions = row['mentionCount'] as int? ?? 0,
       requests = row['requestCount'] as int? ?? 0,
@@ -31,7 +32,7 @@ class Conversation {
   final DateTime at;
   final String? preview, firstMention, firstRequest;
   final int unread, mentions, requests;
-  final bool direct;
+  final bool direct, previewDeleted;
 }
 
 class ConversationsHome extends StatefulWidget {
@@ -587,7 +588,9 @@ class _ConversationsHomeState extends State<ConversationsHome>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            room.preview?.isNotEmpty == true
+            room.previewDeleted
+                ? uiText(context, 'Messaggio eliminato')
+                : room.preview?.isNotEmpty == true
                 ? room.preview!
                 : room.direct
                 ? uiText(context, 'Chat privata')

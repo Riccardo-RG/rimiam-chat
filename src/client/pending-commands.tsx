@@ -85,6 +85,7 @@ const descriptions: Record<PendingCommand["command"]["type"], string> = {
   "calendar.disconnect": "Scollega il calendario",
   "workspace.create": "Creazione di uno spazio",
   "message.send": "Invio di un messaggio",
+  "message.delete": "Elimina per tutti",
   "goal.establish": "Definisci l’obiettivo iniziale",
   "goal.adhere": "Aderisci all’obiettivo",
   "artifact.draft": "Prepara un brief",

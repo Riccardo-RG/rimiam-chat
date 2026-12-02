@@ -2735,6 +2735,12 @@ body {
   font-size: 1rem;
   color: var(--soft-ink);
 }
+.message-tombstone {
+  margin: 0.2rem 0;
+  color: var(--muted);
+  font-size: var(--type-caption);
+  font-style: italic;
+}
 .message.miriam-message .message-author {
   color: var(--voice);
 }

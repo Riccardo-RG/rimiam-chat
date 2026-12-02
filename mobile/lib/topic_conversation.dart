@@ -273,7 +273,11 @@ class _TopicState extends State<TopicConversationPage>
                     for (final m in messages)
                       ListTile(
                         title: Text(m['authorName'] as String),
-                        subtitle: Text(m['content'] as String),
+                        subtitle: Text(
+                          m['deleted'] == true
+                              ? uiText(context, 'Messaggio eliminato')
+                              : m['content'] as String,
+                        ),
                         trailing: IconButton(
                           icon: const Icon(Icons.arrow_outward),
                           tooltip: uiText(context, 'Vai al messaggio'),

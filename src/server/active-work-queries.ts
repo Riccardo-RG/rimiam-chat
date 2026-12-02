@@ -45,7 +45,9 @@ async function contributionSources(
 ) {
   const { rows } = await tx.query(
     `SELECT i.input_key,i.kind,i.reference_id,i.reference_version,i.content,i.qualification,i.provenance,
-       s.title AS source_title,act.proposal_id
+       s.title AS source_title,act.proposal_id,
+       i.kind='source' AND (EXISTS (SELECT 1 FROM message_deletion d WHERE (d.workspace_id,d.message_id)=(i.workspace_id,i.reference_id))
+       OR EXISTS (SELECT 1 FROM deleted_message_file f WHERE (f.workspace_id,f.source_id)=(i.workspace_id,i.reference_id))) AS deleted
      FROM active_work_input i
      LEFT JOIN external_source s ON i.kind='source' AND (s.workspace_id,s.id)=(i.workspace_id,i.reference_id)
      LEFT JOIN project_act act ON i.kind='commitment' AND (act.workspace_id,act.id)=(i.workspace_id,i.reference_id)
@@ -54,6 +56,13 @@ async function contributionSources(
     [w, work, generation, keys],
   );
   return rows.map((i) => {
+    if (i.deleted)
+      return {
+        key: i.input_key,
+        label: "Messaggio eliminato",
+        reference: null,
+        excerpt: null,
+      };
     const routed =
       i.provenance.reference ??
       (i.kind === "commitment"

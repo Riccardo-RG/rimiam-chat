@@ -1,0 +1,34 @@
+.dialog {
+  width: min(27rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: var(--white);
+  color: var(--ink);
+}
+.dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+.dialog h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.actions button {
+  min-height: 44px;
+}
+.actions .confirm {
+  color: var(--danger);
+  background: var(--danger-surface);
+  border-color: var(--danger);
+}

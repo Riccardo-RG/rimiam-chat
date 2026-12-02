@@ -68,7 +68,7 @@ export async function betaFeedbackView(actor: string, workspace: string) {
     ]);
     const rows = await tx.query(
       `SELECT f.*,m.actor_kind AS message_actor_kind,m.content AS message_content,m.created_at AS message_created_at
-       FROM beta_feedback f LEFT JOIN message m ON (m.workspace_id,m.id)=(f.workspace_id,f.message_id)
+       FROM beta_feedback f LEFT JOIN visible_message m ON (m.workspace_id,m.id)=(f.workspace_id,f.message_id)
        WHERE f.workspace_id=$1 ORDER BY f.created_at,f.id LIMIT 1001`,
       [workspace],
     );

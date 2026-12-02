@@ -95,7 +95,7 @@ export async function publishHandoffs(
   if (!suggestions.length) return;
   const human = (
     await tx.query<{ id: string }>(
-      `SELECT m.id FROM message m WHERE m.workspace_id=$1 AND m.actor_kind='human' AND (m.id=$2 OR EXISTS(SELECT 1 FROM voice_message v WHERE v.workspace_id=m.workspace_id AND v.message_id=m.id AND v.source_id=$2))`,
+      `SELECT m.id FROM visible_message m WHERE m.workspace_id=$1 AND m.actor_kind='human' AND (m.id=$2 OR EXISTS(SELECT 1 FROM voice_message v WHERE v.workspace_id=m.workspace_id AND v.message_id=m.id AND v.source_id=$2))`,
       [w, context.trigger.id],
     )
   ).rows[0];

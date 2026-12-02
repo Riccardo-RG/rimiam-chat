@@ -29,6 +29,7 @@ import { requireThat } from "./errors.ts";
 import {
   personalReading,
   quoteProjection,
+  quoteDeletedProjection,
   workspaceDirectory,
 } from "./conversation-reading.ts";
 
@@ -169,10 +170,10 @@ export async function snapshot(actor: string, w: string) {
     ).rows;
     const messages = (
       await tx.query(
-        `SELECT m.*,COALESCE(u.name,m.assistant_display_name,'Emme') AS author_name,${reminderProjection("$2")} AS reminder,${taskOfferProjection} AS "taskOffer",${quoteProjection} AS "quoteMessageId",
-         coalesce((SELECT jsonb_agg(jsonb_build_object('kind',c.target_kind,'id',c.target_id,'version',c.target_version,'label',c.label) ORDER BY c.position) FROM consultation_public_citation c WHERE (c.workspace_id,c.message_id)=(m.workspace_id,m.id)),'[]'::jsonb) AS "consultationReferences",
-         COALESCE(r.source_ids,CASE WHEN cwa.reply_message_id IS NOT NULL THEN ARRAY[cwa.source_message_id] END,'{}'::uuid[]) AS citation_source_ids,${messageFocusProjection} AS workstream_focus,${messageReferenceProjection} AS reference,${productAssistanceProjection} AS "assistanceContext",${conversationOperationProjection} AS "operationResult"
-         FROM message m LEFT JOIN "user" u ON u.id=m.author_id
+        `SELECT m.*,COALESCE(u.name,m.assistant_display_name,'Emme') AS author_name,CASE WHEN NOT m.deleted THEN ${reminderProjection("$2")} END AS reminder,CASE WHEN NOT m.deleted THEN ${taskOfferProjection} END AS "taskOffer",CASE WHEN NOT m.deleted THEN ${quoteProjection} END AS "quoteMessageId",${quoteDeletedProjection} AS "quoteDeleted",
+         coalesce((SELECT jsonb_agg(jsonb_build_object('kind',c.target_kind,'id',c.target_id,'version',c.target_version,'label',c.label) ORDER BY c.position) FROM consultation_public_citation c WHERE NOT m.deleted AND (c.workspace_id,c.message_id)=(m.workspace_id,m.id)),'[]'::jsonb) AS "consultationReferences",
+         COALESCE(r.source_ids,CASE WHEN cwa.reply_message_id IS NOT NULL THEN ARRAY[cwa.source_message_id] END,'{}'::uuid[]) AS citation_source_ids,CASE WHEN NOT m.deleted THEN ${messageFocusProjection} END AS workstream_focus,CASE WHEN NOT m.deleted THEN ${messageReferenceProjection} END AS reference,CASE WHEN NOT m.deleted THEN ${productAssistanceProjection} END AS "assistanceContext",CASE WHEN NOT m.deleted THEN ${conversationOperationProjection} END AS "operationResult"
+         FROM timeline_message m LEFT JOIN "user" u ON u.id=m.author_id
          LEFT JOIN miriam_response r ON (r.workspace_id,r.message_id)=(m.workspace_id,m.id) ${messageFocusJoin} ${messageReferenceJoin} ${productAssistanceJoin}
          WHERE m.workspace_id=$1 ORDER BY sequence`,
         [w, actor],
