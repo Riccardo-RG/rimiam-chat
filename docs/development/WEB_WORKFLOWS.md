@@ -35,7 +35,7 @@ Home interleaves groups and direct chats by their most recent message or file. A
 
 ### Prova con due persone che saltano la guida
 
-**Ambiente.** Usare una build locale con le migrazioni 081–082 e due account di prova nuovi e verificati, in due profili browser diversi. Una persona usa il computer e l’altra il telefono. Se si ripete la prova con altri tester, creare uno spazio distinto. La prova automatica usa account sintetici, una foto PNG generata e un secondo accesso nella stessa esecuzione. [Scenario Playwright](../../tests/e2e/first-exchange-deletion.spec.ts)
+**Ambiente.** Usare la [beta Web](https://rimiam-chat-web-production.up.railway.app/) o una build locale con le migrazioni 081–082. Preparare due account di prova nuovi e verificati, in due profili browser diversi. Una persona usa il computer e l’altra il telefono. Se si ripete la prova con altri tester, creare uno spazio distinto. La prova automatica usa account sintetici, una foto PNG generata e un secondo accesso nella stessa esecuzione. [Scenario Playwright](../../tests/e2e/first-exchange-deletion.spec.ts)
 
 **Consegna da dare ai tester.** Entrambi accettano le regole della beta e saltano la guida. Al primo dire «Crea uno spazio chiamato *Prova foto*, invita l’altra persona e mandale la foto di un quaderno con il testo *La copertina blu*». Al secondo dire «Entra nello spazio e rispondi a quella foto con *Ho visto la copertina*». Il giorno dopo chiedere al secondo «Ritrova la foto tra i contenuti condivisi e mostrami il punto in cui è stata inviata». Lasciare che ciascuno trovi i comandi da sé.
 
