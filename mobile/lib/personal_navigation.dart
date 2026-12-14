@@ -57,6 +57,12 @@ class PersonalNavigation extends StatefulWidget {
 
 class _PersonalNavigationState extends State<PersonalNavigation>
     with WidgetsBindingObserver {
+  static const primarySections = [
+    PersonalSection.home,
+    PersonalSection.emme,
+    PersonalSection.diary,
+    PersonalSection.today,
+  ];
   final scaffold = GlobalKey<ScaffoldState>();
   late final owner = widget.api.actorId;
   late PersonalSection selected = widget.initial;
@@ -274,6 +280,30 @@ class _PersonalNavigationState extends State<PersonalNavigation>
         }
       },
       drawer: wide ? null : Drawer(child: navigation()),
+      bottomNavigationBar:
+          !wide &&
+              active &&
+              MediaQuery.viewInsetsOf(context).bottom == 0 &&
+              primarySections.contains(selected)
+          ? NavigationBar(
+              selectedIndex: primarySections.indexOf(selected),
+              onDestinationSelected: (index) => choose(primarySections[index]),
+              height: MediaQuery.textScalerOf(context).scale(12) > 18 ? 76 : 64,
+              destinations: [
+                for (final section in primarySections)
+                  NavigationDestination(
+                    icon: section == PersonalSection.emme
+                        ? const ImageIcon(emmeIcon, size: 22)
+                        : Icon(section.icon, size: 22),
+                    label: uiText(context, switch (section) {
+                      PersonalSection.home => 'Spazi',
+                      PersonalSection.diary => 'Diario',
+                      _ => section.label,
+                    }),
+                  ),
+              ],
+            )
+          : null,
       body: Row(
         children: [
           if (wide) ...[
@@ -301,14 +331,38 @@ class _MenuAccess extends InheritedWidget {
 }
 
 class PersonalNavTitle extends StatelessWidget {
-  const PersonalNavTitle(this.title, {super.key});
+  const PersonalNavTitle(this.title, {super.key, this.brand = false});
+  final bool brand;
   final String title;
   @override
   Widget build(BuildContext context) {
     final open = context
         .dependOnInheritedWidgetOfExactType<_MenuAccess>()
         ?.open;
-    final text = Text(title, maxLines: 1, overflow: TextOverflow.ellipsis);
+    final label = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: brand
+          ? Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -.9)
+          : null,
+    );
+    final text = brand
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.asset(
+                'assets/brand.png',
+                width: 23,
+                height: 23,
+                excludeFromSemantics: true,
+              ),
+              const SizedBox(width: 6),
+              Flexible(child: label),
+            ],
+          )
+        : label;
     if (open == null) return text;
     return Row(
       children: [

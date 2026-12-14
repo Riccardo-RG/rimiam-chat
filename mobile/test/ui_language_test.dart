@@ -156,7 +156,12 @@ void main() {
       expect(find.text('Your spaces'), findsOneWidget);
       expect(find.text('Invia'), findsOneWidget);
       expect(find.text('Oggi'), findsOneWidget);
-      expect(find.byTooltip('New space'), findsOneWidget);
+      await t.tap(find.text('New'));
+      await t.pumpAndSettle();
+      expect(find.text('New space'), findsOneWidget);
+      expect(find.text('Message a contact'), findsOneWidget);
+      await t.tap(find.text('New space'));
+      await t.pumpAndSettle();
       final mention = find.text('@ 1');
       expect(t.getSemantics(mention).label.toLowerCase(), contains('mention'));
       expect(t.widget<Text>(find.text('2')).semanticsLabel, contains('unread'));

@@ -127,3 +127,176 @@ test("Home prioritises recent conversations and keeps personal tools reachable a
     page.getByRole("heading", { name: room, exact: true }),
   ).toBeVisible();
 });
+
+test("Home filters unread chats and mentions across activity days", async ({
+  page,
+}, info) => {
+  await register(
+    page,
+    "Gioia",
+    `home-filters-${crypto.randomUUID()}@example.test`,
+  );
+  await page
+    .getByRole("button", { name: "Accetto la regola d’uso della beta" })
+    .click();
+  await page.getByRole("button", { name: "Salta", exact: true }).click();
+  const dates = await page.evaluate(() =>
+    [
+      [0, 10, 42],
+      [0, 10, 18],
+      [0, 9, 56],
+      [1, 18, 7],
+      [1, 16, 32],
+    ].map(([days, hours, minutes]) => {
+      const date = new Date();
+      date.setDate(date.getDate() - days);
+      date.setHours(hours, minutes, 0, 0);
+      return date.toISOString();
+    }),
+  );
+  const common = {
+    mentionCount: 0,
+    requestCount: 0,
+    firstMentionId: null,
+    firstRequestId: null,
+  };
+  // Isolate dates, counters and mixed entry types independently of the host clock and account history.
+  const spaces: import("../../src/contracts/conversation-reading").ConversationDirectoryEntry[] =
+    [
+      {
+        ...common,
+        id: crypto.randomUUID(),
+        name: "Lancio RIMIAM",
+        lastActivityAt: dates[0],
+        preview: "Ho aggiornato il titolo della copertina.",
+        unreadCount: 3,
+        mentionCount: 2,
+        firstMentionId: crypto.randomUUID(),
+      },
+      {
+        ...common,
+        id: crypto.randomUUID(),
+        name: "Officina stampa",
+        lastActivityAt: dates[2],
+        preview: "Prove di stampa.pdf",
+        unreadCount: 0,
+      },
+      {
+        ...common,
+        id: crypto.randomUUID(),
+        name: "Beta RIMIAM",
+        lastActivityAt: dates[4],
+        preview: "Sul telefono la lista si legge meglio.",
+        unreadCount: 2,
+      },
+    ];
+  const direct: import("../../src/contracts/direct-chat").DirectEntry[] = [
+    {
+      id: crypto.randomUUID(),
+      contactId: crypto.randomUUID(),
+      name: "Matteo",
+      photoVersion: null,
+      lastActivityAt: dates[1],
+      preview: "Ci sentiamo alle tre?",
+      unreadCount: 1,
+    },
+    {
+      id: crypto.randomUUID(),
+      contactId: crypto.randomUUID(),
+      name: "Giulia",
+      photoVersion: null,
+      lastActivityAt: dates[3],
+      preview: "Perfetto, ci aggiorniamo domani.",
+      unreadCount: 0,
+    },
+  ];
+  await page.route("**/api/workspaces", (route) =>
+    route.fulfill({ json: spaces }),
+  );
+  await page.route("**/api/v1/direct-chats", (route) =>
+    route.fulfill({ json: direct }),
+  );
+  await openWithSession(page, "/");
+  const directory = page.getByRole("region", {
+    name: "Elenco degli spazi disponibili",
+  });
+  const names = directory.getByRole("listitem").locator("strong");
+  await expect(names).toHaveText([
+    "Lancio RIMIAM",
+    "Matteo",
+    "Officina stampa",
+    "Giulia",
+    "Beta RIMIAM",
+  ]);
+  await expect(
+    directory.getByRole("list", { name: "Oggi" }).getByRole("listitem"),
+  ).toHaveCount(3);
+  await expect(
+    directory.getByRole("list", { name: "Ieri" }).getByRole("listitem"),
+  ).toHaveCount(2);
+  const unread = directory.getByRole("button", {
+    name: "Da leggere",
+    exact: true,
+  });
+  await unread.click();
+  await expect(unread).toHaveAttribute("aria-pressed", "true");
+  await expect(names).toHaveText(["Lancio RIMIAM", "Matteo", "Beta RIMIAM"]);
+  await directory
+    .getByRole("button", { name: "Menzioni", exact: true })
+    .click();
+  await expect(names).toHaveText(["Lancio RIMIAM"]);
+  await expect(
+    directory.getByRole("button", {
+      name: "Apri la prima menzione in Lancio RIMIAM",
+    }),
+  ).toBeVisible();
+  await directory.getByRole("button", { name: "Tutte", exact: true }).click();
+  for (const [width, height, scheme] of [
+    [320, 640, "light"],
+    [390, 844, "dark"],
+    [768, 1024, "light"],
+    [1440, 900, "light"],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme: scheme });
+    const layout = await directory.evaluate((root) => {
+      const row = root.querySelector("li")!,
+        button = row.querySelector("button")!,
+        mention = row.querySelector(
+          "button[aria-label^='Apri la prima menzione']",
+        )!;
+      const spiralWidth = button
+        .querySelector("svg")!
+        .getBoundingClientRect().width;
+      const name = button.querySelector("strong")!.getBoundingClientRect(),
+        time = row.querySelector("time")!.getBoundingClientRect(),
+        badge = mention.getBoundingClientRect();
+      return {
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+        readableGlyph: spiralWidth >= 22,
+        separated: name.right <= badge.left && badge.right <= time.left,
+        mentionReachable: mention.contains(
+          document.elementFromPoint(
+            badge.left + badge.width / 2,
+            badge.top + badge.height / 2,
+          ),
+        ),
+      };
+    });
+    expect(layout).toEqual({
+      overflow: false,
+      readableGlyph: true,
+      separated: true,
+      mentionReachable: true,
+    });
+    if (width === 390 || width === 1440) {
+      await page.mouse.move(0, 0);
+      const path = info.outputPath(`conversazioni-${width}-${scheme}.png`);
+      await page.screenshot({ path, animations: "disabled" });
+      await info.attach(`Conversazioni · ${width} · ${scheme}`, {
+        path,
+        contentType: "image/png",
+      });
+    }
+  }
+});

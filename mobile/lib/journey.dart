@@ -1467,6 +1467,102 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     }
   }
 
+  Widget _recipientSelector(bool asking, String? quotedId, Color setupColor) {
+    final colors = Theme.of(context).colorScheme;
+    final ready = _connection.ready;
+    final group = uiText(context, 'Gruppo');
+    final agent = uiText(
+      context,
+      !ready
+          ? _connection.label
+          : asking
+          ? '{0} in chat'
+          : 'Chiedi a {0}',
+      [_assistantName],
+    );
+    final canTarget =
+        !_sending && !_connection.loading && _journal?.pending == null;
+    void address(bool assistant) {
+      _journal!.quote(quotedId, ask: assistant, source: _journal!.quoteSource);
+      _focus.requestFocus();
+    }
+
+    final button = TextButton.styleFrom(
+      minimumSize: const Size(44, 44),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      foregroundColor: colors.onSurface,
+    );
+    final selected = button.copyWith(
+      backgroundColor: WidgetStatePropertyAll(colors.surfaceContainerHighest),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final iconOnly =
+            constraints.maxWidth < MediaQuery.textScalerOf(context).scale(175);
+        return Row(
+          children: [
+            Semantics(
+              selected: !asking,
+              child: Tooltip(
+                message: group,
+                child: TextButton(
+                  key: const Key('workspace-target-group'),
+                  onPressed: canTarget ? () => address(false) : null,
+                  style: asking ? button : selected,
+                  child: iconOnly
+                      ? const Icon(Icons.group_outlined, size: 19)
+                      : Text(group),
+                ),
+              ),
+            ),
+            const SizedBox(width: 3),
+            Flexible(
+              child: Tooltip(
+                message: agent,
+                child: Semantics(
+                  selected: asking && ready,
+                  child: TextButton(
+                    key: const Key('workspace-target-assistant'),
+                    style: ready
+                        ? (asking ? selected : button)
+                        : TextButton.styleFrom(
+                            foregroundColor: setupColor,
+                            backgroundColor: setupColor.withValues(alpha: .09),
+                            minimumSize: const Size(44, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 5),
+                          ),
+                    onPressed: !canTarget
+                        ? null
+                        : !ready
+                        ? _explainConnection
+                        : () => address(!asking),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (ready)
+                          const _EmmeComposerMark()
+                        else
+                          const Icon(Icons.link_outlined, size: 18),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            agent,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (widget.continueGuide && !_continuedGuide && _revision != null) {
@@ -2164,8 +2260,9 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                           ),
                         DecoratedBox(
                           decoration: BoxDecoration(
-                            color: colors.surfaceContainer,
-                            borderRadius: BorderRadius.circular(18),
+                            color: colors.surfaceContainerLow,
+                            border: Border.all(color: colors.outlineVariant),
+                            borderRadius: BorderRadius.circular(16),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2183,7 +2280,8 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                     child: Text(
                                       uiText(
                                         context,
-                                        'La domanda sarà visibile al gruppo.',
+                                        'La domanda e la risposta di {0} saranno visibili al gruppo.',
+                                        [_assistantName],
                                       ),
                                       style: theme.textTheme.labelSmall
                                           ?.copyWith(
@@ -2242,85 +2340,10 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                       ),
                                     ),
                                     Expanded(
-                                      child: Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: Semantics(
-                                          selected: asking && _connection.ready,
-                                          child: TextButton(
-                                            style: TextButton.styleFrom(
-                                              foregroundColor: _connection.ready
-                                                  ? colors.onSurface
-                                                  : setupColor,
-                                              backgroundColor:
-                                                  !_connection.ready
-                                                  ? setupColor.withValues(
-                                                      alpha: .09,
-                                                    )
-                                                  : asking
-                                                  ? colors.primary.withValues(
-                                                      alpha: .09,
-                                                    )
-                                                  : null,
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 9,
-                                                  ),
-                                            ),
-                                            onPressed:
-                                                _sending ||
-                                                    _connection.loading ||
-                                                    _journal!.pending != null
-                                                ? null
-                                                : !_connection.ready
-                                                ? _explainConnection
-                                                : () {
-                                                    _journal!.quote(
-                                                      quotedId,
-                                                      ask: !asking,
-                                                      source:
-                                                          _journal!.quoteSource,
-                                                    );
-                                                    _focus.requestFocus();
-                                                  },
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                if (_connection.ready)
-                                                  const _EmmeComposerMark()
-                                                else
-                                                  const Icon(
-                                                    Icons.link_outlined,
-                                                    size: 20,
-                                                  ),
-                                                const SizedBox(width: 5),
-                                                Flexible(
-                                                  child: Text(
-                                                    uiText(
-                                                      context,
-                                                      !_connection.ready
-                                                          ? _connection.label
-                                                          : asking
-                                                          ? '{0} in chat'
-                                                          : 'Chiedi a {0}',
-                                                      [_assistantName],
-                                                    ),
-                                                    maxLines: 2,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                  ),
-                                                ),
-                                                if (asking &&
-                                                    _connection.ready) ...[
-                                                  const SizedBox(width: 4),
-                                                  const Icon(
-                                                    Icons.check_rounded,
-                                                    size: 16,
-                                                  ),
-                                                ],
-                                              ],
-                                            ),
-                                          ),
-                                        ),
+                                      child: _recipientSelector(
+                                        asking,
+                                        quotedId,
+                                        setupColor,
                                       ),
                                     ),
                                     ValueListenableBuilder<TextEditingValue>(
@@ -2476,7 +2499,7 @@ class _EmmeComposerMark extends StatelessWidget {
   Widget build(BuildContext context) {
     const mark = AssetImage('assets/brand.png');
     return SizedBox.square(
-      dimension: 29,
+      dimension: 25,
       child: Stack(
         fit: StackFit.expand,
         children: [

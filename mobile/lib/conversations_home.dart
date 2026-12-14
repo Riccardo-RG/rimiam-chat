@@ -11,6 +11,7 @@ import 'incoming_invitations.dart';
 import 'file_library.dart';
 import 'assistant_settings.dart';
 import 'participant_profile.dart';
+import 'protected_thumbnail.dart';
 import 'personal_chat.dart';
 import 'personal_navigation.dart';
 import 'diary.dart';
@@ -20,7 +21,8 @@ class Conversation {
   Conversation(Map<String, dynamic> row, {required this.direct})
     : id = row['id'] as String,
       name = row['name'] as String,
-      at = DateTime.parse(row['lastActivityAt'] as String).toLocal(),
+      at = DateTime.tryParse(row['lastActivityAt'] as String? ?? '')?.toLocal(),
+      photoVersion = row['photoVersion'] as int?,
       preview = row['preview'] as String?,
       previewDeleted = row['previewDeleted'] == true,
       unread = row['unreadCount'] as int,
@@ -29,7 +31,8 @@ class Conversation {
       firstMention = row['firstMentionId'] as String?,
       firstRequest = row['firstRequestId'] as String?;
   final String id, name;
-  final DateTime at;
+  final DateTime? at;
+  final int? photoVersion;
   final String? preview, firstMention, firstRequest;
   final int unread, mentions, requests;
   final bool direct, previewDeleted;
@@ -56,11 +59,39 @@ class ConversationsHome extends StatefulWidget {
   State<ConversationsHome> createState() => _ConversationsHomeState();
 }
 
+enum _ConversationFilter {
+  all('Tutte'),
+  unread('Da leggere'),
+  mentions('Menzioni');
+
+  const _ConversationFilter(this.label);
+  final String label;
+}
+
 class _ConversationsHomeState extends State<ConversationsHome>
     with WidgetsBindingObserver, RouteAware {
   late final Timer _timer;
   List<Conversation> _spaces = [], _direct = [];
   List<ReceivedInvite> _invites = [];
+  Map<String, dynamic> _spacePhotos = {};
+  _ConversationFilter _filter = _ConversationFilter.all;
+
+  Future<void> _refreshPhotos() async {
+    final actor = widget.api.actorId;
+    Map<String, dynamic> photos = {};
+    try {
+      final result = await widget.api.get('/api/v1/identity-photos');
+      if (result['actor'] == actor && result['rooms'] is Map<String, dynamic>) {
+        photos = result['rooms'] as Map<String, dynamic>;
+      }
+    } catch (_) {
+      // Photos are optional; the room glyph and contact initials stay available.
+    }
+    if (mounted && _foreground && widget.api.actorId == actor) {
+      setState(() => _spacePhotos = photos);
+    }
+  }
+
   ({String thread, String workId})? _readyResearch;
   String? _spaceIssue, _directIssue, _inviteIssue;
   Future<void>? _reading;
@@ -206,6 +237,7 @@ class _ConversationsHomeState extends State<ConversationsHome>
             _part(false),
             _part(true),
             _refreshInvites(),
+            _refreshPhotos(),
             _refreshResearch(),
           ])
           .then<void>((_) {
@@ -307,28 +339,74 @@ class _ConversationsHomeState extends State<ConversationsHome>
     if (mounted) await _refresh();
   }
 
+  Future<void> _newConversation() async {
+    final actor = widget.api.actorId;
+    final create = await showModalBottomSheet<bool>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const ImageIcon(spaceIcon),
+              title: Text(uiText(context, 'Nuovo spazio')),
+              onTap: () => Navigator.pop(context, true),
+            ),
+            ListTile(
+              leading: const Icon(Icons.person_outline),
+              title: Text(uiText(context, 'Scrivi a un contatto')),
+              onTap: () => Navigator.pop(context, false),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (mounted && actor == widget.api.actorId && create != null) {
+      await _visit(create ? widget.createSpace : widget.contacts);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final entries = [..._spaces, ..._direct]
       ..sort((a, b) {
-        final date = b.at.compareTo(a.at);
-        return date == 0 ? a.id.compareTo(b.id) : date;
+        if (a.at != b.at) {
+          if (a.at == null) return 1;
+          if (b.at == null) return -1;
+          final date = b.at!.compareTo(a.at!);
+          if (date != 0) return date;
+        }
+        return a.id.compareTo(b.id);
       });
-    final initials = RegExp(r'\s+');
-    String initialsOf(String name) {
-      final parts = name
-          .trim()
-          .split(initials)
-          .where((v) => v.isNotEmpty)
-          .toList();
-      if (parts.isEmpty) return '?';
-      return (parts.first.characters.first +
-              (parts.length > 1 ? parts.last.characters.first : ''))
-          .toUpperCase();
+    final visible = entries.where(
+      (room) => switch (_filter) {
+        _ConversationFilter.all => true,
+        _ConversationFilter.unread => room.unread > 0,
+        _ConversationFilter.mentions => room.mentions > 0,
+      },
+    );
+    final now = DateTime.now();
+    final yesterday = DateTime(now.year, now.month, now.day - 1);
+    final grouped = <DateTime?, List<Conversation>>{};
+    for (final room in visible) {
+      final at = room.at;
+      final day = at == null ? null : DateUtils.dateOnly(at);
+      grouped.putIfAbsent(day, () => []).add(room);
+    }
+    String dayLabel(DateTime? date) {
+      if (date == null) return uiText(context, 'In precedenza');
+      if (DateUtils.isSameDay(date, now)) return uiText(context, 'Oggi');
+      if (DateUtils.isSameDay(date, yesterday)) return uiText(context, 'Ieri');
+      final dates = MaterialLocalizations.of(context);
+      return date.year == now.year
+          ? dates.formatMediumDate(date)
+          : dates.formatShortDate(date);
     }
 
-    final today = DateTime.now();
     final issue = [
       _spaceIssue,
       _directIssue,
@@ -336,7 +414,7 @@ class _ConversationsHomeState extends State<ConversationsHome>
     ].nonNulls.map((s) => uiText(context, s)).join(' ');
     return Scaffold(
       appBar: AppBar(
-        title: PersonalNavTitle(uiText(context, 'I tuoi spazi')),
+        title: PersonalNavTitle('rimiam', brand: true),
         actions: [
           IconButton(
             tooltip: uiText(context, 'Il mio profilo'),
@@ -381,23 +459,25 @@ class _ConversationsHomeState extends State<ConversationsHome>
                   Row(
                     children: [
                       Expanded(
-                        child: Text(
-                          uiText(context, 'Conversazioni'),
-                          style: theme.textTheme.titleLarge,
+                        child: Semantics(
+                          header: true,
+                          child: Text(
+                            uiText(context, 'I tuoi spazi'),
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -.7,
+                            ),
+                          ),
                         ),
                       ),
-                      IconButton(
-                        tooltip: uiText(context, 'Nuovo spazio'),
-                        icon: const Icon(Icons.add),
-                        onPressed: () => _visit(widget.createSpace),
-                      ),
-                      IconButton(
-                        tooltip: uiText(context, 'Scrivi a un contatto'),
-                        icon: const Icon(Icons.edit_outlined),
-                        onPressed: () => _visit(widget.contacts),
+                      FilledButton.icon(
+                        onPressed: _newConversation,
+                        icon: const Icon(Icons.add, size: 18),
+                        label: Text(uiText(context, 'Nuovo')),
                       ),
                     ],
                   ),
+                  const SizedBox(height: 8),
                   if (_first)
                     StudioLoading(
                       label: uiText(context, 'Caricamento dei tuoi spazi…'),
@@ -431,20 +511,77 @@ class _ConversationsHomeState extends State<ConversationsHome>
                         child: Text(uiText(context, 'Riprova')),
                       ),
                     ),
-                  if (!_first && issue.isEmpty && entries.isEmpty)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        uiText(context, 'Ancora nessuna conversazione.'),
+                  if (!_first && entries.isNotEmpty)
+                    Semantics(
+                      container: true,
+                      label: uiText(context, 'Filtra le conversazioni'),
+                      child: Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final item in _ConversationFilter.values)
+                            ChoiceChip(
+                              showCheckmark: false,
+                              shape: const StadiumBorder(),
+                              side: BorderSide(
+                                color: _filter == item
+                                    ? theme.colorScheme.onSurface
+                                    : theme.colorScheme.outlineVariant,
+                              ),
+                              selectedColor: theme.colorScheme.onSurface,
+                              backgroundColor: theme.colorScheme.surface,
+                              labelStyle: theme.textTheme.labelLarge?.copyWith(
+                                color: _filter == item
+                                    ? theme.colorScheme.surface
+                                    : theme.colorScheme.onSurfaceVariant,
+                              ),
+                              visualDensity: VisualDensity.compact,
+                              label: Text(
+                                [
+                                  uiText(context, item.label),
+                                  if (item == _ConversationFilter.unread &&
+                                      entries.any((r) => r.unread > 0))
+                                    entries.where((r) => r.unread > 0).length,
+                                  if (item == _ConversationFilter.mentions &&
+                                      entries.any((r) => r.mentions > 0))
+                                    entries.where((r) => r.mentions > 0).length,
+                                ].join('  '),
+                              ),
+                              selected: _filter == item,
+                              onSelected: (_) => setState(() => _filter = item),
+                            ),
+                        ],
                       ),
                     ),
-                  for (final room in entries)
-                    _conversationRow(
-                      context,
-                      room,
-                      initialsOf(room.name),
-                      today,
+                  if (!_first && grouped.isEmpty && issue.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      child: Text(
+                        uiText(context, switch (_filter) {
+                          _ConversationFilter.all =>
+                            'Ancora nessuna conversazione.',
+                          _ConversationFilter.unread =>
+                            'Nessun messaggio da leggere.',
+                          _ConversationFilter.mentions =>
+                            'Nessuna menzione da leggere.',
+                        }),
+                      ),
                     ),
+                  for (final day in grouped.entries) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(2, 14, 0, 3),
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          dayLabel(day.key),
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                    for (final room in day.value)
+                      _conversationRow(context, room),
+                  ],
                   const Divider(),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -539,102 +676,165 @@ class _ConversationsHomeState extends State<ConversationsHome>
     );
   }
 
-  Widget _conversationRow(
-    BuildContext context,
-    Conversation room,
-    String initials,
-    DateTime today,
-  ) {
-    final theme = Theme.of(context);
-    final wrapDetails = MediaQuery.textScalerOf(context).scale(14) > 18;
-    final date = DateUtils.isSameDay(room.at, today)
-        ? TimeOfDay.fromDateTime(room.at).format(context)
-        : MaterialLocalizations.of(context).formatShortDate(room.at);
-    final meta = [
-      Text(date, style: theme.textTheme.labelSmall),
-      if (room.unread > 0)
-        Text(
-          '${room.unread}',
-          semanticsLabel: uiText(context, '{0} non letti', [room.unread]),
-          style: theme.textTheme.labelMedium?.copyWith(
-            fontWeight: FontWeight.bold,
+  Widget _conversationRow(BuildContext context, Conversation room) {
+    final theme = Theme.of(context), colors = theme.colorScheme;
+    final photo = _spacePhotos[room.id];
+    final path = room.direct
+        ? (room.photoVersion == null
+              ? null
+              : '/api/v1/direct-chats/${Uri.encodeComponent(room.id)}/photo?v=${room.photoVersion}')
+        : (photo is Map && photo['present'] == true && photo['version'] is int
+              ? profilePhotoPath(
+                  version: photo['version'] as int,
+                  workspace: room.id,
+                )
+              : null);
+    final fallback = Center(
+      child: room.direct
+          ? Text(profileInitials(room.name), style: theme.textTheme.labelLarge)
+          : const ImageIcon(spaceIcon, size: 23),
+    );
+    final preview = room.previewDeleted
+        ? uiText(context, 'Messaggio eliminato')
+        : (room.preview?.isNotEmpty == true
+              ? room.preview!
+              : uiText(context, room.direct ? 'Chat privata' : 'Spazio'));
+    final summaryColor = colors.onSurfaceVariant;
+    final attention = room.unread > 0;
+    final name = Text(
+      room.name,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.titleMedium?.copyWith(
+        fontWeight: attention ? FontWeight.w700 : FontWeight.w500,
+      ),
+    );
+    final details = <Widget>[
+      if (attention)
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.onSurface,
+            borderRadius: BorderRadius.circular(20),
           ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+            child: Text(
+              '${room.unread}',
+              semanticsLabel: uiText(context, '{0} non letti', [room.unread]),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.surface,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      if (room.mentions > 0 && room.firstMention != null)
+        TextButton(
+          onPressed: () => _visit(() => widget.open(room, room.firstMention)),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(44, 44),
+            padding: EdgeInsets.zero,
+          ),
+          child: Text(
+            '@ ${room.mentions}',
+            semanticsLabel: uiText(
+              context,
+              'Vai alla prima menzione non letta',
+            ),
+            style: theme.textTheme.labelMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: colors.primary,
+            ),
+          ),
+        ),
+      if (room.direct)
+        Text(
+          uiText(context, 'Privata'),
+          style: theme.textTheme.labelSmall?.copyWith(color: summaryColor),
         ),
     ];
-    return ListTile(
+    final time = room.at == null
+        ? null
+        : Text(
+            TimeOfDay.fromDateTime(room.at!).format(context),
+            style: theme.textTheme.labelSmall?.copyWith(color: summaryColor),
+          );
+    return DecoratedBox(
       key: ValueKey((room.direct, room.id)),
-      contentPadding: EdgeInsets.zero,
-      leading: room.direct
-          ? CircleAvatar(
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: FittedBox(fit: BoxFit.scaleDown, child: Text(initials)),
-              ),
-            )
-          : const SizedBox(
-              width: 40,
-              child: Center(child: ImageIcon(spaceIcon, size: 27)),
-            ),
-      title: Text(
-        room.name,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.titleMedium?.copyWith(
-          fontWeight: room.unread > 0 ? FontWeight.w700 : FontWeight.w500,
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: .55),
+            width: .75,
+          ),
         ),
       ),
-      subtitle: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            room.previewDeleted
-                ? uiText(context, 'Messaggio eliminato')
-                : room.preview?.isNotEmpty == true
-                ? room.preview!
-                : room.direct
-                ? uiText(context, 'Chat privata')
-                : uiText(context, 'Spazio'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          if (wrapDetails) Wrap(spacing: 8, runSpacing: 2, children: meta),
-          if (!room.direct &&
-              (room.firstMention != null || room.firstRequest != null))
-            Wrap(
-              children: [
-                if (room.firstMention != null)
-                  TextButton(
-                    onPressed: () =>
-                        _visit(() => widget.open(room, room.firstMention)),
-                    child: Text(
-                      '@ ${room.mentions}',
-                      semanticsLabel: uiText(
-                        context,
-                        'Vai alla prima menzione non letta',
+      child: InkWell(
+        onTap: () => _visit(() => widget.open(room, null)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              ExcludeSemantics(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(room.direct ? 24 : 12),
+                  child: SizedBox.square(
+                    dimension: 43,
+                    child: ColoredBox(
+                      color: colors.surfaceContainerHigh,
+                      child: path == null
+                          ? fallback
+                          : ProtectedThumbnail(
+                              key: ValueKey((widget.api.actorId, path)),
+                              api: widget.api,
+                              path: path,
+                              fallback: fallback,
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 0,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [name, ...details],
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            preview,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: summaryColor,
+                            ),
+                          ),
+                        ),
+                        if (time != null) ...[const SizedBox(width: 8), time],
+                      ],
+                    ),
+                    if (room.firstRequest != null)
+                      TextButton(
+                        onPressed: () =>
+                            _visit(() => widget.open(room, room.firstRequest)),
+                        child: Text(
+                          uiText(context, 'Da decidere · {0}', [room.requests]),
+                        ),
                       ),
-                    ),
-                  ),
-                if (room.firstRequest != null)
-                  TextButton(
-                    onPressed: () =>
-                        _visit(() => widget.open(room, room.firstRequest)),
-                    child: Text(
-                      uiText(context, 'Da decidere · {0}', [room.requests]),
-                    ),
-                  ),
-              ],
-            ),
-        ],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-      trailing: wrapDetails
-          ? null
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: meta,
-            ),
-      onTap: () => _visit(() => widget.open(room, null)),
     );
   }
 }

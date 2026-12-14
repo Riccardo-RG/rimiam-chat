@@ -96,14 +96,13 @@ export function usePersonalReading(
       return;
     const initial = latest.current.state;
     // A deliberate jump from Home or a source link takes precedence over ordinary entry.
-    const entryId = direct
-      ? initial.anchorId
-      : (latest.current.requestedMessage ?? initial.mentionIds.at(-1));
+    const requested = latest.current.requestedMessage;
+    const entryId = requested ?? initial.anchorId;
     const anchor = entryId
       ? document.getElementById("source-" + entryId)
       : null;
     const entryMessages = latest.current.messagesKey;
-    let holdingBookmark = !direct || (!!anchor && root.contains(anchor));
+    let holdingBookmark = true;
     function restoreBookmark() {
       if (
         !holdingBookmark ||
@@ -111,22 +110,17 @@ export function usePersonalReading(
         latest.current.messagesKey !== entryMessages
       )
         return;
-      if (!direct) {
-        if (anchor && root.contains(anchor)) {
-          // Start a long mention at its first line and leave earlier unread messages unseen.
-          root.scrollTop +=
-            anchor.getBoundingClientRect().top -
-            root.getBoundingClientRect().top;
-        } else root.scrollTop = root.scrollHeight;
+      if (!anchor || !root.contains(anchor)) {
+        root.scrollTop = root.scrollHeight;
         latest.current.onRestored();
         return;
       }
-      if (!anchor || !root.contains(anchor)) return;
       const messages = root.querySelectorAll("[data-chat-message]");
       const box = anchor.getBoundingClientRect();
       const view = root.getBoundingClientRect();
-      if (!initial.anchorAtBottom)
-        root.scrollTop += box.top - view.top - initial.anchorOffset;
+      if (requested || !initial.anchorAtBottom)
+        root.scrollTop +=
+          box.top - view.top - (requested ? 0 : initial.anchorOffset);
       else if (messages[messages.length - 1] === anchor)
         root.scrollTop = root.scrollHeight;
       else
@@ -189,7 +183,7 @@ export function usePersonalReading(
         root.scrollHeight - root.clientHeight - root.scrollTop <= 2 &&
         lastVisible === messages[messages.length - 1]?.dataset.chatMessage;
       const preservedBottom =
-        direct &&
+        !requested &&
         holdingBookmark &&
         initial.anchorAtBottom &&
         anchor &&

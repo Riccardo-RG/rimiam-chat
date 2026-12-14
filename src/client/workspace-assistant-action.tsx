@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import type { AssistantSettings } from "../contracts/assistant-settings";
 import { connectionUsage } from "../shared/connection-name";
 import { useUiLanguage } from "./ui-language";
+import { EmmeMessageMark } from "./brand-signature";
 import { DismissButton } from "./dismiss-button";
 import { WorkspaceIcon } from "./workspace-icon";
 import styles from "./assistant-settings.module.css";
@@ -12,13 +13,17 @@ import styles from "./assistant-settings.module.css";
 export function WorkspaceAssistantAction({
   settings,
   readFailed,
-  sendDisabled,
+  selected,
+  selectionDisabled,
+  select,
   busy,
   configure,
 }: {
   settings?: AssistantSettings;
   readFailed: boolean;
-  sendDisabled: boolean;
+  selected: boolean;
+  selectionDisabled: boolean;
+  select: () => void;
   busy: boolean;
   configure: () => void;
 }) {
@@ -37,13 +42,15 @@ export function WorkspaceAssistantAction({
   if (!notice) {
     return (
       <button
-        type="submit"
+        type="button"
+        aria-pressed={selected}
+        onClick={select}
         className="quiet ask-miriam composer-ask"
         data-target="miriam"
         title={connection ? ask + " · " + connectionUsage(connection, t) : ask}
-        disabled={busy || !settings || sendDisabled}
+        disabled={busy || !settings || selectionDisabled}
       >
-        <WorkspaceIcon name="spark" />
+        <EmmeMessageMark />
         <span>{ask}</span>
       </button>
     );

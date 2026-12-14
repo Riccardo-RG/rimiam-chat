@@ -12,6 +12,7 @@ import type {
   ConsultationRef,
   PrivateConsultation,
 } from "../contracts/private-consultation";
+import { WorkspaceIcon } from "./workspace-icon";
 import { EmmeMessageMark } from "./brand-signature";
 import type { Snapshot } from "./types";
 
@@ -210,17 +211,19 @@ export function ConsultationSources({
       <button
         key={ref.kind + ref.id + ref.version}
         type="button"
-        className="quiet source-link"
+        className="quiet source-link consultation-source"
         onClick={() => open(ref)}
       >
-        {ref.label}
+        <WorkspaceIcon name="link" size={14} />
+        <span>{ref.label}</span>
+        <WorkspaceIcon name="chevron" size={12} />
       </button>
     );
   }
   if (!entries.length) return null;
   if (entries.length === 1) return link(entries[0]);
   return (
-    <details>
+    <details className="consultation-sources">
       <summary>
         {entries.length}
         {uiText(" fonti")}

@@ -3,9 +3,15 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 
 class ProtectedThumbnail extends StatefulWidget {
-  const ProtectedThumbnail({super.key, required this.api, required this.path});
+  const ProtectedThumbnail({
+    super.key,
+    required this.api,
+    required this.path,
+    this.fallback,
+  });
   final RimiamApi api;
   final String path;
+  final Widget? fallback;
   @override
   State<ProtectedThumbnail> createState() => _ThumbnailState();
 }
@@ -84,9 +90,12 @@ class _ThumbnailState extends State<ProtectedThumbnail>
               fit: BoxFit.cover,
               excludeFromSemantics: true,
               errorBuilder: (_, _, _) =>
-                  const Icon(Icons.broken_image_outlined),
+                  widget.fallback ?? const Icon(Icons.broken_image_outlined),
             )
-          : Icon(failed ? Icons.broken_image_outlined : Icons.image_outlined),
+          : widget.fallback ??
+                Icon(
+                  failed ? Icons.broken_image_outlined : Icons.image_outlined,
+                ),
     ),
   );
 }

@@ -57,6 +57,7 @@ export function ConversationMessageInput({
   allowEmpty = false,
   assistantName = "Emme",
   personal = false,
+  asking = false,
   readOnly = false,
   mentions,
   permissions,
@@ -67,6 +68,7 @@ export function ConversationMessageInput({
   onChange: (text: string) => void;
   readOnly?: boolean;
   allowEmpty?: boolean;
+  asking?: boolean;
   assistantName?: string;
   mentions?: {
     people: { id: string; name: string }[];
@@ -127,9 +129,9 @@ export function ConversationMessageInput({
         name="message"
         aria-describedby="message-audience"
         placeholder={
-          personal
+          personal || asking
             ? uiText("Scrivi a {0}…", String(assistantName))
-            : uiText("Scrivi al gruppo o chiedi a {0}…", String(assistantName))
+            : uiText("Scrivi al gruppo")
         }
         required={!allowEmpty}
         readOnly={readOnly}

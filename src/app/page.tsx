@@ -84,6 +84,10 @@ import entryStyles from "@/client/workspace-entry.module.css";
 import { useFocusedHistory } from "@/client/focused-history";
 import type { ConversationDirectoryEntry } from "@/contracts/conversation-reading";
 import {
+  ConversationDirectory,
+  type DirectoryFilter,
+} from "@/client/conversation-directory";
+import {
   DirectContactLauncher,
   useDirectDirectory,
 } from "@/client/direct-directory";
@@ -114,6 +118,9 @@ import {
   addressMiriam,
   askAboutMessage,
   defaultQuotedQuestion,
+  isAssistantAddress,
+  potentiallyHumanAddress,
+  withoutAssistantAddress,
 } from "@/shared/miriam-address";
 import { canAskAboutMessage, MessageQuestion } from "@/client/message-question";
 import {
@@ -565,9 +572,8 @@ function WorkspaceApp({
   } | null>(null);
   const [sendingCommandId, setSendingCommandId] = useState<string | null>(null);
   const [sendError, setSendError] = useState("");
-  type SubmittedDraft = {
-    text: string;
-    scope: string;
+  type MessageDraft = { text: string; scope: string; ask?: boolean };
+  type SubmittedDraft = MessageDraft & {
     files: string[];
     quoteId: string | null;
     reference: ConversationReference | null;
@@ -586,6 +592,7 @@ function WorkspaceApp({
               replyTarget?.scope === messageScope ? replyTarget.id : null;
             if (
               messageDraft.text === submitted.text &&
+              !!messageDraft.ask === !!submitted.ask &&
               quoteId === submitted.quoteId &&
               JSON.stringify(composerReference?.reference ?? null) ===
                 JSON.stringify(submitted.reference) &&
@@ -615,10 +622,13 @@ function WorkspaceApp({
     setSendError("");
     pending.apply();
   }
-  const [messageDraft, setMessageDraft] = useTabDraft(draftKey + ":message", {
-    text: "",
-    scope: "",
-  });
+  const [messageDraft, setMessageDraft] = useTabDraft<MessageDraft>(
+    draftKey + ":message",
+    {
+      text: "",
+      scope: "",
+    },
+  );
   const [chosenMentions, setChosenMentions] = useTabDraft<string[]>(
     draftKey + ":mentions",
     [],
@@ -673,6 +683,8 @@ function WorkspaceApp({
   >([]);
   const [spacesStatus, setSpacesStatus] =
     useState<AvailabilityStatus>("loading");
+  const [directoryFilter, setDirectoryFilter] =
+    useState<DirectoryFilter>("all");
   const [spacesError, setSpacesError] = useState("");
   const [betaReadyActor, setBetaReadyActor] = useState<string | null>(null);
   const spacesRead = useRef<AbortController | null>(null);
@@ -1600,6 +1612,68 @@ function WorkspaceApp({
   const chatMembers = (snapshot?.members ?? [])
     .filter((p) => p.active)
     .map((p) => ({ id: p.user_id, name: p.name }));
+  const possibleHumanAlias = potentiallyHumanAddress(
+    messageDraft.text,
+    assistantName,
+  );
+  const namesake =
+    possibleHumanAlias &&
+    chatMembers.some(({ id, name }) => {
+      const normalized = name.trim().toLowerCase();
+      return (
+        id !== actor &&
+        (normalized === possibleHumanAlias ||
+          normalized.split(/\s+/u)[0] === possibleHumanAlias)
+      );
+    });
+  const typedAssistant =
+    isAssistantAddress(messageDraft.text, assistantName) && !namesake;
+  const attachedQuestion = Boolean(
+    composerReference ||
+    assistanceContext ||
+    (replyTarget?.scope === messageScope && replyTarget.ask),
+  );
+  const explicitAsk = messageDraft.scope === messageScope && !!messageDraft.ask;
+  const assistantSelected =
+    feedbackDraft === null &&
+    (explicitAsk || attachedQuestion || typedAssistant);
+  function privateDocumentQuestion(text: string) {
+    if (
+      !assistantSelected ||
+      replyTarget?.scope === messageScope ||
+      composerReference ||
+      assistanceContext ||
+      attachments.items.length
+    )
+      return null;
+    return generatedDocumentPrompt(text, explicitAsk);
+  }
+  const personalDocument = privateDocumentQuestion(messageDraft.text);
+  const selectionDisabled =
+    busy ||
+    !canContribute ||
+    !focusWritable ||
+    draftNeedsScope ||
+    feedbackDraft !== null;
+  const composerAssistantConfigured = Boolean(
+    currentAssistant && !emmeUnconfigured && !assistantSettings.error,
+  );
+  const explicitAskUnavailable =
+    feedbackDraft === null &&
+    explicitAsk &&
+    (!composerAssistantConfigured || !messageDraft.text.trim());
+  function selectRecipient(ask: boolean) {
+    setMessageDraft((draft) => ({
+      ...draft,
+      scope: messageScope,
+      text:
+        !ask && typedAssistant
+          ? withoutAssistantAddress(draft.text, assistantName)
+          : draft.text,
+      ask,
+    }));
+    composerDock.current?.write();
+  }
   if (!isPending && entry.invalidInvitation)
     return (
       <main className="card admission">
@@ -2228,20 +2302,23 @@ function WorkspaceApp({
                 !creatingSpace &&
                 !agendaPage &&
                 spacesStatus === "ready" && (
-                  <button
-                    type="button"
-                    className={entryStyles.newSpace}
-                    aria-label={uiText("Crea un nuovo spazio")}
-                    onClick={openCreation}
-                  >
-                    <WorkspaceIcon name="plus" />
-                    <span className={entryStyles.fullCreateLabel}>
-                      {uiText("Nuovo spazio")}
-                    </span>
-                    <span className={entryStyles.shortCreateLabel}>
-                      {uiText("Crea")}
-                    </span>
-                  </button>
+                  <>
+                    <DirectContactLauncher key={actor} actor={actor!} />
+                    <button
+                      type="button"
+                      className={entryStyles.newSpace}
+                      aria-label={uiText("Crea un nuovo spazio")}
+                      onClick={openCreation}
+                    >
+                      <WorkspaceIcon name="plus" />
+                      <span className={entryStyles.fullCreateLabel}>
+                        {uiText("Nuovo spazio")}
+                      </span>
+                      <span className={entryStyles.shortCreateLabel}>
+                        {uiText("Crea")}
+                      </span>
+                    </button>
+                  </>
                 )}
               {snapshot && !inviteToken && (
                 <button
@@ -2264,10 +2341,21 @@ function WorkspaceApp({
                       />
                     ))}
                   </span>
-                  {activeMembers.length}{" "}
-                  {activeMembers.length === 1
-                    ? uiText("persona")
-                    : uiText("persone")}
+                  <WorkspaceIcon
+                    name="people"
+                    className="workspace-member-icon"
+                  />
+                  <span className="workspace-member-number" aria-hidden="true">
+                    {activeMembers.length}
+                  </span>
+                  <span className="workspace-member-label">
+                    {uiText(
+                      activeMembers.length === 1
+                        ? "{0} persona"
+                        : "{0} persone",
+                      activeMembers.length,
+                    )}
+                  </span>
                 </button>
               )}
               {access?.invitations && (
@@ -2439,137 +2527,21 @@ function WorkspaceApp({
             !creatingSpace &&
             !agendaPage &&
             spacesStatus === "ready" && (
-              <section
-                className={entryStyles.directory}
-                aria-label={uiText("Elenco degli spazi disponibili")}
-              >
-                <h2>{uiText("Conversazioni")}</h2>
-                <DirectContactLauncher actor={actor!} />
-                {directDirectory.error && (
-                  <p role="status">
-                    {uiText("Chat private non disponibili. ")}
-                    {directDirectory.error}
-                  </p>
-                )}
-                {homeChats.length > 0 ? (
-                  <ul className={entryStyles.list}>
-                    {homeChats.map((w) => (
-                      <li
-                        key={w.id}
-                        className={
-                          w.kind === "direct" && w.photoVersion
-                            ? entryStyles.withProfile
-                            : undefined
-                        }
-                      >
-                        {w.kind === "direct" && !!w.photoVersion && (
-                          <IdentityImage
-                            className={entryStyles.directoryPhoto}
-                            profileName={w.name}
-                            url={`/api/v1/direct-chats/${w.id}/photo?v=${w.photoVersion}`}
-                            fallback={initials(w.name)}
-                          />
-                        )}
-                        <button
-                          className={entryStyles.space}
-                          type="button"
-                          onClick={() =>
-                            w.kind === "direct"
-                              ? router.push("/chat/" + w.id)
-                              : choose(w.id)
-                          }
-                        >
-                          {w.kind === "direct" ? (
-                            !w.photoVersion && (
-                              <IdentityImage
-                                className="direct-avatar"
-                                fallback={initials(w.name)}
-                              />
-                            )
-                          ) : (
-                            <span
-                              className="space-thumb directory-thumb"
-                              aria-hidden="true"
-                            >
-                              <IdentityImage
-                                url={photoUrl(photos?.rooms[w.id], w.id)}
-                                fallback={<WorkspaceIcon name="space" />}
-                              />
-                            </span>
-                          )}
-                          <span className={entryStyles.roomCopy}>
-                            <strong title={w.name}>{w.name}</strong>
-                            <small className={entryStyles.roomMeta}>
-                              {w.kind === "direct"
-                                ? uiText("Chat privata")
-                                : uiText("Spazio")}
-                              {w.kind === "space" &&
-                                customAssistantLabels.has(w.id) && (
-                                  <> · {customAssistantLabels.get(w.id)}</>
-                                )}
-                            </small>
-                            {(w.previewDeleted || w.preview) && (
-                              <small className={entryStyles.roomPreview}>
-                                {w.previewDeleted
-                                  ? uiText("Messaggio eliminato")
-                                  : w.preview}
-                              </small>
-                            )}
-                          </span>
-                          {!!w.unreadCount && (
-                            <small
-                              className={entryStyles.roomUnread}
-                              aria-label={uiText(
-                                "{0} messaggi non letti",
-                                String(w.unreadCount),
-                              )}
-                            >
-                              {w.unreadCount}
-                              {uiText(" non letti")}
-                            </small>
-                          )}
-                          <WorkspaceIcon name="arrow" />
-                        </button>
-                        {w.kind === "space" && !!w.firstMentionId && (
-                          <button
-                            type="button"
-                            className="quiet"
-                            aria-label={uiText(
-                              "Apri la prima menzione in {0}",
-                              String(w.name),
-                            )}
-                            onClick={() => {
-                              choose(w.id);
-                              setRequestedSource({ id: w.firstMentionId! });
-                            }}
-                          >
-                            @ {w.mentionCount}
-                          </button>
-                        )}
-                        {w.kind === "space" && !!w.firstRequestId && (
-                          <button
-                            type="button"
-                            className="quiet"
-                            onClick={() => {
-                              choose(w.id);
-                              setRequestedSource({ id: w.firstRequestId! });
-                            }}
-                          >
-                            {uiText("Da decidere · ")}
-                            {w.requestCount}
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                ) : inboxAvailability === "pending" ? null : (
-                  <p className={entryStyles.empty}>
-                    {uiText(
-                      "Non hai ancora spazi. Per entrare in quello di un’altra persona, apri il suo invito.",
-                    )}
-                  </p>
-                )}
-              </section>
+              <ConversationDirectory
+                rooms={homeChats}
+                photos={photos?.rooms}
+                assistantLabels={customAssistantLabels}
+                filter={directoryFilter}
+                setFilter={setDirectoryFilter}
+                openSpace={choose}
+                openDirect={(id) => router.push("/chat/" + id)}
+                openMessage={(room, id) => {
+                  choose(room);
+                  setRequestedSource({ id });
+                }}
+                pendingInvite={inboxAvailability === "pending"}
+                error={directDirectory.error}
+              />
             )}
           {!workspaceId &&
             !inviteToken &&
@@ -3529,13 +3501,14 @@ function WorkspaceApp({
                               <WorkspaceIcon name="chat" />
                             </span>
                             <h3>{uiText("Di cosa volete parlare?")}</h3>
-                            <p>
-                              {uiText(
-                                "Scrivi al gruppo o fai una domanda. Per chiedere una risposta direttamente a ",
-                              )}
-                              {assistantName}
-                              {uiText(", usa @Emme.")}
-                            </p>
+                            {composerAssistantConfigured && (
+                              <p>
+                                {uiText(
+                                  "Per coinvolgere l’assistente, scegli «Chiedi a {0}» prima di inviare.",
+                                  assistantName,
+                                )}
+                              </p>
+                            )}
                             <div className="conversation-prompts">
                               {[
                                 [
@@ -3610,7 +3583,10 @@ function WorkspaceApp({
                         aria-busy={!!sendingCommandId}
                         onSubmit={(e) => {
                           e.preventDefault();
-                          if (e.currentTarget.querySelector("dialog[open]"))
+                          if (
+                            e.currentTarget.querySelector("dialog[open]") ||
+                            explicitAskUnavailable
+                          )
                             return;
                           if (
                             busy ||
@@ -3707,22 +3683,10 @@ function WorkspaceApp({
                             }, setSendError);
                             return;
                           }
-                          const addressed =
-                            (
-                              e.nativeEvent as SubmitEvent
-                            ).submitter?.getAttribute("data-target") ===
-                            "miriam";
-                          const requestedDocument = generatedDocumentPrompt(
-                            raw,
-                            addressed,
-                          );
-                          if (
-                            requestedDocument &&
-                            !sentReply &&
-                            !sentReference &&
-                            !sentAssistance &&
-                            !sentFiles.length
-                          ) {
+                          const addressed = explicitAsk;
+                          const requestedDocument =
+                            privateDocumentQuestion(raw);
+                          if (requestedDocument) {
                             setDocumentRequest({
                               id: crypto.randomUUID(),
                               question: requestedDocument,
@@ -3801,6 +3765,7 @@ function WorkspaceApp({
                               undefined,
                               {
                                 text: sentDraft.text,
+                                ask: sentDraft.ask,
                                 scope: messageScope,
                                 files: sentFiles.map((i) => i.id),
                                 quoteId: sentReply?.id ?? null,
@@ -3926,8 +3891,24 @@ function WorkspaceApp({
                             </p>
                           )}
                         </div>
-                        <span id="message-audience" className="sr-only">
-                          {uiText("Visibile a tutto lo spazio")}
+                        <span
+                          id="message-audience"
+                          className={
+                            assistantSelected
+                              ? "composer-audience-hint"
+                              : "sr-only"
+                          }
+                        >
+                          {personalDocument
+                            ? uiText(
+                                "Il documento si aprirà in anteprima privata. Potrai condividerlo dopo.",
+                              )
+                            : assistantSelected && composerAssistantConfigured
+                              ? uiText(
+                                  "La domanda e la risposta di {0} saranno visibili al gruppo.",
+                                  assistantName,
+                                )
+                              : uiText("Visibile a tutto lo spazio")}
                         </span>
                         <div className="composer-row">
                           <div className="composer-field">
@@ -3937,6 +3918,7 @@ function WorkspaceApp({
                             <ConversationMessageInput
                               assistantName={assistantName}
                               ref={composerInput}
+                              asking={assistantSelected}
                               mentions={
                                 canContribute &&
                                 !draftNeedsScope &&
@@ -3982,6 +3964,9 @@ function WorkspaceApp({
                                 )
                                   setComposerAssistance(null);
                                 setMessageDraft((current) => ({
+                                  ask:
+                                    current.scope === messageScope &&
+                                    current.ask,
                                   text,
                                   scope:
                                     current.text && text
@@ -4027,31 +4012,42 @@ function WorkspaceApp({
                           />
                           <ConversationAudioActions />
                           <div className="composer-delivery">
-                            <WorkspaceAssistantAction
-                              key={workspaceId}
-                              settings={currentAssistant}
-                              readFailed={Boolean(assistantSettings.error)}
-                              busy={busy}
-                              sendDisabled={
-                                attachments.preparing ||
-                                !canContribute ||
-                                !focusWritable ||
-                                draftNeedsScope ||
-                                feedbackDraft !== null ||
-                                !messageDraft.text.trim()
-                              }
-                              configure={() =>
-                                setAssistantScope({
-                                  workspaceId,
-                                  name: snapshot.workspace.name,
-                                })
-                              }
-                            />
+                            <div
+                              className="composer-recipients"
+                              role="group"
+                              aria-label={uiText("Destinatario")}
+                            >
+                              <button
+                                type="button"
+                                className="quiet composer-group"
+                                aria-pressed={!assistantSelected}
+                                disabled={selectionDisabled || attachedQuestion}
+                                onClick={() => selectRecipient(false)}
+                              >
+                                {uiText("Gruppo")}
+                              </button>
+                              <WorkspaceAssistantAction
+                                key={workspaceId}
+                                settings={currentAssistant}
+                                readFailed={Boolean(assistantSettings.error)}
+                                busy={busy}
+                                selected={assistantSelected}
+                                selectionDisabled={selectionDisabled}
+                                select={() => selectRecipient(true)}
+                                configure={() =>
+                                  setAssistantScope({
+                                    workspaceId,
+                                    name: snapshot.workspace.name,
+                                  })
+                                }
+                              />
+                            </div>
                             <button
                               type="submit"
                               data-primary-send
                               className="composer-send"
                               disabled={
+                                explicitAskUnavailable ||
                                 busy ||
                                 attachments.preparing ||
                                 !canContribute ||
@@ -4064,7 +4060,7 @@ function WorkspaceApp({
                                     feedbackDraft.length > 6000))
                               }
                             >
-                              <span className="sr-only">
+                              <span className="composer-send-label">
                                 {sendingCommandId
                                   ? uiText("Invio…")
                                   : feedbackDraft === null

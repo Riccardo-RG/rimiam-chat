@@ -92,10 +92,21 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
 
   void _enter() {
     final target = widget.initialMessageId;
-    final entry = target != null && _messageIndex.containsKey(target)
-        ? target
-        : widget.ids.reversed.where(_mentions.contains).firstOrNull;
-    _position(entry ?? widget.ids.lastOrNull, bottom: entry == null);
+    if (target != null && _messageIndex.containsKey(target)) {
+      _position(target, bottom: false);
+      return;
+    }
+    final saved = widget.reading?['anchorId'] as String?;
+    if (saved != null && _messageIndex.containsKey(saved)) {
+      final bottom = widget.reading?['anchorAtBottom'] == true;
+      _position(
+        saved,
+        bottom: bottom,
+        offset: bottom ? 0 : (widget.reading?['anchorOffset'] as int? ?? 0),
+      );
+      return;
+    }
+    _position(widget.ids.lastOrNull, bottom: true);
   }
 
   @override
@@ -117,7 +128,7 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
     }
   }
 
-  void _position(String? id, {required bool bottom}) {
+  void _position(String? id, {required bool bottom, int offset = 0}) {
     final move = ++_move;
     _pivot = id;
     _alignBottom = bottom;
@@ -125,7 +136,12 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
     _moving = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || move != _move) return;
-      if (_scroll.hasClients) _scroll.jumpTo(0);
+      if (_scroll.hasClients) {
+        final p = _scroll.position;
+        _scroll.jumpTo(
+          (-offset).toDouble().clamp(p.minScrollExtent, p.maxScrollExtent),
+        );
+      }
       _moving = false;
       _schedule();
       WidgetsBinding.instance.scheduleFrame();

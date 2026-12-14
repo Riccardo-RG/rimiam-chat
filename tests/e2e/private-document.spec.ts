@@ -35,6 +35,11 @@ test("attiva la generazione personale e pubblica il documento nello spazio solo 
     await (
       await openMessageComposer(page)
     ).fill("@Emme crea un documento per il lancio");
+    await expect(
+      page.getByText(
+        "Il documento si aprirà in anteprima privata. Potrai condividerlo dopo.",
+      ),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Invia", exact: true }).click();
     const preview = page.getByRole("dialog", {
       name: "Documento personale di Emme",

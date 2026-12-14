@@ -15,7 +15,7 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
   const guest = await browser.newPage();
   try {
     await register(page, "Fabio", crypto.randomUUID() + "@example.test");
-    const group = "Studio " + crypto.randomUUID();
+    const group = "Studio Grafite";
     await fillWorkspaceName(page, group);
     await page
       .getByLabel("Modello o agente dello spazio")
@@ -41,7 +41,19 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
     });
     await expect(ask).toBeHidden();
     await input.tap();
+    const groupTarget = form.getByRole("button", {
+      name: "Gruppo",
+      exact: true,
+    });
+    await expect(form.locator('button[type="submit"]')).toHaveCount(1);
+    await expect(groupTarget).toHaveAttribute("aria-pressed", "true");
+    await ask.tap();
+    await expect(ask).toHaveAttribute("aria-pressed", "true");
+    await expect(send).toBeDisabled();
     await input.fill("Qual è il prossimo passo?");
+    await groupTarget.tap();
+    await expect(input).toHaveValue("Qual è il prossimo passo?");
+    await expect(groupTarget).toHaveAttribute("aria-pressed", "true");
     const requested = "@Emme Qual è il prossimo passo?";
     await ask.dispatchEvent("pointerdown", {
       pointerType: "touch",
@@ -65,6 +77,19 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
       [844, 390],
     ]) {
       await page.setViewportSize({ width, height });
+      if (width <= 390) {
+        const title = page.getByRole("heading", { name: group, exact: true });
+        await expect
+          .poll(() =>
+            title.evaluate((el) =>
+              Math.max(
+                el.scrollWidth - el.clientWidth,
+                el.scrollHeight - el.clientHeight,
+              ),
+            ),
+          )
+          .toBeLessThanOrEqual(1);
+      }
       if (width > height)
         await input.evaluate((field) => {
           const main = field.closest("main")!;
@@ -103,6 +128,7 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
     }
     // Expanded tabs + native keyboard on iPhone Safari can leave 44px of Web content.
     await input.evaluate((field) => {
+      field.closest("main")!.style.removeProperty("--chat-viewport-height");
       field.focus();
       const viewport = window.visualViewport!;
       Object.defineProperty(viewport, "height", {
@@ -111,28 +137,40 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
       });
       viewport.dispatchEvent(new Event("resize"));
     });
-    const singleLine = await form.evaluate((element) => {
-      const field = element.querySelector("textarea")!.getBoundingClientRect();
-      const buttons = element.querySelectorAll(".composer-delivery button");
-      return Array.from(buttons, (button) => {
-        const rect = button.getBoundingClientRect();
-        const point = document.elementFromPoint(
-          rect.x + rect.width / 2,
-          rect.y + rect.height / 2,
-        );
-        return {
-          visible: rect.top >= -1 && rect.bottom <= 45,
-          reachable: button.contains(point),
-          separate: field.right <= rect.left + 1 && field.width >= 320,
-        };
-      });
-    });
-    expect(singleLine).toEqual(
-      Array(2).fill({ visible: true, reachable: true, separate: true }),
-    );
+    await expect
+      .poll(() =>
+        form.evaluate((element) => {
+          const field = element
+            .querySelector("textarea")!
+            .getBoundingClientRect();
+          const buttons = element.querySelectorAll(".composer-delivery button");
+          return Array.from(buttons, (button) => {
+            const rect = button.getBoundingClientRect();
+            const point = document.elementFromPoint(
+              rect.x + rect.width / 2,
+              rect.y + rect.height / 2,
+            );
+            return {
+              visible: rect.top >= -1 && rect.bottom <= 45,
+              reachable: button.contains(point),
+              separate: field.right <= rect.left + 1 && field.width >= 320,
+            };
+          });
+        }),
+      )
+      .toEqual(
+        Array(3).fill({ visible: true, reachable: true, separate: true }),
+      );
     await ask.tap();
+    await expect(ask).toHaveAttribute("aria-pressed", "true");
+    await expect(input).toHaveValue("Qual è il prossimo passo?");
+    expect(commands).toEqual([]);
+    await send.tap();
     await page.evaluate(() => {
       Reflect.deleteProperty(window.visualViewport!, "height");
+      document
+        .querySelector("main")
+        ?.style.removeProperty("--chat-viewport-height");
       window.visualViewport!.dispatchEvent(new Event("resize"));
     });
     await expect(input).toHaveValue("");
@@ -151,6 +189,17 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
           .getByText("Questo è per il gruppo.", { exact: true }),
       ).toHaveCount(1);
     expect(commands).toEqual([requested, "Questo è per il gruppo."]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await input.tap();
+    await ask.tap();
+    await input.fill("Puoi riepilogare le decisioni?");
+    await expect(form.locator("#message-audience")).toBeVisible();
+    await page.screenshot({
+      path: test.info().outputPath("chat-emme-390.png"),
+      animations: "disabled",
+    });
+    await groupTarget.tap();
+    await input.fill("");
     const workspaceId = new URL(page.url()).searchParams.get("workspace")!;
     const settings = await (
       await page.request.get(
@@ -181,6 +230,12 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
     await form
       .getByRole("button", { name: "Chiedi a Luce", exact: true })
       .tap();
+    await expect(
+      form.getByText(
+        "La domanda e la risposta di Luce saranno visibili al gruppo.",
+      ),
+    ).toBeVisible();
+    await send.tap();
     await expect(input).toHaveValue("");
     await expect(
       guest

@@ -175,6 +175,10 @@ for (const device of ["Desktop Chrome", "iPhone SE"] as const) {
       });
       await editor.focus();
       await editor.fill("Rivediamo il documento insieme.");
+      await expect(
+        editor,
+        "La bozza è presente prima di aprire gli strumenti",
+      ).toHaveValue("Rivediamo il documento insieme.");
       await scan(page, "Chat con bozza");
       for (const [panel, title, ready] of [
         ["artifacts", "Condivisi", "Nuova nota"],

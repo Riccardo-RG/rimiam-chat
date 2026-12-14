@@ -255,8 +255,8 @@ export function MessageAttachmentQueue({
                   <DraftPhoto file={item.file} />
                 ) : (
                   <WorkspaceIcon name="attach" />
-                )}{" "}
-                {item.file.name}
+                )}
+                <span title={item.file.name}>{item.file.name}</span>
               </span>
               {!privateExchange && optionalMediaReading(item.file.name) && (
                 <label>
@@ -301,11 +301,12 @@ export function MessageAttachmentQueue({
               <button
                 type="button"
                 disabled={disabled}
-                className="quiet"
+                className="quiet draft-remove"
+                title={uiText("Rimuovi {0}", String(item.file.name))}
                 aria-label={uiText("Rimuovi {0}", String(item.file.name))}
                 onClick={() => update(items.filter((v) => v.id !== item.id))}
               >
-                {uiText("Rimuovi")}
+                <WorkspaceIcon name="close" size={16} />
               </button>
             </li>
           ))}

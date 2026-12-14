@@ -1192,7 +1192,12 @@ void main() {
       expect(find.byTooltip('Invia messaggio al gruppo'), findsOneWidget);
       await tester.tap(ask);
       await tester.pumpAndSettle();
-      expect(find.text('La domanda sarà visibile al gruppo.'), findsOneWidget);
+      expect(
+        find.text(
+          'La domanda e la risposta di Emme saranno visibili al gruppo.',
+        ),
+        findsOneWidget,
+      );
       expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
       expect(
         find.byTooltip('Invia domanda a Emme nella chat del gruppo'),

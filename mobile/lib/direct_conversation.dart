@@ -126,12 +126,8 @@ class _DirectConversationState extends State<DirectConversation>
         _error = '';
         _cursor = math.max(_cursor, reading['cursorVersion'] as int);
         if (_initial) {
-          final unread = reading['unreadIds'] as List;
           final anchor = reading['anchorId'] as String?;
-          _pivotId = _byId.containsKey(anchor)
-              ? anchor
-              : unread.firstOrNull as String?;
-          if (!_byId.containsKey(_pivotId)) _pivotId = null;
+          _pivotId = _byId.containsKey(anchor) ? anchor : null;
           _alignBottom =
               _pivotId == null ||
               (anchor == _pivotId && reading['anchorAtBottom'] == true);

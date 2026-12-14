@@ -6,9 +6,11 @@ La schermata di accesso mostra l’indirizzo dell’installazione. «Cambia inst
 
 ## Navigazione personale
 
-Nella chat di uno spazio, scrivi il messaggio e tocca la freccia per inviarlo al gruppo. Per chiedere una risposta all’assistente tocca il logo colorato con «Chiedi a Emme». Il segno di spunta e l’avviso sopra il testo indicano che la domanda sarà visibile al gruppo. Tocca di nuovo il nome per annullare o premi la freccia per inviare. Il pulsante ＋ apre allegati, comandi e voce. A campo vuoto il microfono è accessibile anche dalla barra.
+In «I tuoi spazi» trovi gruppi e chat private in ordine di ultima attività. I filtri «Tutte», «Da leggere» e «Menzioni» restringono la stessa lista. Tocca il nome per riprendere la lettura. Al primo ingresso si apre l’ultimo scambio. La @ accanto a uno spazio apre la menzione non letta più vecchia. «Nuovo» permette di creare uno spazio o scrivere a un contatto.
 
-Su telefono, tocca il titolo con la freccia per aprire il menu da «I tuoi spazi», «Tu ed Emme», «Documenti personali», «Configura Emme» e «Oggi». Gli spazi recenti compaiono sotto «I tuoi spazi». «Altri spazi» mostra il resto dell’elenco. Su tablet con almeno 840 pixel logici di larghezza, la barra laterale è sempre visibile.
+Nella chat di uno spazio il destinatario iniziale è «Gruppo». Scegli «Chiedi a Emme» per indirizzare una domanda all’assistente. L’avviso ricorda che il gruppo potrà leggere domanda e risposta. Tocca «Gruppo» per tornare al messaggio normale conservando la bozza. In entrambi i casi premi la freccia per inviare. Il pulsante ＋ apre allegati, comandi e voce. A campo vuoto trovi il microfono anche nella barra.
+
+Su telefono la barra inferiore apre Spazi, Tu ed Emme, Diario e Oggi. «Menu» dà accesso anche a documenti personali, impostazioni dell’assistente e spazi recenti. Su tablet con almeno 840 pixel logici di larghezza la barra laterale è sempre visibile.
 
 Dal profilo, «Notifiche personali» gestisce gli avvisi dei promemoria su quel telefono. Per un gruppo apri «Strumenti» e poi «Notifiche». Nella ricerca privata, «Avvisi per questa conversazione» abilita il telefono per il thread aperto. Per ogni ricerca scegli «Avvisami quando è pronta». Toccando l’avviso si apre il risultato nella conversazione di origine. Quando cambia il token del telefono o inizi una nuova sessione, riattiva gli avvisi nelle conversazioni desiderate.
 

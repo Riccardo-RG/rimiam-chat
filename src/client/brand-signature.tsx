@@ -1,10 +1,18 @@
 "use client";
 import Image from "next/image";
-import { WorkspaceIcon } from "./workspace-icon";
 
-/** Small monochrome cut of the brand mark for the assistant's message byline. */
+/** Decorative canonical mark for the assistant's message byline. */
 export function EmmeMessageMark() {
-  return <WorkspaceIcon name="mark" size={15} className="emme-message-mark" />;
+  return (
+    <Image
+      src="/brand/rimiam-mark.svg"
+      width={18}
+      height={18}
+      className="emme-message-mark"
+      alt=""
+      unoptimized
+    />
+  );
 }
 
 /** Decorative mark; the containing link/button supplies its accessible name. */

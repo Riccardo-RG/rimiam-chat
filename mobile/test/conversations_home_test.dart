@@ -84,7 +84,54 @@ class _Directory extends RimiamApi {
   }
 }
 
+class _LongHistory extends _Directory {
+  @override
+  Future<Map<String, dynamic>> get(String path) async {
+    if (path != '/api/v1/workspaces') return super.get(path);
+    return {
+      'workspaces': [
+        for (final year in [2026, 2024, 2015])
+          {
+            ...entry('space-$year', 'Revisione $year', 24, 0),
+            'lastActivityAt': '${year}-06-01T10:00:00Z',
+          },
+      ],
+    };
+  }
+
+  @override
+  Future<List<dynamic>> getList(String path) async => [];
+}
+
 void main() {
+  testWidgets(
+    'equal weekday and month in different years preserve their chronological groups',
+    (t) async {
+      final api = _LongHistory();
+      addTearDown(api.close);
+      await t.pumpWidget(
+        MaterialApp(
+          home: ConversationsHome(
+            api: api,
+            open: (_, _) async {},
+            contacts: () async {},
+            personal: () async {},
+            logout: () async {},
+            createSpace: () async {},
+            enterSpace: (_, _) async {},
+            agenda: const SizedBox(),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(
+        t.getTopLeft(find.text('Revisione 2024')).dy,
+        lessThan(t.getTopLeft(find.text('Revisione 2015')).dy),
+      );
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets(
     'a deleted last message shows a localized preview in both chat types',
     (tester) async {
@@ -254,6 +301,12 @@ void main() {
       );
       expect(find.text('MR'), findsOneWidget);
       expect(find.textContaining('@ 1'), findsOneWidget);
+      await tester.tap(find.textContaining('Menzioni'));
+      await tester.pumpAndSettle();
+      expect(direct, findsNothing);
+      expect(space, findsOneWidget);
+      await tester.tap(find.text('Tutte'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('@ 1'));
       await tester.pumpAndSettle();
       expect(opened?.id, 'space');
@@ -263,7 +316,9 @@ void main() {
       expect(opened?.id, 'contact');
       expect(opened?.direct, isTrue);
       api.hideSpaces = true;
-      await tester.tap(find.byTooltip('Scrivi a un contatto'));
+      await tester.tap(find.text('Nuovo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Scrivi a un contatto'));
       await tester.pumpAndSettle();
       expect(space, findsNothing);
       expect(direct, findsOneWidget);
@@ -271,6 +326,8 @@ void main() {
         find.text('Spazi temporaneamente non disponibili.'),
         findsOneWidget,
       );
+      await tester.ensureVisible(find.text('Tu ed Emme'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Tu ed Emme'));
       await tester.pumpAndSettle();
       expect(visits, ['contacts', 'personal']);

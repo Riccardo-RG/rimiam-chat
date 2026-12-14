@@ -16,7 +16,8 @@ class _Server extends RimiamApi {
       requests = <String>{};
   final writes = <Map<String, dynamic>>[];
   int admission = 1, version = 4, revision = 1, length = 90;
-  String? saved = 'm20';
+  String? saved;
+  int offset = 0;
   Completer<void>? hold;
   @override
   Future<Map<String, dynamic>> get(String path) async {
@@ -41,7 +42,7 @@ class _Server extends RimiamApi {
       'reading': {
         'admission': admission,
         'anchorId': saved,
-        'anchorOffset': 0,
+        'anchorOffset': offset,
         'anchorAtBottom': false,
         'cursorVersion': version,
         'unreadIds': [...unread],
@@ -68,6 +69,7 @@ class _Server extends RimiamApi {
     if (anchor != null && anchor['expectedVersion'] == version) {
       version++;
       saved = anchor['id'] as String;
+      offset = anchor['offset'] as int;
     }
     return {'cursorVersion': version};
   }
@@ -97,19 +99,22 @@ void main() {
   }
 
   testWidgets(
-    'ordinary group entry opens its newest unread mention even with a saved position; the next mention opens the oldest and skips unviewed rows',
+    'ordinary entry restores the bookmark; the oldest mention opens explicitly and jumping to the end preserves skipped mentions',
     (t) async {
       final api = _Server()
+        ..saved = 'm20'
+        ..offset = -12
         ..mentions.addAll(['m10', 'm61'])
         ..requests.add('m35');
       await open(t, api);
-      expect(onScreen(t, 61), isTrue);
-      expect(api.mentions, {'m10'});
+      expect(onScreen(t, 20), isTrue);
+      expect(api.offset, -12);
+      expect(api.mentions, {'m10', 'm61'});
       expect(api.unread, containsAll(['m10', 'm35', 'm89']));
-      await t.tap(find.text('Menzione successiva · 1'));
+      await t.tap(find.text('Menzione successiva · 2'));
       await t.pumpAndSettle();
       expect(onScreen(t, 10), isTrue);
-      expect(api.mentions, isEmpty);
+      expect(api.mentions, {'m61'});
       expect(api.unread, contains('m35'));
       await t.tap(find.text('Da rispondere · 1'));
       await t.pumpAndSettle();
@@ -119,7 +124,7 @@ void main() {
       await t.tap(find.text('Vai in fondo'));
       await t.pumpAndSettle();
       expect(onScreen(t, 89), isTrue);
-      expect(api.unread, contains('m25'));
+      expect(api.mentions, {'m61'});
       expect(api.writes.last['anchor'], containsPair('atBottom', true));
       expect(api.writes.last['anchor']['id'], 'm89');
       await t.pumpWidget(const SizedBox());
@@ -224,6 +229,7 @@ void main() {
       await open(t, api);
       expect(api.writes.single['admission'], 1);
       api.admission = 2;
+      api.saved = 'm4';
       api.revision++;
       api.mentions.clear();
       api.mentions.add('m4');

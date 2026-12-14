@@ -109,6 +109,36 @@ void main() {
   );
 
   testWidgets(
+    'phone destinations share one route and preserve Back at large text',
+    (t) async {
+      screen(t, const Size(320, 568));
+      t.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      final api = _Api(), routes = _Routes();
+      addTearDown(api.close);
+      await t.pumpWidget(entry(api, routes));
+      await t.pumpAndSettle();
+      Future<void> tapDestination(String label) async {
+        final item = find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text(label),
+        );
+        await t.tap(item);
+        await t.pumpAndSettle();
+      }
+
+      await tapDestination('Diario');
+      expect(find.text('Contenuto · Diario personale'), findsOneWidget);
+      await tapDestination('Oggi');
+      expect(find.text('Contenuto · Oggi'), findsOneWidget);
+      expect(routes.pages.length, 2);
+      await tapDestination('Spazi');
+      expect(routes.pages.length, 1);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'tablet displays the persistent sidebar, respects edit guards and masks the previous actor’s delayed listing',
     (t) async {
       screen(t, const Size(1024, 768));

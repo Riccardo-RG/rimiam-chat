@@ -1,12 +1,13 @@
 import { expect, test, type Page, type Browser } from "@playwright/test";
 import {
+  navigateWithSession,
   openWithSession,
   fillWorkspaceName,
   register,
   joinTestWorkspace,
 } from "./helpers";
 
-test("a group opens at the bottom, or at the latest unread mention on a shorter phone", async ({
+test("first admission opens at the bottom and ordinary phone entry preserves the last exchange across new mentions", async ({
   page,
   browser,
 }) => {
@@ -105,7 +106,9 @@ test("a group opens at the bottom, or at the latest unread mention on a shorter 
         },
         { times: 1 },
       );
-      await phone.goto(workspaceUrl, { waitUntil: "domcontentloaded" });
+      await navigateWithSession(phone, () =>
+        phone.goto(workspaceUrl, { waitUntil: "domcontentloaded" }),
+      );
       const phoneTimeline = phone.locator(".messages");
       const lastRead = phone.locator("#source-" + ids.at(-1));
       const preview = lastRead.getByRole("img", { name: image.filename });
@@ -137,7 +140,7 @@ test("a group opens at the bottom, or at the latest unread mention on a shorter 
           ),
         )
         .toBeLessThan(3);
-      await phone.goto("/");
+      await openWithSession(phone, "/");
       const earlier = await page.request.post(path, {
         headers: { Origin: origin },
         data: {
@@ -173,15 +176,14 @@ test("a group opens at the bottom, or at the latest unread mention on a shorter 
         },
       });
       expect(trail.ok()).toBe(true);
-      await phone.goto(workspaceUrl);
-      const mention = phone.locator("#source-" + next);
-      await expect(mention).toBeInViewport();
+      await openWithSession(phone, workspaceUrl);
+      await expect(lastRead).toBeInViewport();
       await expect
         .poll(() =>
-          mention.evaluate((el) =>
+          lastRead.evaluate((el) =>
             Math.abs(
-              el.getBoundingClientRect().top -
-                el.closest(".messages")!.getBoundingClientRect().top,
+              el.getBoundingClientRect().bottom -
+                el.closest(".messages")!.getBoundingClientRect().bottom,
             ),
           ),
         )
@@ -191,7 +193,7 @@ test("a group opens at the bottom, or at the latest unread mention on a shorter 
       ).toBeVisible();
       await expect
         .poll(() => progress(phone))
-        .toMatchObject({ mentionIds: [earlierMentionId] });
+        .toMatchObject({ mentionIds: [earlierMentionId, next] });
       await expect(
         phone.locator("#source-" + earlierMentionId),
       ).not.toBeInViewport();
@@ -289,8 +291,7 @@ async function verifyReading({
     expect(await initialSummary.getAttribute("data-recap-from")).toBe(
       summaryTarget,
     );
-    const scroll = page.locator(".messages"),
-      target = page.locator("#source-" + ids[10]);
+    const target = page.locator("#source-" + ids[10]);
     await target.evaluate((el) => el.scrollIntoView({ block: "start" }));
 
     await expect
@@ -302,8 +303,11 @@ async function verifyReading({
     await page.reload();
     await expect
       .poll(() =>
-        scroll.evaluate(
-          (el) => el.scrollHeight - el.clientHeight - el.scrollTop,
+        target.evaluate((el) =>
+          Math.abs(
+            el.getBoundingClientRect().top -
+              el.closest(".messages")!.getBoundingClientRect().top,
+          ),
         ),
       )
       .toBeLessThan(3);
@@ -313,14 +317,14 @@ async function verifyReading({
 }
 
 test(
-  "Home separates unread and mentions; jumping to the bottom preserves older mentions and reopening without unread mentions returns to the end",
+  "Home separates unread and mentions; jumping to the bottom preserves skipped mentions and ordinary entry restores the reading position",
   verifyReading,
 );
 
 test.describe("Web at 390 × 844", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
   test(
-    "opens the oldest mention from Home and reopens at the bottom on a phone-sized touchscreen",
+    "opens the oldest mention from Home and restores the reading position on a phone-sized touchscreen",
     verifyReading,
   );
 });
