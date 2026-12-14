@@ -2,10 +2,40 @@ import {
   expect,
   test,
   type APIResponse,
+  type Locator,
   type Page,
   type Response,
   type Route,
 } from "@playwright/test";
+
+/** An empty image box still passes Playwright's visibility check. */
+export async function expectEmmeMark(container: Locator) {
+  const mark = container.locator("img.emme-message-mark");
+  await expect(mark).toHaveAttribute("src", "/brand/rimiam-mark.svg");
+  await expect(mark).toHaveAttribute("alt", "");
+  await expect(mark).toBeVisible();
+  await expect(mark).toBeInViewport();
+  await expect(mark).toHaveCSS("opacity", "1");
+  await expect
+    .poll(() =>
+      mark.evaluate(
+        (img: HTMLImageElement) =>
+          img.complete && img.naturalWidth > 0 && img.naturalHeight > 0,
+      ),
+    )
+    .toBe(true);
+  const bounds = await mark.boundingBox();
+  expect(Math.min(bounds!.width, bounds!.height)).toBeGreaterThanOrEqual(18);
+}
+
+export async function expectEmmeByline(message: Locator) {
+  const author = message.locator(".message-author");
+  await expect(author).toContainText("Emme");
+  await expect(author).toContainText("assistente AI");
+  await expectEmmeMark(author);
+  const font = await author.evaluate((el) => getComputedStyle(el).fontSize);
+  expect(parseFloat(font)).toBeGreaterThanOrEqual(14);
+}
 
 /** Delay real reads across a real command without letting the next poll hide a rollback. */
 export async function holdWorkspaceReadsAcrossCommand(

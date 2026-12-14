@@ -26,6 +26,12 @@ Home interleaves groups and direct chats by their most recent message or file. *
 
 **Scrivi a un contatto** opens the private conversation between two existing contacts. The first message puts it in the recipient’s Home. Files stay between the two people. Typing an assistant address or slash command explains the recipient and offers a shortcut to the personal recap. Sending still delivers an ordinary message to the contact. Each can enable or withdraw consent to a personal AI recap of the complete exchange. The result belongs only to the requester. **Crea uno spazio con…** preselects the contact for an ordinary invitation and accepts an optional introduction and newly chosen files. The private exchange stays separate. [Two-person journey](../../tests/e2e/direct-chat.spec.ts) · [Consent and privacy regressions](../../tests/direct-chat.test.ts)
 
+### Choosing who should answer
+
+In a group with an assistant, type **Emme è disponibile oggi?** and then choose **Gruppo**. The whole sentence goes to the group. Emme receives no instruction to act. Uploading an attachment or quoting another participant still works. The choice stays with the draft when switching spaces or moving into an **Argomento**. If the server accepts the message but the receipt is lost, recovery uses the same command and recipient. [Touch composer](../../tests/e2e/chat-mobile-ask.spec.ts) · [Draft recovery](../../tests/e2e/command-recovery.spec.ts) · [Topics](../../tests/e2e/topic-composer.spec.ts)
+
+With the test assistant named **Luna** and no participant by that name, type **Ciao @Luna, crea un documento di prova**. The composer announces the private preview. Only **Condividi** makes the document visible to the group. A participant with the same name takes precedence for an ordinary mention. **@Emme** always addresses the assistant unless the sender explicitly chooses **Gruppo**. [Private preview and name collisions](../../tests/e2e/private-document.spec.ts)
+
 ## First session with two people
 
 1. Sign in with two distinct verified accounts in separate browser profiles. On a clean local installation use the [README first-run steps](../../README.md#try-two-accounts).

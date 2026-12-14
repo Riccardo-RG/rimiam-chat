@@ -438,7 +438,7 @@ export function PersonalUtilities({
         return;
       }
       const selected = chat.state.selection;
-      const doc = generatedDocumentPrompt(question, true);
+      const doc = generatedDocumentPrompt(question, assistantName);
       if (doc) {
         setDocumentPrompt({
           id: crypto.randomUUID(),

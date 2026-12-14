@@ -10,16 +10,16 @@ import {
   type PendingCommand,
 } from "./command-journal";
 import type { PrivateConsultation } from "../contracts/private-consultation";
+import { withoutAssistantAddress } from "../shared/miriam-address";
 import styles from "./shared-file-library.module.css";
 
 export type DocumentRequest = { id: string; question: string };
 
-export function generatedDocumentPrompt(
-  text: string,
-  explicitlyAddressed: boolean,
-) {
-  const clean = text.trim().replace(/^@?(?:emme|miriam)\s*[,;:]?\s*/iu, "");
-  if (!explicitlyAddressed && clean === text.trim()) return null;
+// Callers resolve the recipient first, including any human namesake in a group.
+export function generatedDocumentPrompt(text: string, assistantName: string) {
+  const draft = text.trim();
+  const prompt = withoutAssistantAddress(draft, assistantName);
+  const clean = prompt === draft ? draft : prompt.replace(/^;\s*/u, "");
   return /^(?:mi\s+)?(?:crea(?:mi)?|genera(?:mi)?|prepara(?:mi)?|scrivi(?:mi)?)\s+(?:(?:un|il|uno)\s+)?(?:documento|file markdown|file di testo)\b/iu.test(
     clean,
   )

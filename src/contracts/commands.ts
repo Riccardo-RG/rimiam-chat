@@ -151,6 +151,26 @@ export const researchControlSchema = z.object({
 
 const id = z.uuid();
 const text = z.string().trim().min(1).max(12000);
+// Preserve the original field order for existing command receipt hashes.
+const message = z.object({
+  type: z.literal("message.send"),
+  clientTimeZone: taskContentSchema.shape.timeZone.optional(),
+  ...conversationAddressFields,
+  assistanceContext: productAssistanceSchema.optional(),
+  content: z.string().trim().max(12000),
+  attachments: messageAttachmentsSchema.optional(),
+  workstreamFocus: workstreamFocusSchema.optional(),
+  reference: conversationReferenceSchema.optional(),
+});
+// Older servers must reject an explicit group destination instead of
+// stripping an unknown field and interpreting the text as a command.
+const groupMessage = message
+  .omit({ assistanceContext: true, reference: true })
+  .extend({ type: z.literal("message.sendGroup") })
+  .strict();
+const hasMessageContent = (
+  c: z.infer<typeof message> | z.infer<typeof groupMessage>,
+) => c.content.length > 0 || !!c.attachments?.length;
 export const commandSchema = z.discriminatedUnion("type", [
   ...conversationAnswerCommands,
   ...callCommandSchemas,
@@ -220,18 +240,8 @@ export const commandSchema = z.discriminatedUnion("type", [
       remindAt: z.iso.datetime({ offset: true }),
     })
     .strict(),
-  z
-    .object({
-      type: z.literal("message.send"),
-      clientTimeZone: taskContentSchema.shape.timeZone.optional(),
-      ...conversationAddressFields,
-      assistanceContext: productAssistanceSchema.optional(),
-      content: z.string().trim().max(12000),
-      attachments: messageAttachmentsSchema.optional(),
-      workstreamFocus: workstreamFocusSchema.optional(),
-      reference: conversationReferenceSchema.optional(),
-    })
-    .refine((c) => c.content.length > 0 || !!c.attachments?.length),
+  message.refine(hasMessageContent),
+  groupMessage.refine(hasMessageContent),
   z
     .object({
       type: z.literal("library.copy"),

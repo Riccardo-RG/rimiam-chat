@@ -203,6 +203,35 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
     });
     await groupTarget.tap();
     await input.fill("");
+    for (const original of [
+      "Emme è disponibile oggi?",
+      "Ciao Emme, ci vediamo al parco.",
+    ]) {
+      await input.tap();
+      await input.fill(original);
+      await expect(ask).toHaveAttribute("aria-pressed", "true");
+      await groupTarget.tap();
+      await expect(input).toHaveValue(original);
+      await expect(form.locator("#message-audience")).toContainText(
+        "Il messaggio va al gruppo senza chiamare Emme.",
+      );
+      const delivery = page.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          response.url().endsWith("/commands") &&
+          response.request().postDataJSON().command?.type ===
+            "message.sendGroup",
+      );
+      await send.tap();
+      const response = await delivery;
+      expect(response.ok()).toBe(true);
+      expect(response.request().postDataJSON().command.content).toBe(original);
+      await expect(input).toHaveValue("");
+      for (const user of [page, guest])
+        await expect(
+          user.locator(".messages").getByText(original, { exact: true }),
+        ).toHaveCount(1);
+    }
     const workspaceId = new URL(page.url()).searchParams.get("workspace")!;
     const settings = await (
       await page.request.get(
@@ -244,6 +273,23 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
       guest
         .locator(".messages")
         .getByText("@Emme Hai un suggerimento?", { exact: true }),
+    ).toHaveCount(1);
+
+    const alreadyAddressed = "@Luce, che ne pensi?";
+    await input.tap();
+    await input.fill(alreadyAddressed);
+    const askLuce = form.getByRole("button", {
+      name: "Chiedi a Luce",
+      exact: true,
+    });
+    await expect(askLuce).toHaveAttribute("aria-pressed", "true");
+    await groupTarget.tap();
+    await askLuce.tap();
+    await askLuce.tap();
+    await send.tap();
+    await expect(input).toHaveValue("");
+    await expect(
+      guest.locator(".messages").getByText(alreadyAddressed, { exact: true }),
     ).toHaveCount(1);
 
     await page.getByRole("heading", { name: group, exact: true }).tap();

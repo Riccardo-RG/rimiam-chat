@@ -8,6 +8,109 @@ import {
   openWorkspacePanel,
 } from "./helpers";
 
+test("document requests follow personal and space aliases without capturing a human namesake", async ({
+  page,
+  browser,
+}) => {
+  test.skip(
+    process.env.MIRIAM_E2E_CONSULTATION_MODEL !== "true",
+    "Requires the local deterministic model endpoint",
+  );
+  const peer = await browser.newPage();
+  try {
+    await register(page, "Nora", crypto.randomUUID() + "@example.test");
+    const workspace = "Prove alias";
+    await fillWorkspaceName(page, workspace);
+    await page
+      .getByRole("button", { name: "Crea spazio", exact: true })
+      .click();
+    await expect(page.getByRole("heading", { name: workspace })).toBeVisible();
+    await joinTestWorkspace(page, peer, workspace, "Miriam Rossi");
+    const space = new URL(page.url()).searchParams.get("workspace")!;
+    await openWithSession(page, "/");
+    const personal = page.getByRole("region", {
+      name: "Personale",
+      exact: true,
+    });
+    await personal.getByRole("button", { name: "Configura Emme" }).click();
+    const settings = page.getByRole("dialog", { name: "Configura Emme" });
+    for (const [scope, alias] of [
+      ["", "Luce"],
+      [space, "Luna"],
+    ]) {
+      if (scope)
+        await settings
+          .getByLabel("Conversazione da configurare")
+          .selectOption(scope);
+      const field = settings.getByLabel("Nome dell’assistente");
+      await expect(field).toHaveValue("Emme");
+      await field.fill(alias);
+      await settings
+        .getByRole("button", { name: "Salva impostazioni" })
+        .click();
+      await expect(settings.getByRole("status")).toHaveText(
+        "Impostazioni salvate.",
+      );
+    }
+    await settings.getByRole("button", { name: "Chiudi", exact: true }).click();
+    const preview = page.getByRole("dialog", {
+      name: "Documento personale di Emme",
+    });
+    const saved = preview.getByText(
+      "Salvato nei Documenti personali · Solo tu",
+    );
+    await personal
+      .getByRole("button", { name: "Tu ed Emme", exact: true })
+      .click();
+    await (
+      await openMessageComposer(page)
+    ).fill("Ciao @Luce, crea un documento personale");
+    await page
+      .getByRole("button", { name: "Invia a Luce", exact: true })
+      .click();
+    await expect(saved).toBeVisible();
+    await preview.getByRole("button", { name: "Chiudi", exact: true }).click();
+    await openWithSession(page, "/?workspace=" + space);
+    const input = await openMessageComposer(page);
+    await expect(
+      page.getByRole("button", { name: "Chiedi a Luna", exact: true }),
+    ).toBeEnabled();
+    const hint = page.getByText(
+      "Il documento si aprirà in anteprima privata. Potrai condividerlo dopo.",
+    );
+    await input.fill("@Miriam crea un documento");
+    await expect(
+      page.getByRole("button", { name: "Gruppo", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(hint).toHaveCount(0);
+    for (const prefix of ["@Emme;", "@RIMIAM:", "Ciao, @Luna,"]) {
+      await input.fill(prefix + " crea un documento per il lancio");
+      await expect(hint).toBeVisible();
+    }
+    const request = page.waitForRequest(
+      (req) => req.method() === "POST" && req.url().endsWith("/consultation"),
+    );
+    await page.getByRole("button", { name: "Invia", exact: true }).click();
+    await expect(saved).toBeVisible();
+    expect((await request).postDataJSON()).toMatchObject({
+      action: "document",
+      question: "crea un documento per il lancio",
+    });
+    const url = await preview
+      .getByRole("link", { name: "Scarica Markdown" })
+      .getAttribute("href");
+    expect((await peer.request.get(url!)).status()).toBe(403);
+    await expect(peer.locator(".messages")).not.toContainText(
+      "crea un documento",
+    );
+    await expect(peer.locator(".messages")).not.toContainText(
+      "Piano di lancio.md",
+    );
+  } finally {
+    await peer.close();
+  }
+});
+
 test("attiva la generazione personale e pubblica il documento nello spazio solo dopo aver letto l’anteprima", async ({
   page,
   browser,

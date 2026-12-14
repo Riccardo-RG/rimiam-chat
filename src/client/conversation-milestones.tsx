@@ -63,7 +63,14 @@ export function ConversationMilestones({
       {items.map((item) => (
         <div key={item.id} className="timeline-milestone">
           {
-            <button type="button" onClick={() => open(item)}>
+            <button
+              type="button"
+              onClick={(event) => {
+                // Safari needs a focused opener to return to this point in chat.
+                event.currentTarget.focus({ preventScroll: true });
+                open(item);
+              }}
+            >
               <WorkspaceIcon
                 name={item.kind === "decision" ? "check" : "work"}
               />

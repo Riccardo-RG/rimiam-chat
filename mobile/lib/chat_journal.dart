@@ -35,12 +35,14 @@ class PendingChatMessage {
     this.mentionIds = const [],
     this.timeZone,
     this.fileSourceId,
+    this.groupOnly = false,
   ]);
   final List<StagedAttachment> files;
   final List<String> mentionIds;
   final String? timeZone;
   final String? fileSourceId;
   final bool quoteSource;
+  final bool groupOnly;
   final String? quoteId;
   final String id, content;
   final int draftRevision;
@@ -54,6 +56,7 @@ class PendingChatMessage {
     if (mentionIds.isNotEmpty) 'mentionIds': mentionIds,
     if (timeZone != null) 'timeZone': timeZone,
     if (fileSourceId != null) 'fileSourceId': fileSourceId,
+    if (groupOnly) 'groupOnly': true,
     if (files.isNotEmpty) 'files': files.map((f) => f.toJson()).toList(),
   };
 
@@ -68,8 +71,11 @@ class PendingChatMessage {
       List<String>.from(json['mentionIds'] as List? ?? const []),
       json['timeZone'] as String?,
       json['fileSourceId'] as String?,
+      json['groupOnly'] == true,
     );
     if (message.id.isEmpty ||
+        (message.groupOnly &&
+            (message.fileSourceId != null || message.quoteSource)) ||
         (message.content.isEmpty && message.files.isEmpty) ||
         message.draftRevision < 0)
       throw const FormatException('Invio salvato non valido');
@@ -116,6 +122,8 @@ class ChatJournal extends ChangeNotifier {
   String? quoteId;
   ({String sourceId, String filename})? fileReference;
   bool askAssistant = false, quoteSource = false;
+  bool groupOnly = false;
+  bool get requiresSource => fileReference != null || quoteSource;
   final String actor, workspace, key;
   Future<void> _writes = Future.value();
   int _ticket = 0, _revision = 0;
@@ -155,6 +163,10 @@ class ChatJournal extends ChangeNotifier {
               );
         askAssistant = !direct && data['askAssistant'] == true;
         quoteSource = !direct && quoteId != null && data['quoteSource'] == true;
+        groupOnly = !direct && data['groupOnly'] == true;
+        if (groupOnly && (askAssistant || requiresSource)) {
+          throw const FormatException('Destinatario della bozza non valido');
+        }
         files = _restoreFiles(data['files']);
         mentions = direct
             ? const {}
@@ -192,6 +204,7 @@ class ChatJournal extends ChangeNotifier {
             if (fileReference case final file?)
               'fileReference': {'id': file.sourceId, 'name': file.filename},
             if (askAssistant) 'askAssistant': true,
+            if (groupOnly) 'groupOnly': true,
             if (quoteSource) 'quoteSource': true,
             if (mentions.isNotEmpty) 'mentions': mentions,
             if (files.isNotEmpty)
@@ -218,6 +231,7 @@ class ChatJournal extends ChangeNotifier {
         (next == text && (selected == null || mapEquals(mentions, selected))))
       return;
     if (!direct && selected != null) mentions = Map.unmodifiable(selected);
+    if (groupOnly && text.isNotEmpty && next.isEmpty) groupOnly = false;
     text = next;
     if (mentionProblem != null) {
       mentionProblem = null;
@@ -241,6 +255,24 @@ class ChatJournal extends ChangeNotifier {
     quoteId = id;
     askAssistant = nextAsk;
     quoteSource = nextSource;
+    if (nextAsk || nextSource) groupOnly = false;
+    _revision++;
+    notifyListeners();
+    unawaited(_persist().catchError((Object _) {}));
+  }
+
+  // An explicit choice of Group overrides even a typed @Emme. Preserve the
+  // complete draft and freeze that choice in the outbound command for retries.
+  void selectGroup() {
+    if (!ready ||
+        direct ||
+        sending ||
+        pending != null ||
+        requiresSource ||
+        groupOnly)
+      return;
+    askAssistant = false;
+    groupOnly = true;
     _revision++;
     notifyListeners();
     unawaited(_persist().catchError((Object _) {}));
@@ -252,6 +284,7 @@ class ChatJournal extends ChangeNotifier {
     quoteSource = false;
     fileReference = file;
     askAssistant = true;
+    groupOnly = false;
     _revision++;
     notifyListeners();
     unawaited(_persist().catchError((Object _) {}));
@@ -259,7 +292,8 @@ class ChatJournal extends ChangeNotifier {
 
   bool get acceptsLegacyDraft =>
       ready && !sending && !storageError && pending == null && text.isEmpty &&
-      files.isEmpty && quoteId == null && fileReference == null && !askAssistant;
+      files.isEmpty && quoteId == null && fileReference == null && !askAssistant &&
+      !groupOnly;
 
   // The one vault write binds the recovered content to its old ID, including
   // after the user sends or clears it. Never create an outgoing operation here.
@@ -326,14 +360,16 @@ class ChatJournal extends ChangeNotifier {
 
   Future<void> saveAgain() => ready ? _persist() : open();
 
-  String outgoingContent(String draft) {
+  String outgoingContent(String draft, {bool? assistantAddressed}) {
     final raw = draft.trim();
     if (!askAssistant || raw.isEmpty) return raw;
-    final addressed = RegExp(
-      r'^\s*(?:(?:ciao|ehi|hey|hello|hi)[\s,]+)?@?emme(?![\p{L}\p{M}\p{N}_])',
-      caseSensitive: false,
-      unicode: true,
-    ).hasMatch(raw);
+    final addressed =
+        assistantAddressed ??
+        RegExp(
+          r'^\s*(?:(?:ciao|ehi|hey|hello|hi)[\s,]+)?@?emme(?![\p{L}\p{M}\p{N}_])',
+          caseSensitive: false,
+          unicode: true,
+        ).hasMatch(raw);
     return addressed ? raw : '@Emme $raw';
   }
 
@@ -341,12 +377,13 @@ class ChatJournal extends ChangeNotifier {
     RimiamApi api, {
     required bool Function() mayPost,
     String? timeZone,
+    bool? assistantAddressed,
   }) async {
     if (sending || !ready || !mayPost() || api.actorId != actor) return;
     final previous = pending;
     final raw = text.trim();
     if (previous == null && askAssistant && raw.isEmpty) return;
-    final content = outgoingContent(raw);
+    final content = outgoingContent(raw, assistantAddressed: assistantAddressed);
     if (previous == null &&
         ((content.isEmpty && files.isEmpty) || content.length > 12000))
       return;
@@ -362,6 +399,7 @@ class ChatJournal extends ChangeNotifier {
           List.unmodifiable(mentions.keys),
           direct ? null : timeZone,
           fileReference?.sourceId,
+          groupOnly,
         );
     attachmentProblem = null;
     sending = true;
@@ -447,7 +485,7 @@ class ChatJournal extends ChangeNotifier {
             'commandId': request.id,
             'expectedActorId': actor,
             'command': {
-              'type': 'message.send',
+              'type': request.groupOnly ? 'message.sendGroup' : 'message.send',
               'content': request.content,
               if (request.mentionIds.isNotEmpty)
                 'mentionIds': request.mentionIds,
@@ -476,6 +514,7 @@ class ChatJournal extends ChangeNotifier {
       final submittedQuote = quoteId;
       final submittedReference = fileReference;
       final submittedAsk = askAssistant, submittedSource = quoteSource;
+      final submittedGroup = groupOnly;
       final submittedFiles = files;
       final submittedMentions = mentions;
       final delivered = request.files.map((f) => f.id).toSet();
@@ -487,6 +526,7 @@ class ChatJournal extends ChangeNotifier {
         quoteId = null;
         fileReference = null;
         askAssistant = false;
+        groupOnly = false;
         quoteSource = false;
         mentions = const {};
       }
@@ -502,6 +542,7 @@ class ChatJournal extends ChangeNotifier {
           quoteId = submittedQuote;
           fileReference = submittedReference;
           askAssistant = submittedAsk;
+          groupOnly = submittedGroup;
           quoteSource = submittedSource;
           mentions = submittedMentions;
         }

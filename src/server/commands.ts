@@ -1027,6 +1027,7 @@ async function apply(
       await changed(tx, w, "reminder.confirmed");
       return result;
     }
+    case "message.sendGroup":
     case "message.send": {
       await member(tx, w, actor, true);
       const messageId = randomUUID(),
@@ -1048,9 +1049,9 @@ async function apply(
       if (c.workstreamFocus)
         await recordMessageFocus(tx, w, messageId, actor, c.workstreamFocus);
       await recordConversationAddressing(tx, w, actor, messageId, c.content, c);
-      if (c.reference)
+      if (c.type === "message.send" && c.reference)
         await recordMessageReference(tx, w, messageId, c.reference);
-      if (c.assistanceContext)
+      if (c.type === "message.send" && c.assistanceContext)
         await recordProductAssistance(tx, w, messageId, c.assistanceContext);
       if (c.attachments) {
         for (const [position, file] of c.attachments.entries()) {
@@ -1073,13 +1074,15 @@ async function apply(
               [w, c.workstreamFocus.workstreamId, source.sourceId, actor],
             );
         }
-        if (!c.content) {
-          await changed(tx, w, c.type, false, false, {
-            kind: "message",
-            id: messageId,
-          });
-          return { messageId };
-        }
+      }
+      // The sender explicitly chose people, even if the draft starts with
+      // the assistant's name. Publish and notify, but don't execute the text.
+      if (c.type === "message.sendGroup" || !c.content) {
+        await changed(tx, w, "message.send", false, false, {
+          kind: "message",
+          id: messageId,
+        });
+        return { messageId };
       }
       const reminder =
         c.clientTimeZone &&

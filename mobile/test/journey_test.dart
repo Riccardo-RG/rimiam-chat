@@ -163,7 +163,11 @@ class _TestApi extends RimiamApi {
       return {'actorId': actorId, 'dismissed': true};
     }
     if (path.endsWith('/reading')) return {'cursorVersion': 1};
-    expect(path, '/api/v1/workspaces/work/commands');
+    // Platform callbacks in the live test binding can run outside the test
+    // zone. Keep the path check independent of the test runner's expect().
+    if (path != '/api/v1/workspaces/work/commands') {
+      throw StateError('POST inattesa: $path');
+    }
     submissions.add(body);
     await pause?.future;
     if (loseRequest) {
@@ -1205,6 +1209,9 @@ void main() {
       );
       await tester.tap(find.text('Emme in chat'));
       await tester.pumpAndSettle();
+      expect(find.text('Emme in chat'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('workspace-target-group')));
+      await tester.pumpAndSettle();
       expect(
         tester.widget<TextField>(input).controller!.text,
         'Come procediamo?',
@@ -1221,6 +1228,175 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets(
+    'Gruppo conserva saluto e indirizzo, anche cambiando spazio e riprovando offline',
+    (t) async {
+      final api = _TestApi()..settings['displayName'] = 'Luce';
+      addTearDown(api.close);
+      await open(t, api);
+      final input = find.byKey(const Key('workspace-composer'));
+      const draft = 'Ciao, @Luce: mi aiuti?';
+      await t.enterText(input, draft);
+      await t.pump();
+      expect(find.text('Luce in chat'), findsOneWidget);
+      await t.tap(find.byKey(const Key('workspace-target-group')));
+      await t.pumpAndSettle();
+      expect(find.byTooltip('Invia messaggio al gruppo'), findsOneWidget);
+      expect(
+        find.text('Il messaggio va al gruppo senza chiamare Luce.'),
+        findsOneWidget,
+      );
+      await open(t, api, workspace: 'other');
+      expect(t.widget<TextField>(input).controller!.text, isEmpty);
+      await t.enterText(input, 'Altra bozza');
+      await t.pumpWidget(const SizedBox());
+      final restored = _TestApi(vault: api.store)
+        ..settings['displayName'] = 'Luce'
+        ..loseRequest = true;
+      addTearDown(restored.close);
+      await open(t, restored);
+      expect(t.widget<TextField>(input).controller!.text, draft);
+      expect(find.byTooltip('Invia messaggio al gruppo'), findsOneWidget);
+      await t.tap(find.byKey(const Key('workspace-send')));
+      await t.pumpAndSettle();
+      expect(restored.submissions.single['command'], {
+        'type': 'message.sendGroup',
+        'content': draft,
+      });
+      await t.pumpWidget(const SizedBox());
+      final retry = _TestApi(vault: api.store);
+      addTearDown(retry.close);
+      await open(t, retry);
+      await t.tap(find.text('Verifica e riprova'));
+      await t.pumpAndSettle();
+      expect(retry.submissions.single, restored.submissions.single);
+      await t.enterText(input, '@Emme vai');
+      await t.pump();
+      expect(find.text('Emme in chat'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('scegliere di nuovo Luna mantiene un solo indirizzo', (t) async {
+    final api = _TestApi()..settings['displayName'] = 'Luna';
+    addTearDown(api.close);
+    await open(t, api);
+    const text = '@Luna, che ne pensi?';
+    final input = find.byKey(const Key('workspace-composer'));
+    final assistant = find.byKey(const Key('workspace-target-assistant'));
+    await t.enterText(input, text);
+    await t.pumpAndSettle();
+    expect(find.text('Luna in chat'), findsOneWidget);
+    await t.tap(assistant);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('workspace-target-group')));
+    await t.pumpAndSettle();
+    expect(find.text('Chiedi a Luna'), findsOneWidget);
+    await t.tap(assistant);
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(input).controller!.text, text);
+    await t.tap(find.byKey(const Key('workspace-send')));
+    await t.pumpAndSettle();
+    expect(api.submissions.single['command'], {
+      'type': 'message.send',
+      'content': text,
+    });
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('gli omonimi del gruppo hanno precedenza sugli alias', (t) async {
+    final api = _TestApi()
+      ..settings['displayName'] = 'Luce'
+      ..otherMembers.add({
+        'user_id': 'l',
+        'name': 'Luce Viola',
+        'active': true,
+      });
+    addTearDown(api.close);
+    await open(t, api);
+    final field = find.byKey(const Key('workspace-composer'));
+    await t.enterText(field, '@Luce pranziamo?');
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Invia messaggio al gruppo'), findsOneWidget);
+    await t.tap(find.byKey(const Key('workspace-send')));
+    await t.pumpAndSettle();
+    expect(api.submissions.single['command'], {
+      'type': 'message.send',
+      'content': '@Luce pranziamo?',
+    });
+    await t.enterText(field, 'Ciao Miriam, come procediamo?');
+    await t.pump();
+    expect(find.text('Luce in chat'), findsOneWidget);
+    await t.tap(find.byKey(const Key('workspace-target-group')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('workspace-send')));
+    await t.pumpAndSettle();
+    expect(api.submissions.last['command'], {
+      'type': 'message.sendGroup',
+      'content': 'Ciao Miriam, come procediamo?',
+    });
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('la risposta normale mantiene Gruppo e la citazione', (t) async {
+    final api = _TestApi()..rows.add(_historyRow(1, 'Matteo', 'Scadenze'));
+    addTearDown(api.close);
+    await open(t, api);
+    const text = '@Emme lo scriveva qui';
+    await t.enterText(find.byKey(const Key('workspace-composer')), text);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('workspace-target-group')));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Azioni sul messaggio di Matteo'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Rispondi'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('workspace-send')));
+    await t.pumpAndSettle();
+    expect(api.submissions.single['command'], {
+      'type': 'message.sendGroup',
+      'content': text,
+      'quoteMessageId': 'old1',
+    });
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('il riferimento al file resta finché viene rimosso con la ×', (
+    t,
+  ) async {
+    final api = _TestApi()
+      ..sources.add({'id': 'doc', 'kind': 'document', 'filename': 'Piano.pdf'});
+    addTearDown(api.close);
+    final journal = ChatJournal(
+      vault: api.store,
+      origin: api.origin,
+      actor: api.actorId,
+      workspace: 'work',
+    );
+    await journal.open();
+    journal.askAboutFile((sourceId: 'doc', filename: 'Piano.pdf'));
+    journal.edit('Quali scadenze?');
+    await journal.saveAgain();
+    await open(t, api);
+    final group = find.byKey(const Key('workspace-target-group'));
+    await t.tap(find.byKey(const Key('workspace-target-assistant')));
+    await t.pumpAndSettle();
+    expect(find.text('Piano.pdf'), findsOneWidget);
+    expect(t.widget<TextButton>(group).onPressed, isNull);
+    await t.tap(find.byTooltip('Rimuovi riferimento al file'));
+    await t.pumpAndSettle();
+    expect(find.text('Piano.pdf'), findsNothing);
+    await t.tap(group);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('workspace-send')));
+    await t.pumpAndSettle();
+    expect(api.submissions.single['command'], {
+      'type': 'message.sendGroup',
+      'content': 'Quali scadenze?',
+    });
+    await t.pumpWidget(const SizedBox());
+  });
 
   for (final commitFirst in [true, false]) {
     testWidgets(
@@ -1392,6 +1568,12 @@ void main() {
       await open(tester, restarted);
       expect(find.text('Matteo · Il costo è 470 euro.'), findsOneWidget);
       expect(find.text('Emme in chat'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextButton>(find.byKey(const Key('workspace-target-group')))
+            .onPressed,
+        isNull,
+      );
       await tester.tap(find.byKey(const Key('workspace-send')));
       await tester.pumpAndSettle();
       expect(restarted.submissions.single['command'], {

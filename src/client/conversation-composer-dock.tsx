@@ -65,7 +65,7 @@ export function ConversationMessageInput({
 }: {
   ref?: Ref<ComposerInputHandle>;
   value: string;
-  onChange: (text: string) => void;
+  onChange: (text: string, requestAssistant?: boolean) => void;
   readOnly?: boolean;
   allowEmpty?: boolean;
   asking?: boolean;
@@ -193,6 +193,7 @@ export function ConversationMessageInput({
                 action === "analyze"
                   ? analysisDraft(value, locale)
                   : addressMiriam(value),
+                true,
               );
               field.current?.focus({ preventScroll: true });
             } else {

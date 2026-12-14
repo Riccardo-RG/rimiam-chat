@@ -263,6 +263,8 @@
   "Grafite": "Graphite",
   "Gruppo": "Group",
   "Il documento si aprirà in anteprima privata. Potrai condividerlo dopo.": "The document will open in a private preview. You can share it afterwards.",
+  "Il messaggio va al gruppo senza chiamare {0}.": "This message goes to the group without calling {0}.",
+  "Invio al gruppo": "Send to group",
   "Per coinvolgere l’assistente, scegli «Chiedi a {0}» prima di inviare.": "To bring in the assistant, choose “Ask {0}” before sending.",
   "La domanda e la risposta di {0} saranno visibili al gruppo.": "Your question and {0}’s reply will be visible to the group.",
   "I tuoi spazi": "Your spaces",

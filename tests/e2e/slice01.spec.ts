@@ -4,6 +4,7 @@ import {
   openMessageComposer,
   openWorkspacePanel,
   register,
+  reloadWithSession,
 } from "./helpers";
 import { test, expect } from "@playwright/test";
 
@@ -112,7 +113,7 @@ test("two people exercise admission, history, explicit adherence, context and co
     ).toBe(403);
     // The invitation must stay reachable after onboarding, even on a narrow screen.
     await a.setViewportSize({ width: 390, height: 844 });
-    await a.reload();
+    await reloadWithSession(a);
     await invite.click();
     const inviteDialog = a.getByRole("dialog", {
       name: "Invita una persona",
@@ -146,9 +147,13 @@ test("two people exercise admission, history, explicit adherence, context and co
     await submit.click();
     await expect(inviteLink).toBeVisible();
     const link = await inviteLink.inputValue();
-    await ca.grantPermissions(["clipboard-read", "clipboard-write"], {
-      origin: new URL(a.url()).origin,
-    });
+    // WebKit permits writing from a user gesture and exposes just the read grant.
+    await ca.grantPermissions(
+      browser.browserType().name() === "webkit"
+        ? ["clipboard-read"]
+        : ["clipboard-read", "clipboard-write"],
+      { origin: new URL(a.url()).origin },
+    );
     await a.bringToFront();
     await inviteDialog
       .getByRole("button", { name: "Copia link", exact: true })
@@ -170,7 +175,7 @@ test("two people exercise admission, history, explicit adherence, context and co
     await b.bringToFront();
     await b.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(inbox).toContainText(`Cocktail bar ${suffix}`);
-    await b.reload();
+    await reloadWithSession(b);
     await expect(inbox).toContainText(`Cocktail bar ${suffix}`);
     expect(new URL(b.url()).searchParams.has("invite")).toBe(false);
     await expect(
@@ -295,7 +300,7 @@ test("two people exercise admission, history, explicit adherence, context and co
     await expect(
       a.getByRole("region", { name: "Obiettivo, decisioni e deleghe" }),
     ).toContainText("Impegno · efficace");
-    await a.reload();
+    await reloadWithSession(a);
     await openWorkspacePanel(a, "context");
     const persisted = await expandContextRecord(a, "Riferimenti", "3.500");
     await expect(persisted).toContainText("3.500");

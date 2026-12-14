@@ -153,6 +153,26 @@ void main() {
         messages.where((m) => (m['content'] as String).contains(draft)),
         isEmpty,
       );
+      const literal = 'Ciao @Emme, controlla il documento';
+      await write(literal);
+      await tap(find.byKey(const Key('workspace-target-group')));
+      expect(
+        t.widget<TextField>(find.byType(TextField)).controller!.text,
+        literal,
+      );
+      await tap(find.byTooltip('Invia messaggio al gruppo'));
+      await visible(find.text(literal, findRichText: true));
+      final group = await peer.get('/api/v1/workspaces/$id/workspace');
+      final delivered = (group['messages'] as List).singleWhere(
+        (row) => row['content'] == literal,
+      );
+      expect(delivered['author_id'], owner.actorId);
+      expect(
+        (group['interpretations'] as List).where(
+          (row) => row['source_id'] == delivered['id'],
+        ),
+        isEmpty,
+      );
       await t.pumpWidget(const SizedBox());
       await t.pumpAndSettle();
     },

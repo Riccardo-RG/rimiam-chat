@@ -4,6 +4,7 @@ import {
   acceptInvitation,
   createWorkspace,
   execute,
+  openPersonalSpace,
 } from "../src/server/commands";
 import {
   addressedMembers,
@@ -45,6 +46,68 @@ async function join(a: Member, b: Member, w: string) {
   });
   await acceptInvitation(b.id, invite.token, true, b.session);
 }
+it("keeps an explicit group message verbatim, with its audience, and never starts an assistant operation on retry", async () => {
+  const author = await person("Ada");
+  const reader = await person("Leo");
+  const { id: w } = await createWorkspace(
+    author.id,
+    "Test gruppo",
+    randomUUID(),
+  );
+  const content = "Ciao Emme, ricordaci domani alle 10 di chiamare @Leo.";
+  const receipt = randomUUID();
+  const message = {
+    type: "message.sendGroup",
+    content,
+    clientTimeZone: "Europe/Rome",
+  };
+  await expect(cmd(reader, w, message)).rejects.toThrow();
+  const personal = await openPersonalSpace(author.id, author.session);
+  await expect(cmd(author, personal.id, message)).rejects.toMatchObject({
+    code: "PERSONAL_SPACE_UNSUPPORTED",
+  });
+  await join(author, reader, w);
+  const deliver = () => execute(author.id, w, receipt, message, author.session);
+  const result = await deliver();
+  expect(result).toEqual({ messageId: expect.any(String) });
+  expect(await deliver()).toEqual(result);
+  await expect(
+    execute(
+      author.id,
+      w,
+      receipt,
+      { ...message, type: "message.send" },
+      author.session,
+    ),
+  ).rejects.toMatchObject({ code: "COMMAND_ID_REUSED" });
+  for (const text of [
+    "Emme è disponibile oggi?",
+    "@Emme analizza: il testo",
+    "@Emme, apri un argomento su scadenze",
+  ]) {
+    expect(
+      await cmd(author, w, {
+        ...message,
+        content: text,
+        quoteMessageId: result.messageId,
+      }),
+    ).toEqual({ messageId: expect.any(String) });
+  }
+  const state = await snapshot(reader.id, w);
+  expect(state.messages.filter((m) => m.content === content)).toHaveLength(1);
+  expect(
+    state.messages.filter((m) => m.quoteMessageId === result.messageId),
+  ).toHaveLength(3);
+  expect(state.reading.mentionIds).toContain(result.messageId);
+  expect(state.interpretations).toHaveLength(0);
+  await expect(
+    cmd(author, w, {
+      ...message,
+      reference: { kind: "source", version: 1, id: result.messageId },
+    }),
+  ).rejects.toThrow();
+});
+
 it("tracks only actually seen messages, protects admission and prevents a stale tab moving another device's reading point", async () => {
   const a = await person("Ada"),
     b = await person("Beatrice Riva");

@@ -149,6 +149,13 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
   int _settingsRead = 0;
   int? _settingsSnapshotRevision;
   String get _assistantName => _connection.settings?.name ?? 'Emme';
+  var _assistantAddress = AssistantAddress('Emme');
+  bool get _typedAssistant =>
+      _assistantAddress.matches(_journal?.text ?? '', _recipients);
+  bool get _asking =>
+      _journal?.groupOnly == false &&
+      (_journal!.askAssistant || _typedAssistant);
+
   Set<String> _readingStates = {};
   String? _timeZone;
   bool _continuedGuide = false;
@@ -216,8 +223,12 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     try {
       final settings = await AssistantSettingsRepository(widget.api)
           .read(widget.workspaceId);
-      if (current())
-        setState(() => _connection = WorkspaceAssistantConnection(settings));
+      if (current()) {
+        setState(() {
+          _connection = WorkspaceAssistantConnection(settings);
+          _assistantAddress = AssistantAddress(settings.name);
+        });
+      }
     } on Object {
       if (current())
         setState(
@@ -234,12 +245,12 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     if (!_sameVisit(epoch) || _connection.loading) return;
     final action = await _connection.explain(
       context,
-      asking: _journal?.askAssistant == true,
+      asking: _asking && _journal?.requiresSource == false,
     );
     if (!_sameVisit(epoch)) return;
     if (action == AssistantSetupAction.settings) await _openTool('assistant');
     if (action == AssistantSetupAction.group && _canPost) {
-      _journal?.quote(_journal?.quoteId, source: _journal?.quoteSource == true);
+      _journal?.selectGroup();
       _focus.requestFocus();
     }
   }
@@ -254,7 +265,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
       unawaited(_explainConnection());
       return;
     }
-    _journal!.quote(message.id, ask: ask, source: message.human);
+    _journal!.quote(message.id, ask: ask, source: ask && message.human);
     _focus.requestFocus();
   }
 
@@ -335,10 +346,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
   void _editText(String next) {
     final journal = _journal!;
     final previous = journal.text;
-    journal.edit(
-      next,
-      selected: retainedMentions(next, journal.mentions, _people),
-    );
+    _updateDraft(next);
     if (previous.isEmpty &&
         next.startsWith('/') &&
         !RegExp(r'\s').hasMatch(next)) {
@@ -346,13 +354,22 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     }
   }
 
+  void _updateDraft(String text, {Map<String, String>? selected}) {
+    final journal = _journal!;
+    final wasAddressed = _typedAssistant;
+    journal.edit(
+      text,
+      selected: selected ?? retainedMentions(text, journal.mentions, _people),
+    );
+    if (wasAddressed != _typedAssistant) setState(() {});
+  }
+
   void _writeDraft(String text) {
-    final j = _journal!;
     _editor.value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
     );
-    j.edit(text, selected: retainedMentions(text, j.mentions, _people));
+    _updateDraft(text);
   }
 
   bool _permittedAction(ComposerAction a) =>
@@ -492,7 +509,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
       return;
     }
     _editor.value = next;
-    journal.edit(next.text, selected: selected);
+    _updateDraft(next.text, selected: selected);
     _focus.requestFocus();
   }
 
@@ -1112,7 +1129,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     final journal = _journal;
     if (!_canPost || journal == null || journal.sending) return;
     if (journal.pending == null && _quotedDeleted(journal.quoteId)) return;
-    if (journal.pending == null && journal.askAssistant && !_connection.ready) {
+    if (journal.pending == null && _asking && !_connection.ready) {
       await _explainConnection();
       return;
     }
@@ -1122,7 +1139,8 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
         caseSensitive: false,
       ).firstMatch(journal.text.trimLeft());
       if (feedback != null &&
-          !journal.askAssistant &&
+          !_asking &&
+          !journal.groupOnly &&
           journal.fileReference == null &&
           journal.files.isEmpty &&
           journal.pending == null) {
@@ -1177,6 +1195,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
       await journal.submit(
         widget.api,
         timeZone: _timeZone,
+        assistantAddressed: _typedAssistant,
         mayPost: () =>
             mounted &&
             _canPost &&
@@ -1467,7 +1486,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     }
   }
 
-  Widget _recipientSelector(bool asking, String? quotedId, Color setupColor) {
+  Widget _recipientSelector(bool asking, Color setupColor) {
     final colors = Theme.of(context).colorScheme;
     final ready = _connection.ready;
     final group = uiText(context, 'Gruppo');
@@ -1483,7 +1502,18 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     final canTarget =
         !_sending && !_connection.loading && _journal?.pending == null;
     void address(bool assistant) {
-      _journal!.quote(quotedId, ask: assistant, source: _journal!.quoteSource);
+      final journal = _journal!;
+      if (assistant != _asking) {
+        if (assistant) {
+          journal.quote(
+            journal.quoteId,
+            ask: true,
+            source: journal.quoteSource,
+          );
+        } else {
+          journal.selectGroup();
+        }
+      }
       _focus.requestFocus();
     }
 
@@ -1507,7 +1537,9 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                 message: group,
                 child: TextButton(
                   key: const Key('workspace-target-group'),
-                  onPressed: canTarget ? () => address(false) : null,
+                  onPressed: canTarget && !_journal!.requiresSource
+                      ? () => address(false)
+                      : null,
                   style: asking ? button : selected,
                   child: iconOnly
                       ? const Icon(Icons.group_outlined, size: 19)
@@ -1535,7 +1567,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                         ? null
                         : !ready
                         ? _explainConnection
-                        : () => address(!asking),
+                        : () => address(true),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -1592,7 +1624,8 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     final missingSource =
         fileReference != null &&
         !_availableSources.contains(fileReference.sourceId);
-    final asking = _journal?.askAssistant == true;
+    final asking = _asking;
+    final literalAddress = _journal?.groupOnly == true && _typedAssistant;
     final chat = Scaffold(
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
@@ -2267,7 +2300,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              if (asking)
+                              if (asking || literalAddress)
                                 Padding(
                                   padding: const EdgeInsets.fromLTRB(
                                     14,
@@ -2280,7 +2313,9 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                     child: Text(
                                       uiText(
                                         context,
-                                        'La domanda e la risposta di {0} saranno visibili al gruppo.',
+                                        literalAddress
+                                            ? 'Il messaggio va al gruppo senza chiamare {0}.'
+                                            : 'La domanda e la risposta di {0} saranno visibili al gruppo.',
                                         [_assistantName],
                                       ),
                                       style: theme.textTheme.labelSmall
@@ -2296,7 +2331,9 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                 focusNode: _focus,
                                 onChanged: _editText,
                                 minLines: 1,
-                                maxLines: short ? (asking ? 1 : 2) : 4,
+                                maxLines: short
+                                    ? (asking || literalAddress ? 1 : 2)
+                                    : 4,
                                 maxLength: 12000,
                                 keyboardType: TextInputType.multiline,
                                 textInputAction: TextInputAction.newline,
@@ -2342,7 +2379,6 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                     Expanded(
                                       child: _recipientSelector(
                                         asking,
-                                        quotedId,
                                         setupColor,
                                       ),
                                     ),
@@ -2407,6 +2443,8 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                                       _journal!
                                                               .outgoingContent(
                                                                 value.text,
+                                                                assistantAddressed:
+                                                                    _typedAssistant,
                                                               )
                                                               .length >
                                                           12000)

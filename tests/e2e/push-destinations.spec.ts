@@ -85,6 +85,7 @@ test("a private research notice opens only its original ready result", async ({
 
 test("a notification opens its original message or the exact group or personal reminder", async ({
   page,
+  context,
 }) => {
   await register(
     page,
@@ -192,4 +193,14 @@ test("a notification opens its original message or the exact group or personal r
       agenda.getByRole("button", { name: "Oggi", exact: true }),
     ).toBeVisible();
   }
+  // A notification can open a fresh window after the previous tab has closed.
+  await page.close();
+  const reopened = await context.newPage();
+  await openWithSession(
+    reopened,
+    `/?workspace=${groupId}&message=${messageId}`,
+  );
+  const target = reopened.locator(`#source-${messageId}`);
+  await expect(target).toBeFocused();
+  await expect(target).toBeInViewport();
 });

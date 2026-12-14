@@ -286,6 +286,28 @@ test("distinguishes a local notification preview from the push service result fo
         },
       },
     );
+    // WebKit can bypass Playwright routes once the real worker claims the page.
+    // Keep the authenticated preference read and simulate only the push result.
+    const fetchServer = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const response = await fetchServer(input, init);
+      if (!response.ok || init?.method !== "GET") return response;
+      const url = new URL(response.url);
+      if (url.origin !== location.origin || url.pathname !== "/api/web-push")
+        return response;
+      const device = url.searchParams.get("device");
+      return Response.json({
+        ...(await response.json()),
+        configured: true,
+        publicKey: "test-only",
+        deviceId: device,
+        enabled: !!device,
+        optedIn: !!device,
+        lastDelivery: device
+          ? { status: "queued", at: new Date().toISOString() }
+          : null,
+      });
+    };
   });
   await enterSpace(page);
   await page.evaluate(async () => {
@@ -311,21 +333,6 @@ test("distinguishes a local notification preview from the push service result fo
     );
     if (!(await applied)) throw Error("Test device binding failed");
     channel.port1.close();
-  });
-  await page.route("**/api/web-push?*", (route) => {
-    const device = new URL(route.request().url()).searchParams.get("device");
-    return route.fulfill({
-      json: {
-        configured: true,
-        publicKey: "test-only",
-        deviceId: device,
-        enabled: !!device,
-        optedIn: !!device,
-        lastDelivery: device
-          ? { status: "queued", at: new Date().toISOString() }
-          : null,
-      },
-    });
   });
   await page
     .getByRole("button", { name: "Notifiche di questo spazio" })

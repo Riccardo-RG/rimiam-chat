@@ -120,7 +120,6 @@ import {
   defaultQuotedQuestion,
   isAssistantAddress,
   potentiallyHumanAddress,
-  withoutAssistantAddress,
 } from "@/shared/miriam-address";
 import { canAskAboutMessage, MessageQuestion } from "@/client/message-question";
 import {
@@ -251,7 +250,10 @@ function WorkspaceInviteButton({ open }: { open: () => void }) {
         aria-label={uiText("Invita")}
         aria-describedby="workspace-invite-tip"
         aria-haspopup="dialog"
-        onClick={() => {
+        onClick={(event) => {
+          // WebKit can leave the document body focused after a pointer click.
+          // Let the dialog remember its opener for Escape and close.
+          event.currentTarget.focus({ preventScroll: true });
           setDismissed(true);
           open();
         }}
@@ -578,7 +580,12 @@ function WorkspaceApp({
   } | null>(null);
   const [sendingCommandId, setSendingCommandId] = useState<string | null>(null);
   const [sendError, setSendError] = useState("");
-  type MessageDraft = { text: string; scope: string; ask?: boolean };
+  type MessageDraft = {
+    text: string;
+    scope: string;
+    ask?: boolean;
+    groupOnly?: boolean;
+  };
   type SubmittedDraft = MessageDraft & {
     files: string[];
     quoteId: string | null;
@@ -599,6 +606,7 @@ function WorkspaceApp({
             if (
               messageDraft.text === submitted.text &&
               !!messageDraft.ask === !!submitted.ask &&
+              !!messageDraft.groupOnly === !!submitted.groupOnly &&
               quoteId === submitted.quoteId &&
               JSON.stringify(composerReference?.reference ?? null) ===
                 JSON.stringify(submitted.reference) &&
@@ -1191,7 +1199,9 @@ function WorkspaceApp({
             saved.command.messageId === c.messageId,
         ) ?? null;
     }
-    if (onReceipt && !retry && c.type === "message.send") {
+    const chatMessage =
+      c.type === "message.send" || c.type === "message.sendGroup";
+    if (onReceipt && !retry && chatMessage) {
       let id = "";
       try {
         id = sessionStorage.getItem(draftKey + ":receipt") ?? "";
@@ -1212,7 +1222,7 @@ function WorkspaceApp({
       );
     const pending = replay ?? retry ?? newCommand(actor!, w, c);
     if (onReceipt) {
-      if (c.type === "message.send")
+      if (chatMessage)
         try {
           if (submission && !retry && !replay)
             sessionStorage.setItem(
@@ -1275,7 +1285,7 @@ function WorkspaceApp({
         "Operazione confermata nello spazio di origine; la vista è cambiata.",
       );
     if (
-      (c.type === "message.send" ||
+      (chatMessage ||
         c.type === "voice.send" ||
         (c.type === "document.upload" && c.conversationShare)) &&
       reading === readingGeneration.current &&
@@ -1637,8 +1647,13 @@ function WorkspaceApp({
     (replyTarget?.scope === messageScope && replyTarget.ask),
   );
   const explicitAsk = messageDraft.scope === messageScope && !!messageDraft.ask;
+  const explicitGroup =
+    messageDraft.scope === messageScope &&
+    !!messageDraft.groupOnly &&
+    !attachedQuestion;
   const assistantSelected =
     feedbackDraft === null &&
+    !explicitGroup &&
     (explicitAsk || attachedQuestion || typedAssistant);
   function privateDocumentQuestion(text: string) {
     if (
@@ -1649,7 +1664,7 @@ function WorkspaceApp({
       attachments.items.length
     )
       return null;
-    return generatedDocumentPrompt(text, explicitAsk);
+    return generatedDocumentPrompt(text, assistantName);
   }
   const personalDocument = privateDocumentQuestion(messageDraft.text);
   const selectionDisabled =
@@ -1669,11 +1684,8 @@ function WorkspaceApp({
     setMessageDraft((draft) => ({
       ...draft,
       scope: messageScope,
-      text:
-        !ask && typedAssistant
-          ? withoutAssistantAddress(draft.text, assistantName)
-          : draft.text,
       ask,
+      groupOnly: !ask,
     }));
     composerDock.current?.write();
   }
@@ -3686,7 +3698,6 @@ function WorkspaceApp({
                             }, setSendError);
                             return;
                           }
-                          const addressed = explicitAsk;
                           const requestedDocument =
                             privateDocumentQuestion(raw);
                           if (requestedDocument) {
@@ -3701,10 +3712,11 @@ function WorkspaceApp({
                             sentReply?.ask &&
                             raw.trim() === defaultQuotedQuestion
                               ? askAboutMessage
-                              : addressed ||
-                                  sentAssistance ||
-                                  sentReference ||
-                                  sentReply?.ask
+                              : !typedAssistant &&
+                                  (explicitAsk ||
+                                    sentAssistance ||
+                                    sentReference ||
+                                    sentReply?.ask)
                                 ? addressMiriam(raw)
                                 : raw;
                           void action(async () => {
@@ -3718,7 +3730,9 @@ function WorkspaceApp({
                               return;
                             await command(
                               {
-                                type: "message.send",
+                                type: explicitGroup
+                                  ? "message.sendGroup"
+                                  : "message.send",
                                 clientTimeZone:
                                   Intl.DateTimeFormat().resolvedOptions()
                                     .timeZone,
@@ -3769,6 +3783,7 @@ function WorkspaceApp({
                               {
                                 text: sentDraft.text,
                                 ask: sentDraft.ask,
+                                groupOnly: sentDraft.groupOnly,
                                 scope: messageScope,
                                 files: sentFiles.map((i) => i.id),
                                 quoteId: sentReply?.id ?? null,
@@ -3897,21 +3912,27 @@ function WorkspaceApp({
                         <span
                           id="message-audience"
                           className={
-                            assistantSelected
+                            assistantSelected ||
+                            (explicitGroup && typedAssistant)
                               ? "composer-audience-hint"
                               : "sr-only"
                           }
                         >
-                          {personalDocument
+                          {explicitGroup && typedAssistant
                             ? uiText(
-                                "Il documento si aprirà in anteprima privata. Potrai condividerlo dopo.",
+                                "Il messaggio va al gruppo senza chiamare {0}.",
+                                assistantName,
                               )
-                            : assistantSelected && composerAssistantConfigured
+                            : personalDocument
                               ? uiText(
-                                  "La domanda e la risposta di {0} saranno visibili al gruppo.",
-                                  assistantName,
+                                  "Il documento si aprirà in anteprima privata. Potrai condividerlo dopo.",
                                 )
-                              : uiText("Visibile a tutto lo spazio")}
+                              : assistantSelected && composerAssistantConfigured
+                                ? uiText(
+                                    "La domanda e la risposta di {0} saranno visibili al gruppo.",
+                                    assistantName,
+                                  )
+                                : uiText("Visibile a tutto lo spazio")}
                         </span>
                         <div className="composer-row">
                           <div className="composer-field">
@@ -3948,7 +3969,7 @@ function WorkspaceApp({
                               }}
                               onAction={handleComposerAction}
                               value={messageDraft.text}
-                              onChange={(text) => {
+                              onChange={(text, requestAssistant) => {
                                 if (chosenMentions.length) {
                                   const named = resolveMentionIds(
                                     text,
@@ -3966,16 +3987,26 @@ function WorkspaceApp({
                                   feedbackFromComposer(text) !== null
                                 )
                                   setComposerAssistance(null);
-                                setMessageDraft((current) => ({
-                                  ask:
-                                    current.scope === messageScope &&
-                                    current.ask,
-                                  text,
-                                  scope:
+                                setMessageDraft((current) => {
+                                  // Editing a draft before adopting it in another
+                                  // topic must preserve its recipient as well.
+                                  const scope =
                                     current.text && text
                                       ? current.scope
-                                      : messageScope,
-                                }));
+                                      : messageScope;
+                                  return {
+                                    ask:
+                                      requestAssistant ||
+                                      (current.scope === scope && current.ask),
+                                    groupOnly:
+                                      !requestAssistant &&
+                                      text.length > 0 &&
+                                      current.scope === scope &&
+                                      current.groupOnly,
+                                    text,
+                                    scope,
+                                  };
+                                });
                               }}
                             />
                           </div>

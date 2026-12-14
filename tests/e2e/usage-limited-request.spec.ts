@@ -4,7 +4,7 @@ import {
   askAboutMessage,
   defaultQuotedQuestion,
 } from "../../src/shared/miriam-address";
-import { fillWorkspaceName, register } from "./helpers";
+import { expectEmmeByline, fillWorkspaceName, register } from "./helpers";
 
 test("an explicit message request reports a usage limit on its own row and retries the same reading", async ({
   page,
@@ -20,11 +20,9 @@ test("an explicit message request reports a usage limit on its own row and retri
   const workspace = new URL(page.url()).searchParams.get("workspace");
   const commands = `/api/v1/workspaces/${workspace}/commands`;
   const snapshot = `/api/workspaces/${workspace}`;
-  const emmeMark =
-    ".message-author svg[fill='currentColor'][aria-hidden='true']";
-  await expect(
-    page.getByRole("article", { name: "Emme", exact: true }).locator(emmeMark),
-  ).toBeVisible();
+  await expectEmmeByline(
+    page.getByRole("article", { name: "Emme", exact: true }),
+  );
   const content = "Come organizziamo il nostro primo incontro?";
   const original = await page.request.post(commands, {
     headers: { Origin: new URL(page.url()).origin },
@@ -109,7 +107,7 @@ test("an explicit message request reports a usage limit on its own row and retri
     .filter({
       hasText: `Risposta di prova al messaggio: ${content}`,
     });
-  await expect(answer.locator(emmeMark)).toBeVisible();
+  await expectEmmeByline(answer);
   await expect(row.getByRole("status")).toHaveCount(0);
   expect(retryIds).toEqual([result.interpretationId, result.interpretationId]);
   expect(new Set(retryCommands).size).toBe(1);

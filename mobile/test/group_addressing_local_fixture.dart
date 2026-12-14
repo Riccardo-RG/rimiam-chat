@@ -116,5 +116,20 @@ void main() {
     final after = await reader.get('$path/workspace');
     expect(after['reading']['requestIds'], isNot(contains(match['id'])));
     expect(after['reading']['mentionIds'], contains(match['id']));
+
+    final literal = 'Ciao @Emme, controlla il documento ${sender.newId()}';
+    restored.edit(literal);
+    restored.selectGroup();
+    await restored.submit(sender, mayPost: () => true);
+    final group = await reader.get('$path/workspace');
+    final delivered = (group['messages'] as List).singleWhere(
+      (row) => row['content'] == literal,
+    );
+    expect(delivered['author_id'], sender.actorId);
+    expect(
+      (group['interpretations'] as List)
+          .where((row) => row['source_id'] == delivered['id']),
+      isEmpty,
+    );
   });
 }

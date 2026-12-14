@@ -4,6 +4,40 @@ import 'api.dart';
 
 typedef MentionPerson = ({String id, String name});
 
+// Mirrors src/shared/miriam-address.ts and the server's namesake priority.
+// The product address is reserved even when the space has renamed Emme.
+class AssistantAddress {
+  AssistantAddress(String displayName) {
+    final names =
+        {
+            displayName.trim().toLowerCase(),
+            'emme',
+            'miriam',
+            'rimiam',
+          }.where((name) => name.isNotEmpty).toList()
+          ..sort((a, b) => b.length.compareTo(a.length));
+    _prefix = RegExp(
+      r'^\s*(?:(?:ciao|ehi|hey|hello|hi)[\s,]+)?@?(' +
+          names.map(RegExp.escape).join('|') +
+          r')(?![\p{L}\p{M}\p{N}_])',
+      caseSensitive: false,
+      unicode: true,
+    );
+  }
+
+  late final RegExp _prefix;
+
+  bool matches(String text, List<MentionPerson> members) {
+    final alias = _prefix.firstMatch(text)?.group(1)?.toLowerCase();
+    if (alias == null) return false;
+    if (alias == 'emme') return true;
+    return !members.any((person) {
+      final name = person.name.trim().toLowerCase();
+      return name == alias || name.split(RegExp(r'\s+')).first == alias;
+    });
+  }
+}
+
 final _token = RegExp(
   r'(?:^|[^\p{L}\p{N}_.@-])@([^@\n]{0,100})$',
   unicode: true,

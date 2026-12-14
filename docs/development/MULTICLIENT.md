@@ -154,6 +154,8 @@ Responses include `X-Miriam-API-Version: 1`, private/no-store caching and struct
 
 Command bodies are the existing public vocabulary, not a generic permission system. `expectedActorId`, supplied by the web journal and native commands, is an optional account-switch precondition; it never selects the authenticated actor or grants authority. Workspace authorization remains inside application commands and queries, independent of transport.
 
+The v1 command `message.sendGroup` records a sender’s explicit choice of **Gruppo**. It accepts the ordinary message text, files, mentions, quote, time zone and topic focus. It excludes assistant references and assistance context. The server applies the same membership checks and produces the same chat notification as `message.send`, skipping assistant interpretation and command execution for this send. Keep the command type and ID intact on retries. Deploy the supporting Web API before distributing new Flutter builds. Older clients retain their original `message.send` behavior. An older server must reject the new command without a fallback send. [Server contract and receipt test](../../tests/conversation-reading.test.ts)
+
 ## Session security
 
 Web authentication uses Better Auth cookies, trusted origins and CSRF protection. Native API requests use signed bearer sessions for the same accounts. Identity-provider consent runs in the system browser. The fixed app callback carries a single-use code and state; the app exchanges that code with its locally stored PKCE verifier. Each installation configures its own providers. Linking a login method is independent of granting access to a mailbox or calendar.

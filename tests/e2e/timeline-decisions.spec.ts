@@ -1,7 +1,10 @@
 import { expect, test } from "@playwright/test";
 import {
+  expectEmmeByline,
+  expectEmmeMark,
   fillWorkspaceName,
   register,
+  reloadWithSession,
   joinTestWorkspace,
   openAccountAppearance,
 } from "./helpers";
@@ -9,6 +12,7 @@ import {
 test("adopted decision stays in its place, opens the recorded act and retains mobile reading cadence", async ({
   page,
   browser,
+  browserName,
 }, info) => {
   const title = "Lancio RIMIAM";
   await register(
@@ -106,7 +110,7 @@ test("adopted decision stays in its place, opens the recorded act and retains mo
     .getByRole("button", { name: "Chiudi pannello", exact: true })
     .click();
   await expect(row).toBeFocused();
-  await page.reload();
+  await reloadWithSession(page);
   await expect(row).toBeVisible();
   const tabs = page.getByRole("navigation", {
     name: "Viste dello spazio",
@@ -128,7 +132,12 @@ test("adopted decision stays in its place, opens the recorded act and retains mo
   await expect(tooltip).toBeHidden();
   await members.hover();
   await members.focus();
-  await page.keyboard.press("Tab");
+  // macOS WebKit uses Option+Tab to include buttons in keyboard navigation.
+  await page.keyboard.press(
+    browserName === "webkit" && process.platform === "darwin"
+      ? "Alt+Tab"
+      : "Tab",
+  );
   await expect(invite).toBeFocused();
   await expect(tooltip).toBeVisible();
   await page.keyboard.press("Escape");
@@ -160,13 +169,15 @@ test("adopted decision stays in its place, opens the recorded act and retains mo
     tabs.getByRole("button", { name: "Chat", exact: true }),
   ).toHaveAttribute("aria-current", "page");
   async function expectEmmeSignature() {
-    const author = page.locator(".miriam-message .message-author").first();
+    const message = page.locator(".miriam-message").first();
+    await expectEmmeByline(message);
+    const author = message.locator(".message-author");
     const voice = await author.evaluate((node) => getComputedStyle(node).color);
-    await expect(
-      page
-        .getByRole("button", { name: /^Attività (di Emme|dello spazio)$/ })
-        .locator("svg"),
-    ).toHaveCSS("color", voice);
+    const activity = page.getByRole("button", {
+      name: /^Attività (di Emme|dello spazio)$/,
+    });
+    await expectEmmeMark(activity);
+    await expect(activity).toHaveCSS("color", voice);
     const humanInk = await page
       .locator(".message:not(.miriam-message) .message-body")
       .first()

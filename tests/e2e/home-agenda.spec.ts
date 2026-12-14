@@ -20,7 +20,7 @@ test("crea e ritrova promemoria e appuntamenti dalla Home anche a Oggi chiuso", 
   const toggle = agenda.getByRole("button", { name: /^Oggi/ });
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await page.reload();
+  await reloadWithSession(page);
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   const openNavigation = page.getByRole("button", {
     name: "Apri menu di navigazione",
@@ -86,7 +86,7 @@ test("crea e ritrova promemoria e appuntamenti dalla Home anche a Oggi chiuso", 
   await expect(
     agenda.getByText("Revisione finale", { exact: true }),
   ).toBeVisible();
-  await page.reload();
+  await reloadWithSession(page);
   await selectDate();
   await expect(
     agenda.getByText("Revisione finale", { exact: true }),
@@ -109,7 +109,7 @@ test("a named appointment reaches its invitee and a task answer updates the orig
     });
     expect(created.ok(), await created.text()).toBe(true);
     const { id } = await created.json();
-    await page.goto("/?workspace=" + id);
+    await openWithSession(page, "/?workspace=" + id);
     await joinTestWorkspace(page, guest, project, "Elena");
     const who = await (await guest.request.get("/api/auth/get-session")).json();
     const title = "Revisione finale",
@@ -174,12 +174,12 @@ test("a named appointment reaches its invitee and a task answer updates the orig
       calendar.getByText("Nessun impegno per questa giornata."),
     ).toBeVisible();
     await expect(calendar.getByText(title, { exact: true })).toHaveCount(0);
-    await guest.goto("/?workspace=" + id);
+    await openWithSession(guest, "/?workspace=" + id);
     await page.goto("/beta");
     await page
       .getByRole("combobox", { name: "Lingua", exact: true })
       .selectOption("en");
-    await page.goto("/?workspace=" + id);
+    await openWithSession(page, "/?workspace=" + id);
     const line = guest.locator(".task-offer-line"),
       senderLine = page.locator(".task-offer-line");
     await expect(line).toContainText("Proposta per Elena");
@@ -210,7 +210,7 @@ test("the same rail connects a private chat, its group spaces and the focused ag
   });
   expect(api.ok()).toBe(true);
   const { id } = await api.json();
-  await page.goto("/?workspace=" + id);
+  await openWithSession(page, "/?workspace=" + id);
   const nav = page.getByRole("complementary", {
     name: "Navigazione principale",
   });
