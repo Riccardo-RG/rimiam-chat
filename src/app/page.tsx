@@ -483,6 +483,12 @@ function WorkspaceApp({
     entry.research,
   );
   const [creatingSpace, setCreatingSpace] = useState(false);
+  useLayoutEffect(() => {
+    if (creatingSpace)
+      document
+        .getElementById("workspace-content")
+        ?.focus({ preventScroll: true });
+  }, [creatingSpace]);
   const draftKey = "rimiam-draft:" + session?.session.id + ":" + workspaceId;
   const [panel, setPanelState] = useState(() => {
     const requested =
@@ -1321,9 +1327,6 @@ function WorkspaceApp({
   function openCreation() {
     choose("");
     setCreatingSpace(true);
-    requestAnimationFrame(() =>
-      document.getElementById("workspace-content")?.focus(),
-    );
   }
   function choose(w: string, utility?: PersonalTab) {
     closeGuide();

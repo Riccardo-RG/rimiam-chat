@@ -20,6 +20,9 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
     await page
       .getByLabel("Modello o agente dello spazio")
       .selectOption("test-agent");
+    await expect(page.getByLabel("Nuovo spazio", { exact: true })).toHaveValue(
+      group,
+    );
     await page.getByRole("button", { name: "Crea spazio", exact: true }).tap();
     await expect(
       page.getByRole("heading", { name: group, exact: true }),
