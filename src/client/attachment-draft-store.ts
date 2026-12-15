@@ -63,6 +63,30 @@ const draftBytes = new WeakMap<File, Promise<ArrayBuffer>>();
 export function finishAttachmentSaves() {
   return Promise.allSettled([...saves.values()]);
 }
+// Check only known, authorized scopes. Never read or decode file bytes on Home.
+export async function attachmentDraftScopes(scopes: Iterable<string>) {
+  const keys = [...scopes];
+  if (!keys.length) return [];
+  try {
+    await finishAttachmentSaves();
+    const store = (await openDrafts())
+      .transaction("drafts")
+      .objectStore("drafts");
+    const found = await Promise.all(
+      keys.map(
+        (key) =>
+          new Promise<boolean>((resolve) => {
+            const request = store.getKey(key);
+            request.onsuccess = () => resolve(request.result === key);
+            request.onerror = () => resolve(false);
+          }),
+      ),
+    );
+    return keys.filter((_, i) => found[i]);
+  } catch {
+    return [];
+  }
+}
 export function storeFiles(draft: Collection) {
   const prior = saves.get(draft.scope);
   const write = (prior ? prior.catch(() => {}) : Promise.resolve()).then(() =>

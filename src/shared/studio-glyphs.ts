@@ -23,6 +23,22 @@ const mark = emmeMarkPaths.map((d) => ({ d, fillRule: "evenodd" as const }));
 const starPath =
   "m12 3 2.75 5.75 6.25.9-4.5 4.45 1.05 6.3L12 17.45l-5.55 2.95 1.05-6.3L3 9.65l6.25-.9Z";
 export const studioGlyphs = {
+  search: [
+    {
+      cx: 10.1,
+      cy: 10.1,
+      r: 6.85,
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 1.85,
+    },
+    {
+      d: "m15 15 5.85 5.85",
+      stroke: "currentColor",
+      strokeWidth: 2.45,
+      strokeLinecap: "round",
+    },
+  ],
   favorite: [
     {
       d: starPath,

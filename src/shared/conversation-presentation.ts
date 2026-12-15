@@ -1,6 +1,9 @@
 import { localizedDate } from "./i18n/date.ts";
 import type { UiLocale } from "./i18n/locale";
 
+export const foldChatSearch = (s: string) =>
+  s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
 export function initials(name: string) {
   const parts = name.trim().split(/\s+/u).filter(Boolean);
   return parts.length

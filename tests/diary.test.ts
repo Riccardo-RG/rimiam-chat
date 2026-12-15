@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, expect, it } from "vitest";
-import { pool } from "../src/server/db";
+import { pool, transaction } from "../src/server/db";
+import { diaryInputSchema, diaryPageSchema } from "../src/contracts/diary";
 import {
   acceptInvitation,
   createWorkspace,
   execute,
   openPersonalSpace,
 } from "../src/server/commands";
-import { diaryPage, writeDiary } from "../src/server/diary";
+import { diaryPage, selectDiaryContext, writeDiary } from "../src/server/diary";
 import { personalChatAct } from "../src/server/personal-chats";
 import {
   claimInterpretation,
@@ -72,6 +73,187 @@ async function turn(a: Account, w: string) {
   return claim!;
 }
 const observe = { needsMore: [], proposals: [] };
+
+it("keeps a group message reference separate from the note and assistant context, including after withdrawal", async () => {
+  const a = await account();
+  const { id: workspaceId } = await createWorkspace(
+    a.id,
+    "Riferimenti",
+    randomUUID(),
+  );
+  const { id: archive } = await openPersonalSpace(a.id, a.session);
+  const original = "Non copiare il testo del messaggio";
+  const { messageId } = await execute(
+    a.id,
+    workspaceId,
+    randomUUID(),
+    { type: "message.sendGroup", content: original },
+    a.session,
+  );
+  const note = {
+    action: "create" as const,
+    id: randomUUID(),
+    body: "Controllare insieme",
+    sourceMessage: { workspaceId, messageId: messageId as string },
+    expectedVersion: 0,
+  };
+  const payload = { ...note, expectedActorId: a.id };
+  expect(diaryInputSchema.safeParse(payload).success).toBe(true);
+  expect(
+    diaryInputSchema.safeParse({ ...payload, expectedVersion: undefined })
+      .success,
+  ).toBe(false);
+  expect(
+    diaryInputSchema.safeParse({
+      ...payload,
+      sourceMessage: { ...note.sourceMessage, content: original },
+    }).success,
+  ).toBe(false);
+  const saveRef = (destination: string, input = note) =>
+    writeDiary(a.id, a.session, destination, input);
+  const [committed, retried] = await Promise.all([
+    saveRef(archive),
+    saveRef(archive),
+  ]);
+  expect(committed).toEqual(retried);
+  await expect(
+    saveRef(archive, {
+      ...note,
+      sourceMessage: { workspaceId, messageId: randomUUID() },
+    }),
+  ).rejects.toThrow("COMMAND_ID_REUSED");
+  await expect(save(a, archive, note.body, note.id)).rejects.toThrow(
+    "COMMAND_ID_REUSED",
+  );
+  const personal = diaryPageSchema.parse(await page(a, archive));
+  expect(personal.entries).toMatchObject([
+    { body: note.body, sourceMessage: note.sourceMessage },
+  ]);
+  expect(JSON.stringify(personal)).not.toContain(original);
+  expect((await page(a, workspaceId)).entries).toEqual([]);
+  await link(a, archive, true, 0);
+  await expect(saveRef(archive, { ...note, id: randomUUID() })).rejects.toThrow(
+    "STATE_STALE",
+  );
+  const model = await transaction((tx) => selectDiaryContext(tx, archive, []));
+  expect(model.entries[0].body).toBe(note.body);
+  expect(JSON.stringify(model)).not.toContain(original);
+  expect(JSON.stringify(model)).not.toContain(messageId);
+  expect(JSON.stringify(model)).not.toContain(workspaceId);
+  const sharedNote = { ...note, id: randomUUID() };
+  const sharedReceipt = await saveRef(workspaceId, {
+    ...sharedNote,
+    sourceMessage: {
+      workspaceId: workspaceId.toUpperCase(),
+      messageId: note.sourceMessage.messageId.toUpperCase(),
+    },
+  });
+  await expect(saveRef(workspaceId, sharedNote)).resolves.toEqual(
+    sharedReceipt,
+  );
+  await execute(
+    a.id,
+    workspaceId,
+    randomUUID(),
+    { type: "message.delete", messageId, confirmed: true },
+    a.session,
+  );
+  await expect(saveRef(archive)).resolves.toMatchObject({ id: note.id });
+  await expect(
+    saveRef(workspaceId, { ...note, id: randomUUID() }),
+  ).rejects.toThrow("MESSAGE_NOT_FOUND");
+  for (const scope of [archive, workspaceId]) {
+    const data = diaryPageSchema.parse(await page(a, scope));
+    expect(data.entries).toMatchObject([
+      { body: note.body, sourceMessage: null },
+    ]);
+    expect(JSON.stringify(data)).not.toContain(messageId);
+  }
+});
+
+it("requires current access to the original group and prohibits references from private chats or into a different group", async () => {
+  const a = await account(),
+    b = await account();
+  const { id: workspaceId } = await createWorkspace(
+    a.id,
+    "Gruppo A",
+    randomUUID(),
+  );
+  const { id: other } = await createWorkspace(b.id, "Gruppo B", randomUUID());
+  const { id: archive } = await openPersonalSpace(b.id, b.session);
+  const { messageId } = await execute(
+    a.id,
+    workspaceId,
+    randomUUID(),
+    { type: "message.sendGroup", content: "Messaggio di gruppo" },
+    a.session,
+  );
+  const note = {
+    action: "create" as const,
+    id: randomUUID(),
+    body: "Controllare il preventivo",
+    sourceMessage: { workspaceId, messageId: messageId as string },
+    expectedVersion: 0,
+  };
+  const add = (destination: string, input = note) =>
+    writeDiary(b.id, b.session, destination, input);
+  await expect(add(archive)).rejects.toThrow("WORKSPACE_ACCESS_DENIED");
+  const invite = await execute(
+    a.id,
+    workspaceId,
+    randomUUID(),
+    { type: "invitation.create", email: b.email, fullHistoryDisclosed: true },
+    a.session,
+  );
+  await acceptInvitation(b.id, invite.token, true, b.session);
+  await expect(add(other)).rejects.toThrow("WORKSPACE_ACCESS_DENIED");
+  await expect(
+    add(archive, {
+      ...note,
+      sourceMessage: {
+        workspaceId: other,
+        messageId: note.sourceMessage.messageId,
+      },
+    }),
+  ).rejects.toThrow("MESSAGE_NOT_FOUND");
+  const privateMessage = await pool.query(
+    "SELECT id FROM message WHERE workspace_id=$1 LIMIT 1",
+    [archive],
+  );
+  await expect(
+    add(archive, {
+      ...note,
+      sourceMessage: {
+        workspaceId: archive,
+        messageId: privateMessage.rows[0].id,
+      },
+    }),
+  ).rejects.toThrow("MESSAGE_NOT_FOUND");
+  await pool.query(
+    "UPDATE membership SET contributes=false WHERE workspace_id=$1 AND user_id=$2",
+    [workspaceId, b.id],
+  );
+  await expect(add(workspaceId)).rejects.toThrow("WORKSPACE_ACCESS_DENIED");
+  await add(archive);
+  expect((await page(b, archive)).entries[0].sourceMessage).toEqual(
+    note.sourceMessage,
+  );
+  await execute(
+    b.id,
+    workspaceId,
+    randomUUID(),
+    { type: "member.leave", confirmed: true },
+    b.session,
+  );
+  await expect(add(archive, { ...note, id: randomUUID() })).rejects.toThrow(
+    "WORKSPACE_ACCESS_DENIED",
+  );
+  const after = await page(b, archive);
+  expect(after.entries).toMatchObject([
+    { body: note.body, sourceMessage: null },
+  ]);
+  expect(JSON.stringify(after)).not.toContain(workspaceId);
+});
 
 it("keeps entries in chronological pages, makes retries safe, and enforces membership, identity and write access", async () => {
   const a = await account(),

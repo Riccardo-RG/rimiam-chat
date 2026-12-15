@@ -29,7 +29,10 @@ test("the creator can cancel or confirm removal for everyone; an invited member 
   try {
     const member = await guest.newPage();
     await joinTestWorkspace(page, member, name, "Gio");
-    await member.getByRole("button", { name: /^2 persone$/ }).click();
+    await member
+      .getByRole("heading", { name, exact: true })
+      .getByRole("button")
+      .click();
     await expect(
       member.getByRole("button", { name: "Lascia lo spazio", exact: true }),
     ).toBeVisible();

@@ -146,6 +146,8 @@ Public DTOs and command schemas live in `src/contracts/`, independently of serve
 | `GET /workspaces/{id}/changes?after=…` | Durable ordered revision hints, `nextAfter`, `headRevision`, `hasMore`. |
 | `GET /workspaces/{id}/events` | SSE batches of the same change hints, resuming from `Last-Event-ID` or `after`. |
 | `POST /workspaces/{id}/commands` | Validated commands through existing transactional services; public committed receipt. |
+| `GET /workspaces/{id}/diary` | Read a page or request one entry by `entry`. A linked note’s `sourceMessage` contains the authorized pair of IDs, becomes null after access loss or withdrawal, and is omitted for ordinary notes. |
+| `POST /workspaces/{id}/diary` | A message-linked `create` adds `sourceMessage` and `expectedVersion` to the ordinary request. The server checks caller identity, destination rights, origin membership and current visibility. Reuse the same entry ID and payload after an uncertain result. On a stale version, review context settings before a new attempt. |
 | `GET /workspaces/{id}/calendar?start=…&end=…&afterAction=…` | Canonical temporal view, shared exact-action proposals and own private observations; selectable windows/action paging. |
 | `GET /workspaces/{id}/calendar-history?id=…&kind=…` | Shared version/provenance/approval history, excluding private observation contents and session/credential references. |
 | `GET /workspaces/{id}/receipts/{commandId}` | The authenticated actor's committed receipt, still subject to current Workspace access. |

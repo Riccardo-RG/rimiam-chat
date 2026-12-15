@@ -28,6 +28,11 @@ test("opens a fresh personal conversation, resumes the right thread, reopens a s
     .not.toBe(first);
   const second = new URL(page.url()).searchParams.get("workspace")!;
   await expect(timeline).not.toContainText("Preventivo");
+  await page.getByRole("button", { name: "Cerca nella chat" }).click();
+  const search = page.getByRole("searchbox", { name: "Testo o autore" });
+  await search.fill("Preventivo");
+  await expect(page.getByText("Nessun messaggio trovato.")).toBeVisible();
+  await search.press("Escape");
   await page.getByRole("button", { name: "Torna a tutti gli spazi" }).click();
   const { id: group } = await api.json();
   await page.goto("/?workspace=" + group);

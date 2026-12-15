@@ -94,14 +94,13 @@ export function useComposerInteraction(ref: RefObject<HTMLElement | null>) {
     function leave(event: Event) {
       const target = event.target;
       if (!(target instanceof Node) || ref.current?.contains(target)) return;
-      // WebKit can hand focus to the body between touchstart and click on Send.
-      // A completed outside tap, or focus moving to a real control, ends editing.
-      // WebKit may focus the surrounding article on mousedown before the
-      // synthesized click. Collapsing the dock then moves the link or button
-      // away from the finger. A completed tap below closes the dock.
+      // WebKit can focus the page or an ancestor of the tapped action before
+      // click, even when rotation already blurred the keyboard. Collapsing
+      // the dock then would move the button away from the finger.
       if (
         event.type === "focusin" &&
         (target === document.body ||
+          (touchingControl && ref.current && target.contains(ref.current)) ||
           (outsideTouchAction && target.contains(outsideTouchAction)))
       )
         return;

@@ -8,6 +8,10 @@ La schermata di accesso mostra l’indirizzo dell’installazione. «Cambia inst
 
 In «I tuoi spazi» trovi gruppi e chat private in ordine di ultima attività. I filtri «Tutte», «Da leggere» e «Menzioni» restringono la stessa lista. Tocca il nome per riprendere la lettura. Al primo ingresso si apre l’ultimo scambio. La @ accanto a uno spazio apre la menzione non letta più vecchia. «Nuovo» permette di creare uno spazio o scrivere a un contatto.
 
+Cerca per nome una persona o uno spazio nella lista. «Bozza» indica che hai qualcosa da finire sul dispositivo. Nella chat, la lente cerca un testo o un autore nei messaggi disponibili. Tocca un risultato per tornare all’originale. Tocca il titolo del gruppo per aprire «Persone e accesso».
+
+Dal menu di un messaggio di gruppo scegli «Salva nel Diario». Scrivi un appunto e verifica dove lo salvi. Il Diario personale è preselezionato. Chi può contribuire può scegliere il Diario dello spazio. Se il messaggio viene ritirato o perdi l’accesso al gruppo, il collegamento smette di funzionare. La nota rimane nel diario scelto. Occorre un server aggiornato alla migrazione 083.
+
 Nella chat di uno spazio il destinatario iniziale è «Gruppo». Scegli «Chiedi a Emme» per indirizzare una domanda all’assistente. L’avviso ricorda che il gruppo potrà leggere domanda e risposta. Tocca «Gruppo» per tornare al messaggio normale conservando la bozza. In entrambi i casi premi la freccia per inviare. Il pulsante ＋ apre allegati, comandi e voce. A campo vuoto trovi il microfono anche nella barra.
 
 Su telefono la barra inferiore apre Spazi, Tu ed Emme, Diario e Oggi. «Menu» dà accesso anche a documenti personali, impostazioni dell’assistente e spazi recenti. Su tablet con almeno 840 pixel logici di larghezza la barra laterale è sempre visibile.

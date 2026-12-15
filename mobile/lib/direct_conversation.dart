@@ -1,4 +1,5 @@
 import 'ui_language.dart';
+import 'message_search.dart';
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -51,6 +52,7 @@ class _DirectConversationState extends State<DirectConversation>
   bool _away = false, _alignBottom = true, _restoring = false;
   bool _initial = true,
       _active = true,
+      _searchOpen = false,
       _reading = false,
       _queued = false,
       _marking = false,
@@ -58,11 +60,9 @@ class _DirectConversationState extends State<DirectConversation>
       _userScrolled = false;
   int _cursor = 0, _epoch = 0;
   String _error = '';
+  bool get _sameSession => mounted && _active && widget.api.actorId == _actor;
   bool get _current =>
-      mounted &&
-      _active &&
-      widget.api.actorId == _actor &&
-      ModalRoute.of(context)?.isCurrent == true;
+      _sameSession && ModalRoute.of(context)?.isCurrent == true;
   @override
   void initState() {
     super.initState();
@@ -70,7 +70,8 @@ class _DirectConversationState extends State<DirectConversation>
     WidgetsBinding.instance.addObserver(this);
     _load();
     _poll = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (_current) _load();
+      // Refresh withdrawals under the search sheet without marking messages read.
+      if (_current || (_searchOpen && _sameSession)) _load();
     });
   }
 
@@ -516,11 +517,31 @@ class _DirectConversationState extends State<DirectConversation>
     final compactWriting =
         keyboard > 0 && MediaQuery.sizeOf(context).height - keyboard < 260;
     return Scaffold(
-      appBar: compactWriting
+      appBar: compactWriting && !_searchOpen
           ? null
           : AppBar(
               title: Text(peer, maxLines: 1, overflow: TextOverflow.ellipsis),
               actions: [
+                if (v != null && _sameSession)
+                  MessageSearchButton(
+                    onOpenChanged: (open) => _searchOpen = open,
+                    rows: () => _messages.reversed
+                        .where((m) => !_deleted(m))
+                        .map(
+                          (m) => (
+                            id: m['id'] as String,
+                            author: m['name'] as String,
+                            text: (m['text'] as String).isNotEmpty
+                                ? m['text'] as String
+                                : (m['files'] as List? ?? [])
+                                      .map((f) => f['filename'])
+                                      .join(', '),
+                            date: DateTime.parse(m['sentAt'] as String)
+                                .toLocal(),
+                          ),
+                        ),
+                    jump: _jump,
+                  ),
                 IconButton(
                   tooltip: uiText(context, 'Riepilogo personale'),
                   onPressed: v == null ? null : _recap,

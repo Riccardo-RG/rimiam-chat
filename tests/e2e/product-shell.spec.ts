@@ -539,7 +539,19 @@ for (const device of [
           await expect(editor).toHaveValue(draft);
         }
 
-        await page.getByRole("heading", { name, level: 1, exact: true }).tap();
+        await page
+          .getByRole("heading", { name, level: 1, exact: true })
+          .getByRole("button")
+          .tap();
+        const management = page.getByRole("group", {
+          name: "Gestione dello spazio",
+          exact: true,
+        });
+        await expect(management).toBeVisible();
+        await page
+          .getByRole("button", { name: "Chiudi pannello", exact: true })
+          .tap();
+        await expect(management).toBeHidden();
       } else {
         await message.hover();
         await page.mouse.wheel(0, -160);
@@ -566,6 +578,7 @@ for (const device of [
             [430, 932],
             [667, 375],
             [844, 390],
+            [844, 233],
             [768, 1024],
             [820, 1180],
             [1024, 768],

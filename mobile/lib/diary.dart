@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'journey.dart';
 import 'personal_navigation.dart';
 import 'studio_theme.dart';
 import 'ui_language.dart';
@@ -239,6 +240,40 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
           ),
           const SizedBox(height: 4),
           SelectableText(entry['body'] as String),
+          if (entry['sourceMessage'] case {
+            'workspaceId': final String space,
+            'messageId': final String message,
+          })
+            TextButton.icon(
+              icon: const Icon(Icons.chat_bubble_outline, size: 18),
+              label: Text(uiText(context, 'Vai al messaggio')),
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      if (!_authorizedSession) return;
+                      if (widget.workspaceId == space) {
+                        Navigator.pop(context, message);
+                      } else if (widget.workspaceId == null) {
+                        await Navigator.push<void>(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => WorkspaceJourney(
+                              api: widget.api,
+                              workspaceId: space,
+                              workspaceName: uiText(context, 'Spazio'),
+                              initialMessageId: message,
+                            ),
+                          ),
+                        );
+                        if (_authorizedSession) await _load();
+                      }
+                    },
+            )
+          else if (entry.containsKey('sourceMessage'))
+            Text(
+              uiText(context, 'Il messaggio originale non è più disponibile.'),
+              style: theme.textTheme.labelMedium,
+            ),
           if (linked is bool)
             if (_linked || !_canWrite)
               Padding(

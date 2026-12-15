@@ -36,6 +36,25 @@ class AssistantAddress {
       return name == alias || name.split(RegExp(r'\s+')).first == alias;
     });
   }
+
+  // Keep the command grammar aligned with generatedDocumentPrompt on Web.
+  // Resolve the recipient first, particularly when a person shares an alias.
+  static final _document = RegExp(
+    r'^(?:(?:mi\s+)?(?:crea(?:mi)?|genera(?:mi)?|prepara(?:mi)?|scrivi(?:mi)?)\s+(?:(?:un|il|uno)\s+)?(?:documento|file markdown|file di testo)|'
+    r'(?:please\s+)?(?:create|generate|prepare|write|draft)\s+(?:me\s+)?(?:(?:a|the)\s+)?(?:document|markdown file|text file))\b',
+    caseSensitive: false,
+  );
+
+  String? documentPrompt(String text) {
+    final draft = text.trim();
+    final match = _prefix.firstMatch(draft);
+    final prompt = match == null
+        ? draft
+        : draft
+              .substring(match.end)
+              .replaceFirst(RegExp(r'^\s*[,:]?\s*;?\s*'), '');
+    return _document.hasMatch(prompt) ? prompt : null;
+  }
 }
 
 final _token = RegExp(

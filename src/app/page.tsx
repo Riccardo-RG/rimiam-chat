@@ -5,6 +5,11 @@ import {
   customSpaceAssistantLabels,
 } from "../shared/connection-name";
 
+import { localizedDate } from "../shared/i18n/date";
+import type { UiLocale } from "../shared/i18n/locale";
+import { useConversationIndex } from "@/client/conversation-index";
+import { MessageSearch } from "@/client/message-search";
+import { WorkspaceMembership } from "@/client/workspace-membership";
 import { ChatSketch } from "@/client/chat-sketch";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -39,9 +44,10 @@ import {
   type InboxAvailability,
 } from "@/client/workspace-invitation";
 import { useTabDraft } from "@/client/tab-draft";
+import { spaceDraftKey } from "@/client/conversation-drafts";
+import { generatedDocumentPrompt } from "@/client/document-request";
 import {
   GeneratedDocument,
-  generatedDocumentPrompt,
   type DocumentRequest,
 } from "@/client/generated-document";
 import {
@@ -306,6 +312,11 @@ const WorkspaceDiary = dynamic(
     import("@/client/workspace-diary").then((module) => module.WorkspaceDiary),
   { loading: PanelLoading },
 );
+const MessageDiaryDialog = dynamic(() =>
+  import("@/client/message-diary-dialog").then(
+    (module) => module.MessageDiaryDialog,
+  ),
+);
 const WorkspaceArtifacts = dynamic(
   () =>
     import("@/client/workspace-artifacts").then(
@@ -396,11 +407,12 @@ function subscribeNavigation(listener: () => void) {
 }
 const readAccountReturn = () => accountReturnFromSearch(window.location.search);
 const serverAccountReturn = () => "/";
-function time(value: string, locale: string) {
-  return new Date(value).toLocaleString(locale, {
-    dateStyle: "short",
-    timeStyle: "short",
-  });
+const messageTime = localizedDate({ dateStyle: "short", timeStyle: "short" });
+function time(value: string, locale: UiLocale) {
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf())
+    ? date.toString()
+    : messageTime(locale).format(date);
 }
 function readableError(error: unknown) {
   const message = error instanceof Error ? error.message : "REQUEST_FAILED";
@@ -478,6 +490,8 @@ function WorkspaceApp({
   const [workspaceId, setWorkspaceId] = useState(entry.workspace);
   const [deleteTarget, setDeleteTarget] =
     useState<MessageDeletionTarget | null>(null);
+  const [diaryMessage, setDiaryMessage] = useState<string | null>(null);
+  const [sharedDiaryEntry, setSharedDiaryEntry] = useState<string>();
   const [notificationReminder, setNotificationReminder] = useState(
     entry.reminder,
   );
@@ -491,7 +505,7 @@ function WorkspaceApp({
         .getElementById("workspace-content")
         ?.focus({ preventScroll: true });
   }, [creatingSpace]);
-  const draftKey = "rimiam-draft:" + session?.session.id + ":" + workspaceId;
+  const draftKey = spaceDraftKey(session?.session.id, workspaceId);
   const [panel, setPanelState] = useState(() => {
     const requested =
       typeof window === "undefined"
@@ -802,14 +816,15 @@ function WorkspaceApp({
     snapshot?.workspace.revision ?? 0,
   );
   const focusedMessages = focusedStream ? focusedHistory.messages : undefined;
-  const displayedMessages = focusedMessages ?? snapshot?.messages ?? [];
-  const messagesById = useMemo(() => {
-    const byId = new Map(snapshot?.messages.map((row) => [row.id, row]));
-    if (focusedMessages)
-      for (const row of focusedMessages)
-        if (!byId.has(row.id)) byId.set(row.id, row);
-    return byId;
-  }, [snapshot?.messages, focusedMessages]);
+  const {
+    displayedMessages,
+    timelineKeys,
+    messagesById,
+    sourcesById,
+    handoffsByMessage,
+    documentSources,
+    filesByMessage,
+  } = useConversationIndex(snapshot, focusedMessages, handoffView.handoffs);
   const milestones = useConversationMilestones(
     actor,
     focusedStream ? undefined : snapshot?.workspace.id,
@@ -834,29 +849,6 @@ function WorkspaceApp({
       />
     );
   }
-  const documentSources = useMemo(
-    () =>
-      new Map(
-        snapshot?.sources
-          .filter((s) => s.kind === "document")
-          .map((s) => [s.id, s]),
-      ),
-    [snapshot?.sources],
-  );
-  const filesByMessage = useMemo(() => {
-    const result = new Map<string, Snapshot["sources"]>();
-    for (const file of documentSources.values()) {
-      if (!file.shared_message_id) continue;
-      const files = result.get(file.shared_message_id) ?? [];
-      files.push(file);
-      result.set(file.shared_message_id, files);
-    }
-    for (const files of result.values())
-      files.sort(
-        (a, b) => (a.attachment_position ?? 0) - (b.attachment_position ?? 0),
-      );
-    return result;
-  }, [documentSources]);
   const chatFailures = useMemo(
     () =>
       assistantRequestFailures(
@@ -870,7 +862,7 @@ function WorkspaceApp({
     useConversationScroll(
       messagesElement,
       `${actor}:${workspaceId}:${focusedStream?.id ?? "all"}`,
-      displayedMessages.map((message) => message.id).join(":"),
+      timelineKeys,
       !!focusedStream && focusedHistory.historical,
       displayedMessages[0]?.id,
     );
@@ -880,7 +872,7 @@ function WorkspaceApp({
     actor,
     focusedStream ? undefined : snapshot?.reading,
     !focusedStream && !panel && !peopleFor && !correctionFor && !navigationOpen,
-    displayedMessages.map((m) => m.id).join(":"),
+    timelineKeys,
     captureConversationScroll,
     false,
     requestedSource?.id,
@@ -1361,6 +1353,7 @@ function WorkspaceApp({
     }
     viewGeneration.current++;
     setDeleteTarget(null);
+    setDiaryMessage(null);
     pendingComposerReceipt.current = null;
     setSendingCommandId(null);
     setReplyTarget(null);
@@ -1930,6 +1923,10 @@ function WorkspaceApp({
           navigationToggle={navigationToggle}
           exitGuard={documentExitGuard}
           navigate={choose}
+          openDiaryMessage={({ workspaceId, messageId }) => {
+            choose(workspaceId);
+            setRequestedSource({ id: messageId });
+          }}
           onHome={() => choose("")}
           offline={workspaceSync.connection === "offline"}
           aiUnavailable={emmeUnconfigured}
@@ -2247,45 +2244,66 @@ function WorkspaceApp({
                   }
                   title={snapshot?.workspace.name}
                 >
-                  {inviteToken
-                    ? uiText("Invito allo spazio")
-                    : (snapshot?.workspace.name ??
-                      (workspaceId
-                        ? uiText("Apertura dello spazio…")
-                        : creatingSpace
-                          ? uiText("Nuovo spazio")
-                          : agendaPage
-                            ? uiText("Oggi")
-                            : uiText("I tuoi spazi")))}
+                  {snapshot && !snapshot.workspace.personal && !inviteToken ? (
+                    <button
+                      type="button"
+                      className="space-settings-link"
+                      aria-haspopup="dialog"
+                      title={uiText("Persone e accesso")}
+                      onClick={() => openHeaderPanel("people")}
+                    >
+                      <span>{snapshot.workspace.name}</span>
+                      <WorkspaceIcon name="chevron" size={16} />
+                    </button>
+                  ) : inviteToken ? (
+                    uiText("Invito allo spazio")
+                  ) : (
+                    (snapshot?.workspace.name ??
+                    (workspaceId
+                      ? uiText("Apertura dello spazio…")
+                      : creatingSpace
+                        ? uiText("Nuovo spazio")
+                        : agendaPage
+                          ? uiText("Oggi")
+                          : uiText("I tuoi spazi")))
+                  )}
                 </h1>
               </div>
             </div>
             {snapshot && (
               <div className="workspace-header-tools">
                 {!inviteToken && (
-                  <nav
-                    className="workspace-tabs"
-                    aria-label={uiText("Viste dello spazio")}
-                  >
-                    <button
-                      type="button"
-                      aria-current={panel !== "artifacts" ? "page" : undefined}
-                      onClick={() => openHeaderPanel("")}
-                    >
-                      {uiText("Chat")}
-                    </button>
-                    <button
-                      type="button"
-                      aria-current={panel === "artifacts" ? "page" : undefined}
-                      onClick={() => {
-                        openPanel("artifacts");
-                        if (window.matchMedia("(min-width: 72rem)").matches)
-                          setLensLayout("docked");
-                      }}
-                    >
-                      {uiText("Condivisi")}
-                    </button>
-                  </nav>
+                  <div className="workspace-tabs">
+                    <nav aria-label={uiText("Viste dello spazio")}>
+                      <button
+                        type="button"
+                        aria-current={
+                          panel !== "artifacts" ? "page" : undefined
+                        }
+                        onClick={() => openHeaderPanel("")}
+                      >
+                        {uiText("Chat")}
+                      </button>
+                      <button
+                        type="button"
+                        aria-current={
+                          panel === "artifacts" ? "page" : undefined
+                        }
+                        onClick={() => {
+                          openPanel("artifacts");
+                          if (window.matchMedia("(min-width: 72rem)").matches)
+                            setLensLayout("docked");
+                        }}
+                      >
+                        {uiText("Condivisi")}
+                      </button>
+                    </nav>
+                    <MessageSearch
+                      key={workspaceId}
+                      messages={snapshot.messages}
+                      jump={revealSource}
+                    />
+                  </div>
                 )}
                 <div className="workspace-header-activity">
                   {compactActivity ? compactAttention : presence()}
@@ -2543,6 +2561,9 @@ function WorkspaceApp({
             !agendaPage &&
             spacesStatus === "ready" && (
               <ConversationDirectory
+                key={session.session.id}
+                actor={session.user.id}
+                session={session.session.id}
                 rooms={homeChats}
                 photos={photos?.rooms}
                 assistantLabels={customAssistantLabels}
@@ -3235,9 +3256,7 @@ function WorkspaceApp({
                                   </button>
                                 )}
                                 <ConversationHandoffs
-                                  items={handoffView.handoffs.filter(
-                                    (h) => h.sourceMessageId === m.id,
-                                  )}
+                                  items={handoffsByMessage.get(m.id) ?? []}
                                   open={openHandoff}
                                 />
                                 <VoiceMessage id={m.id} />
@@ -3252,6 +3271,25 @@ function WorkspaceApp({
                                     <WorkspaceIcon name="more" />
                                   </summary>
                                   <div className="message-inspector">
+                                    {!snapshot.workspace.personal && (
+                                      <button
+                                        type="button"
+                                        className="quiet"
+                                        aria-haspopup="dialog"
+                                        disabled={
+                                          busy ||
+                                          workspaceSync.connection === "offline"
+                                        }
+                                        onClick={(event) => {
+                                          event.currentTarget.focus({
+                                            preventScroll: true,
+                                          });
+                                          setDiaryMessage(m.id);
+                                        }}
+                                      >
+                                        {uiText("Salva nel Diario")}
+                                      </button>
+                                    )}
                                     {!snapshot.workspace.personal &&
                                       m.purpose === "conversation" &&
                                       m.actor_kind === "human" &&
@@ -3265,13 +3303,16 @@ function WorkspaceApp({
                                             workspaceSync.connection ===
                                               "offline"
                                           }
-                                          onClick={() =>
+                                          onClick={(event) => {
+                                            event.currentTarget.focus({
+                                              preventScroll: true,
+                                            });
                                             setDeleteTarget({
                                               messageId: m.id,
                                               hasFiles:
                                                 attachedFiles.length > 0,
-                                            })
-                                          }
+                                            });
+                                          }}
                                         >
                                           {uiText("Elimina per tutti")}
                                         </button>
@@ -3410,9 +3451,7 @@ function WorkspaceApp({
                                     </button>
                                     {handoffView.sourceRead === m.id && (
                                       <span role="status">
-                                        {handoffView.handoffs.some(
-                                          (h) => h.sourceMessageId === m.id,
-                                        )
+                                        {handoffsByMessage.has(m.id)
                                           ? uiText(
                                               "Passi disponibili sotto il messaggio.",
                                             )
@@ -3436,12 +3475,8 @@ function WorkspaceApp({
                                         </button>
                                       )}
                                     {m.citation_source_ids?.map((id) => {
-                                      const source = snapshot.sources.find(
-                                          (s) => s.id === id,
-                                        ),
-                                        message = snapshot.messages.find(
-                                          (s) => s.id === id,
-                                        );
+                                      const source = sourcesById.get(id),
+                                        message = messagesById.get(id);
                                       return (
                                         <span className="citation" key={id}>
                                           <strong>
@@ -4339,6 +4374,8 @@ function WorkspaceApp({
                         actor={actor!}
                         sessionId={session.session.id}
                         workspace={workspaceId}
+                        sharedEntry={sharedDiaryEntry}
+                        openMessage={({ messageId }) => revealSource(messageId)}
                       />
                     )}
                     {panel === "context" && (
@@ -4551,6 +4588,19 @@ function WorkspaceApp({
                     )}
                     {panel === "people" && (
                       <>
+                        {!snapshot.workspace.personal && (
+                          <WorkspaceMembership
+                            workspace={snapshot.workspace}
+                            busy={busy}
+                            submit={(c) =>
+                              void action(async () => {
+                                await command(c);
+                                choose("");
+                                void retrySpaces();
+                              })
+                            }
+                          />
+                        )}
                         <WorkspacePeople
                           state={snapshot}
                           actor={session.user.id}
@@ -4577,66 +4627,6 @@ function WorkspaceApp({
                               available={!!photos}
                             />
                           )}
-                        {!snapshot.workspace.personal && (
-                          <div
-                            className="space-exit-actions"
-                            aria-label={uiText("Gestione dello spazio")}
-                            role="group"
-                          >
-                            <button
-                              type="button"
-                              className="quiet"
-                              disabled={busy}
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    uiText(
-                                      "Lasciare «{0}»? Gli altri partecipanti potranno continuare a usarlo.",
-                                      snapshot.workspace.name,
-                                    ),
-                                  )
-                                )
-                                  void action(async () => {
-                                    await command({
-                                      type: "member.leave",
-                                      confirmed: true,
-                                    });
-                                    choose("");
-                                    void retrySpaces();
-                                  });
-                              }}
-                            >
-                              {uiText("Lascia lo spazio")}
-                            </button>
-                            {snapshot.workspace.can_delete && (
-                              <button
-                                type="button"
-                                className="quiet danger"
-                                disabled={busy}
-                                onClick={() => {
-                                  if (
-                                    window.confirm(
-                                      uiText(
-                                        "Eliminare «{0}» per tutti? I partecipanti perderanno l’accesso a chat, file e diario. Gli inviti aperti scadranno.",
-                                        snapshot.workspace.name,
-                                      ),
-                                    )
-                                  )
-                                    void action(async () => {
-                                      await command({
-                                        type: "workspace.delete",
-                                        confirmed: true,
-                                      });
-                                      choose("");
-                                      void retrySpaces();
-                                    });
-                                }}
-                              >
-                                {uiText("Elimina spazio")}
-                              </button>
-                            )}
-                          </div>
-                        )}
                         {access && (
                           <details className="people-secondary">
                             <summary>{uiText("La mia partecipazione")}</summary>
@@ -4859,6 +4849,21 @@ function WorkspaceApp({
     >
       {shell}
       {settingsDialog}
+      {diaryMessage && snapshot && !snapshot.workspace.personal && (
+        <MessageDiaryDialog
+          key={actor + ":" + workspaceId + ":" + diaryMessage}
+          actor={actor!}
+          workspace={workspaceId}
+          name={snapshot.workspace.name}
+          messageId={diaryMessage}
+          canContribute={!!canContribute}
+          close={(notice, sharedEntry) => {
+            setDiaryMessage(null);
+            if (notice) setNotice(notice);
+            if (sharedEntry) setSharedDiaryEntry(sharedEntry);
+          }}
+        />
+      )}
       {deleteTarget && snapshot && !snapshot.workspace.personal && (
         <MessageDeletionDialog
           target={deleteTarget}

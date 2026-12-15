@@ -1,17 +1,32 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../lib/workspace_activity.dart';
 import '../lib/workspace_governance.dart';
+import '../lib/topic_conversation.dart';
+import '../lib/api.dart';
+import 'assistant_settings_test.dart' show config;
 import 'workspace_governance_test.dart' show Api, Vault;
 
 class ActivityApi extends Api {
+  final settings = config('space');
+  final documents = <GroupRecord>[];
+  bool loseRequest = false;
+  final receipts = <String, GroupRecord>{};
   @override
   Future<GroupRecord> get(String path) async {
+    if (path == '/api/v1/assistant-settings?workspaceId=space') return settings;
+    if (path.contains('/receipts/')) {
+      return receipts[path.split('/').last] ??
+          (throw const ApiError(404, 'RECEIPT_NOT_FOUND'));
+    }
     if (path.endsWith('/workspace')) {
       final snap = await super.get(path);
       return {
         ...snap,
+        'workspace': {...snap['workspace'] as GroupRecord, 'name': 'Progetto'},
         'messages': [
           {
             'id': 'source',
@@ -42,7 +57,7 @@ class ActivityApi extends Api {
             'title': 'Materiali',
             'state': 'active',
             'description': '',
-            'version': 2,
+            'version': version,
             'history': [],
             'sources': [],
           },
@@ -81,12 +96,31 @@ class ActivityApi extends Api {
 
   @override
   Future<GroupRecord> post(String path, GroupRecord payload) async {
+    if (path == '/api/v1/workspaces/space/consultation') {
+      documents.add(payload);
+      return {
+        'id': payload['id'],
+        'kind': 'document',
+        'answer': '# Piano',
+        'documentWorkspaceId': 'archive',
+        'documentSourceId': 'saved-file',
+      };
+    }
     posts.add(payload);
-    return {
+    if (loseRequest) {
+      loseRequest = false;
+      throw const SocketException('Offline');
+    }
+    final response = receipts[payload['commandId']] = <String, dynamic>{
       'commandId': payload['commandId'],
       'status': 'committed',
-      'result': <String,dynamic>{},
+      'result': <String, dynamic>{},
     };
+    if (loseResponse) {
+      loseResponse = false;
+      throw const SocketException('Risposta persa');
+    }
+    return response;
   }
 }
 
@@ -110,6 +144,180 @@ Future<void> open(
 }
 
 void main() {
+  Future<void> topic(WidgetTester t, ActivityApi api, Vault vault) async {
+    await t.pumpWidget(
+      MaterialApp(
+        home: TopicConversationPage(
+          api: api,
+          workspaceId: 'space',
+          topicId: 't',
+          vault: vault,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+  }
+
+  testWidgets(
+    'topic assistant only selects, persists, and sends once on confirmation',
+    (t) async {
+      final api = ActivityApi();
+      addTearDown(api.close);
+      final vault = Vault();
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 568);
+      t.view.viewInsets = const FakeViewPadding(bottom: 230);
+      addTearDown(t.view.reset);
+      await topic(t, api, vault);
+      await t.enterText(find.byType(TextField), 'Quali date?');
+      await t.tap(find.text('Chiedi a Emme'));
+      await t.pumpAndSettle();
+      expect(api.posts, isEmpty);
+      expect(
+        find.textContaining('saranno visibili al gruppo.'),
+        findsOneWidget,
+      );
+      await t.pumpWidget(const SizedBox());
+      await topic(t, api, vault);
+      expect(find.text('Emme in chat'), findsOneWidget);
+      await t.tap(find.text('Invia'));
+      await t.pumpAndSettle();
+      expect(api.posts.single['command'], {
+        'type': 'message.send',
+        'content': '@Emme Quali date?',
+        'workstreamFocus': {'workstreamId': 't', 'version': 2},
+      });
+      expect(find.text('Chiedi a Emme'), findsOneWidget);
+      expect(vault.entries, isEmpty);
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'a changed topic needs fresh confirmation, the custom address is not duplicated',
+    (t) async {
+      final api = ActivityApi()..settings['displayName'] = 'Luna';
+      addTearDown(api.close);
+      final vault = Vault();
+      await topic(t, api, vault);
+      await t.tap(find.text('Chiedi a Luna'));
+      await t.pumpAndSettle();
+      const text = 'Ciao @Luna, nuova data?';
+      await t.enterText(find.byType(TextField), text);
+      await t.pumpAndSettle();
+      await t.pumpWidget(const SizedBox());
+      api.version = 3;
+      await topic(t, api, vault);
+      expect(
+        t
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Invia'))
+            .onPressed,
+        isNull,
+      );
+      expect(api.posts, isEmpty);
+      await t.tap(find.text('Usa la versione 3 dell’argomento'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Invia'));
+      await t.pumpAndSettle();
+      expect(api.posts.single['command'], {
+        'type': 'message.send',
+        'content': text,
+        'workstreamFocus': {'workstreamId': 't', 'version': 3},
+      });
+    },
+  );
+
+  testWidgets(
+    'unconfigured AI does not send a topic message without an explicit group choice',
+    (t) async {
+      final api = ActivityApi()..settings['needsReconfirmation'] = true;
+      addTearDown(api.close);
+      await topic(t, api, Vault());
+      await t.enterText(find.byType(TextField), 'Ciao Emme');
+      await t.pumpAndSettle();
+      await t.tap(find.text('Invia'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Scrivi al gruppo'));
+      await t.pumpAndSettle();
+      expect(api.posts, isEmpty);
+      await t.tap(find.text('Invia'));
+      await t.pumpAndSettle();
+      expect(api.posts.single['command']['type'], 'message.sendGroup');
+    },
+  );
+
+  for (final lostReceipt in [true, false]) {
+    testWidgets(
+      'topic group recipient survives device restart and retry (receipt lost $lostReceipt)',
+      (t) async {
+        final api = ActivityApi()..settings['displayName'] = 'Luna';
+        addTearDown(api.close);
+        final vault = Vault();
+        await topic(t, api, vault);
+        const text = 'Ciao @Luna, mi aiuti?';
+        await t.enterText(find.byType(TextField), text);
+        await t.pumpAndSettle();
+        expect(find.text('Luna in chat'), findsOneWidget);
+        await t.tap(find.text('Gruppo'));
+        await t.pumpAndSettle();
+        expect(api.posts, isEmpty);
+        await t.pumpWidget(const SizedBox());
+        await topic(t, api, vault);
+        expect(
+          find.text('Il messaggio va al gruppo senza chiamare Luna.'),
+          findsOneWidget,
+        );
+        api.loseResponse = lostReceipt;
+        api.loseRequest = !lostReceipt;
+        await t.tap(find.text('Invia'));
+        await t.pumpAndSettle();
+        expect(api.posts.single['command'], {
+          'type': 'message.sendGroup',
+          'content': text,
+          'workstreamFocus': {'workstreamId': 't', 'version': 2},
+        });
+        await t.pumpWidget(const SizedBox());
+        await topic(t, api, vault);
+        expect(find.text('Invia'), findsNothing);
+        await t.tap(find.text('Verifica invio'));
+        await t.pumpAndSettle();
+        expect(api.posts, hasLength(lostReceipt ? 1 : 2));
+        expect(api.posts.first, api.posts.last);
+        expect(vault.entries, isEmpty);
+      },
+    );
+  }
+
+  testWidgets(
+    'document in a topic also goes to private preview and never silently falls back to chat',
+    (t) async {
+      final api = ActivityApi()..settings['displayName'] = 'Luna';
+      addTearDown(api.close);
+      final vault = Vault();
+      await topic(t, api, vault);
+      await t.enterText(
+        find.byType(TextField),
+        'Hi Luna, create a markdown file',
+      );
+      await t.pumpAndSettle();
+      expect(find.textContaining('anteprima privata.'), findsOneWidget);
+      await t.tap(find.byTooltip('Prepara anteprima'));
+      await t.pumpAndSettle();
+      expect(api.posts, isEmpty);
+      expect(api.documents.single['question'], 'create a markdown file');
+      expect(
+        find.text('Salvato in Documenti personali · Solo tu'),
+        findsOneWidget,
+      );
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(
+        t.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
+    },
+  );
+
   testWidgets(
     'questions retain the exact source and only publish on confirmation',
     (t) async {

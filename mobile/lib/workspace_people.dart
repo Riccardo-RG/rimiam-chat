@@ -419,6 +419,48 @@ class _PeopleState extends State<WorkspacePeoplePage>
                 ),
                 children: [
                   if (snapshot != null) ...[
+                    Text(
+                      snapshot!['workspace']['name'] as String,
+                      style: Theme.of(c).textTheme.titleMedium,
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.logout),
+                      title: Text(uiText(c, 'Lascia lo spazio')),
+                      onTap: locked
+                          ? null
+                          : () => confirm(
+                              {'type': 'member.leave', 'confirmed': true},
+                              uiText(c, 'Lasciare «{0}»?', [
+                                snapshot!['workspace']['name'],
+                              ]),
+                              uiText(
+                                c,
+                                'Perderai l’accesso. La cronologia e gli impegni resteranno nello spazio.',
+                              ),
+                              uiText(c, 'Lascia lo spazio'),
+                            ),
+                    ),
+                    if (snapshot?['workspace']?['can_delete'] == true)
+                      ListTile(
+                        leading: Icon(
+                          Icons.delete_outline,
+                          color: Theme.of(c).colorScheme.error,
+                        ),
+                        title: Text(uiText(c, 'Elimina spazio')),
+                        onTap: locked
+                            ? null
+                            : () => confirm(
+                                {'type': 'workspace.delete', 'confirmed': true},
+                                uiText(c, 'Elimina spazio'),
+                                uiText(
+                                  c,
+                                  'Eliminare «{0}» per tutti? I partecipanti perderanno l’accesso a chat, file e diario. Gli inviti aperti scadranno.',
+                                  [snapshot!['workspace']['name']],
+                                ),
+                                uiText(c, 'Elimina per tutti'),
+                              ),
+                      ),
+                    const Divider(),
                     IdentityPhotoControls(
                       api: api,
                       name: snapshot!['workspace']['name'],
@@ -565,41 +607,6 @@ class _PeopleState extends State<WorkspacePeoplePage>
                         send: send,
                         busy: locked,
                         more: more,
-                      ),
-                    ListTile(
-                      leading: const Icon(Icons.logout),
-                      title: Text(uiText(c, 'Lascia lo spazio')),
-                      onTap: locked
-                          ? null
-                          : () => confirm(
-                              {'type': 'member.leave', 'confirmed': true},
-                              uiText(c, 'Lasciare lo spazio?'),
-                              uiText(
-                                c,
-                                'Perderai l’accesso. La cronologia e gli impegni resteranno nello spazio.',
-                              ),
-                              uiText(c, 'Lascia lo spazio'),
-                            ),
-                    ),
-                    if (snapshot?['workspace']?['can_delete'] == true)
-                      ListTile(
-                        leading: Icon(
-                          Icons.delete_outline,
-                          color: Theme.of(c).colorScheme.error,
-                        ),
-                        title: Text(uiText(c, 'Elimina spazio')),
-                        onTap: locked
-                            ? null
-                            : () => confirm(
-                                {'type': 'workspace.delete', 'confirmed': true},
-                                uiText(c, 'Elimina spazio'),
-                                uiText(
-                                  c,
-                                  'Eliminare «{0}» per tutti? I partecipanti perderanno l’accesso a chat, file e diario. Gli inviti aperti scadranno.',
-                                  [snapshot!['workspace']['name']],
-                                ),
-                                uiText(c, 'Elimina per tutti'),
-                              ),
                       ),
                     if (ownRoles.isNotEmpty)
                       ExpansionTile(

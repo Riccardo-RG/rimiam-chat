@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../lib/api.dart';
+import '../lib/chat_journal.dart';
 import '../lib/conversations_home.dart';
 import '../lib/ui_language.dart';
 
@@ -12,6 +13,25 @@ Map<String, dynamic> entry(String id, String name, int day, int unread) => {
   'preview': 'Ultimo messaggio',
   'unreadCount': unread,
 };
+
+class _Vault implements DraftVault {
+  final entries = <String, String>{};
+  int reads = 0;
+  @override
+  Future<String?> read(String key) async {
+    reads++;
+    return entries[key];
+  }
+
+  @override
+  Future<void> replace(String key, String? value) async {
+    if (value == null) {
+      entries.remove(key);
+    } else {
+      entries[key] = value;
+    }
+  }
+}
 
 class _Directory extends RimiamApi {
   _Directory() : super(Uri.parse('http://localhost'));
@@ -77,7 +97,7 @@ class _Directory extends RimiamApi {
     if (path != '/api/v1/direct-chats') throw StateError(path);
     return [
       {
-        ...entry('contact', 'Matteo Rossi', 25, 1),
+        ...entry('contact', 'Nicolò Rossi', 25, 1),
         if (removed) ...{'preview': null, 'previewDeleted': true},
       },
     ];
@@ -104,6 +124,92 @@ class _LongHistory extends _Directory {
 }
 
 void main() {
+  testWidgets(
+    'local drafts are private to the account, ordered by activity, and never searched or previewed',
+    (t) async {
+      final api = _Directory()..actorId = 'owner';
+      addTearDown(api.close);
+      final vault = _Vault();
+      ChatJournal journal(String actor, bool direct) => ChatJournal(
+        actor: actor,
+        origin: api.origin,
+        workspace: direct ? 'contact' : 'space',
+        direct: direct,
+        vault: vault,
+      );
+      final group = journal('owner', false);
+      final other = journal('guest', true);
+      final direct = journal('owner', true);
+      for (final draft in [group, other, direct]) {
+        await draft.open();
+        draft.edit(draft == direct ? '  ' : 'Promemoria privato');
+        await draft.saveAgain();
+      }
+      await t.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: ConversationsHome(
+            api: api,
+            vault: vault,
+            open: (_, _) async {
+              group.edit('');
+              await group.saveAgain();
+              direct.edit('Nuova bozza riservata');
+              await direct.saveAgain();
+            },
+            contacts: () async {},
+            personal: () async {},
+            logout: () async {},
+            createSpace: () async {},
+            enterSpace: (_, _) async {},
+            agenda: const SizedBox(),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final badge = find.text('Bozza');
+      final person = find.text('Nicolò Rossi');
+      final space = find.text('Lancio RIMIAM');
+      expect(badge, findsOneWidget);
+      expect(find.text('Promemoria privato'), findsNothing);
+      expect(t.getTopLeft(person).dy, lessThan(t.getTopLeft(space).dy));
+      expect(t.getTopLeft(badge).dy, greaterThan(t.getTopLeft(space).dy));
+      final reads = vault.reads;
+      await t.pump(const Duration(seconds: 21));
+      await t.pumpAndSettle();
+      expect(
+        vault.reads,
+        reads,
+        reason: 'Background refresh must not reread the vault.',
+      );
+      await t.tap(find.byTooltip('Cerca persone e spazi'));
+      await t.pumpAndSettle();
+      final field = find.byType(TextField);
+      await t.enterText(field, 'privato');
+      await t.pumpAndSettle();
+      expect(find.text('Nessuna conversazione trovata.'), findsOneWidget);
+      await t.enterText(field, '  NiCoLo  ');
+      await t.pumpAndSettle();
+      expect(person, findsOneWidget);
+      expect(space, findsNothing);
+      expect(badge, findsNothing);
+      await t.tap(find.textContaining('Menzioni'));
+      await t.pumpAndSettle();
+      expect(person, findsNothing);
+      await t.tap(find.byTooltip('Chiudi la ricerca'));
+      await t.pumpAndSettle();
+      expect(person, findsNothing);
+      expect(find.text('@ 1'), findsOneWidget);
+      await t.tap(find.text('Tutte'));
+      await t.pumpAndSettle();
+      await t.tap(space);
+      await t.pumpAndSettle();
+      expect(badge, findsOneWidget);
+      expect(t.getTopLeft(badge).dy, lessThan(t.getTopLeft(space).dy));
+      expect(find.text('Nuova bozza riservata'), findsNothing);
+      expect(t.takeException(), isNull);
+    },
+  );
   testWidgets(
     'equal weekday and month in different years preserve their chronological groups',
     (t) async {
@@ -211,6 +317,17 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final api = _Directory()..actorId = 'member';
       addTearDown(api.close);
+      final vault = _Vault();
+      final draft = ChatJournal(
+        actor: api.actorId,
+        origin: api.origin,
+        workspace: 'contact',
+        direct: true,
+        vault: vault,
+      );
+      await draft.open();
+      draft.edit('Non ancora inviato');
+      await draft.saveAgain();
       var personalOpened = false;
       await tester.pumpWidget(
         MaterialApp(
@@ -221,6 +338,7 @@ void main() {
           ),
           home: ConversationsHome(
             api: api,
+            vault: vault,
             open: (_, _) async {},
             createSpace: () async {},
             enterSpace: (_, _) async {},
@@ -235,6 +353,14 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('Cerca persone e spazi'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'rossi');
+      await tester.pumpAndSettle();
+      expect(find.text('Bozza'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('Chiudi la ricerca'));
+      await tester.pumpAndSettle();
       final personal = find.text('Tu ed Emme');
       await tester.scrollUntilVisible(
         personal.hitTestable(),
@@ -293,13 +419,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final direct = find.text('Matteo Rossi'),
+      final direct = find.text('Nicolò Rossi'),
           space = find.text('Lancio RIMIAM');
       expect(
         tester.getTopLeft(direct).dy,
         lessThan(tester.getTopLeft(space).dy),
       );
-      expect(find.text('MR'), findsOneWidget);
+      expect(find.text('NR'), findsOneWidget);
       expect(find.textContaining('@ 1'), findsOneWidget);
       await tester.tap(find.textContaining('Menzioni'));
       await tester.pumpAndSettle();
@@ -326,7 +452,13 @@ void main() {
         find.text('Spazi temporaneamente non disponibili.'),
         findsOneWidget,
       );
-      await tester.ensureVisible(find.text('Tu ed Emme'));
+      // The error row may push the lazy personal shortcut outside the
+      // viewport cache on small screens.
+      await tester.scrollUntilVisible(
+        find.text('Tu ed Emme').hitTestable(),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Tu ed Emme'));
       await tester.pumpAndSettle();

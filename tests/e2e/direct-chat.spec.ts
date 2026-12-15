@@ -59,6 +59,15 @@ test("two existing contacts message privately, give separate consent, and create
     await expect(
       page.getByText("Privato tra noi", { exact: true }),
     ).toBeVisible();
+    await page.getByRole("button", { name: "Cerca nella chat" }).click();
+    const search = page.getByRole("searchbox", { name: "Testo o autore" });
+    await search.fill("privato tra noi");
+    await search.press("Enter");
+    await expect(
+      page
+        .locator("[data-chat-message]")
+        .filter({ hasText: "Privato tra noi" }),
+    ).toBeFocused();
     await openWithSession(guest, "/");
     await guest.getByRole("button", { name: /Riccardo.*Chat privata/ }).click();
     await expect(

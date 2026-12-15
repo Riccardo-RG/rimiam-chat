@@ -1,47 +1,11 @@
-import { devices, expect, test, type Page } from "@playwright/test";
-import axe from "axe-core";
+import { devices, expect, test } from "@playwright/test";
+import { scan } from "./accessibility-check";
 import {
   fillWorkspaceName,
   openAccountMenu,
   openWorkspacePanel,
   register,
 } from "./helpers";
-
-declare global {
-  interface Window {
-    axe: typeof axe;
-  }
-}
-
-async function scan(page: Page, screen: string) {
-  if (!(await page.evaluate(() => "axe" in window)))
-    await page.addScriptTag({ content: axe.source });
-  const violations = await page.evaluate(async () => {
-    const result = await window.axe.run(document, {
-      runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
-      rules: { "label-content-name-mismatch": { enabled: true } },
-      resultTypes: ["violations"],
-    });
-    return result.violations.flatMap((rule) =>
-      rule.nodes.map((node) => ({
-        rule: rule.id,
-        element: node.target.join(" "),
-        reason: node.failureSummary,
-      })),
-    );
-  });
-  expect.soft(violations, screen).toEqual([]);
-  expect
-    .soft(
-      await page.evaluate(
-        () =>
-          document.documentElement.scrollWidth -
-          document.documentElement.clientWidth,
-      ),
-      `Horizontal page overflow: ${screen}`,
-    )
-    .toBeLessThanOrEqual(1);
-}
 
 for (const device of ["Desktop Chrome", "iPhone SE"] as const) {
   test(`${device} · accessible account, Home, conversation and tools`, async ({
@@ -180,6 +144,14 @@ for (const device of ["Desktop Chrome", "iPhone SE"] as const) {
         "La bozza è presente prima di aprire gli strumenti",
       ).toHaveValue("Rivediamo il documento insieme.");
       await scan(page, "Chat con bozza");
+      const find = page.getByRole("button", { name: "Cerca nella chat" });
+      await find.click();
+      const query = page.getByRole("searchbox", { name: "Testo o autore" });
+      await query.fill("ricerca di prova");
+      await scan(page, "Ricerca nella chat");
+      await query.press("Escape");
+      await expect(find).toBeFocused();
+      await expect(editor).toHaveValue("Rivediamo il documento insieme.");
       for (const [panel, title, ready] of [
         ["artifacts", "Condivisi", "Nuova nota"],
         ["people", "Persone e accesso", "Invita una persona"],

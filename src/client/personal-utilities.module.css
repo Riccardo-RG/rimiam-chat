@@ -6,17 +6,6 @@
   padding: clamp(1rem, 4vw, 3rem);
   color: var(--ink);
 }
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.head h1 {
-  font: 500 clamp(2rem, 5vw, 3.65rem)/1.05 var(--editorial);
-  letter-spacing: -0.035em;
-  margin: 0.5rem 0 1.2rem;
-}
 button.back {
   display: inline-flex;
   align-items: center;
@@ -28,30 +17,52 @@ button.back {
 }
 .nav {
   display: flex;
-  gap: clamp(0.1rem, 2vw, 1.4rem);
+  flex-wrap: wrap;
+  gap: clamp(0.1rem, 1vw, 1rem);
+  padding-block-end: 0.4rem;
   border-block-end: 1px solid var(--line);
 }
 .nav button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.4rem;
   min-block-size: 44px;
-  border-radius: 0;
-  border-block-end: 2px solid transparent;
-  padding: 0.4rem 0.35rem;
+  border-radius: 0.5rem;
+  padding: 0.4rem 0.55rem;
   color: var(--muted);
 }
 .nav button[aria-current] {
-  color: var(--graphite-ink, var(--ink));
-  border-block-end-color: var(--graphite-ink, var(--accent));
+  color: var(--navigation-ink);
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  font-weight: 700;
+}
+@media (forced-colors: active) {
+  .nav button[aria-current] {
+    border: 2px solid Highlight;
+  }
 }
 .content {
   min-inline-size: 0;
-  padding-block: 1rem;
+  padding-block: clamp(1rem, 2vw, 1.5rem) 1rem;
+  overflow-wrap: anywhere;
 }
-.content > h2 {
-  margin: 0 0 0.75rem;
+.chatHeading {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  margin-block-end: 0.6rem;
+}
+.chatHeading > h2 {
+  margin: 0;
   font: 500 clamp(1.4rem, 3vw, 1.9rem)/1.2 var(--editorial);
+}
+/* These are programmatic reading targets after a section change. Leave
+   keyboard focus visible on every interactive control. */
+.chatHeading > h2:focus,
+.personalHeading > h1:focus {
+  outline: none;
 }
 .diaryHeading {
   padding: 0.65rem 0.9rem;
@@ -153,15 +164,31 @@ button.back {
 .source::backdrop {
   background: rgb(12 22 35 / 55%);
 }
-@media (max-width: 430px) {
+@media (max-width: 38rem) {
   .nav {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    gap: 0.15rem;
   }
-  .nav svg {
-    display: none;
+  .nav button {
+    flex-direction: column;
+    gap: 0.28rem;
+    font-size: clamp(0.8125rem, 3.6vw, 0.9rem);
+    line-height: 1.3;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    padding: 0.45rem 0.1rem;
   }
   .timeline {
     max-block-size: 44dvh;
+  }
+}
+@media (max-width: 21rem) {
+  .nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .nav button {
+    flex-direction: row;
   }
 }
 .tools {
@@ -179,6 +206,26 @@ button.back {
 .toolbar button,
 .selection button {
   font-size: 0.85rem;
+}
+.toolbar button[aria-expanded="true"] {
+  color: var(--navigation-ink);
+  background: var(--selected);
+}
+@media (max-width: 38rem) {
+  .toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.25rem;
+  }
+  .toolbar button {
+    min-height: 44px;
+    padding: 0.25rem 0.3rem;
+    line-height: 1.3;
+    text-wrap: balance;
+  }
+  .toolbar button:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 }
 .selection {
   border-inline-start: 0.2rem solid var(--accent);
@@ -211,9 +258,11 @@ button.back {
 
 /* Let the personal header and its disclosure reflow independently at larger text sizes. */
 .head {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  row-gap: 0.25rem;
+  gap: 0.25rem 0.75rem;
+  padding-block-end: 0.65rem;
 }
 .head > * {
   min-inline-size: 0;
@@ -222,51 +271,97 @@ button.back {
 .head > details[open] {
   flex-basis: 100%;
 }
-.head summary {
-  overflow-wrap: anywhere;
+.head > button[aria-haspopup] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-block-size: 44px;
 }
-.content {
-  min-inline-size: 0;
+.head summary {
   overflow-wrap: anywhere;
 }
 .content :is(fieldset, input, textarea, select) {
   min-inline-size: 0;
   max-inline-size: 100%;
 }
-@media (max-width: 430px) {
-  .head {
-    justify-content: flex-start;
-  }
-  .head {
-    gap: 0.25rem;
-  }
-  .head > div:first-child {
-    flex: 1 1 9rem;
-    display: flex;
-    gap: 0.4rem;
-    align-items: center;
-  }
-  .head h1 {
-    margin: 0;
-    font-size: 1.23rem;
-  }
-  .head :is(.back, button[aria-haspopup], summary) {
-    display: inline-flex;
-    align-items: center;
+.shell .personalHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.45rem;
+  margin-inline-end: auto;
+}
+.personalHeading h1 {
+  margin: 0;
+  font: 600 clamp(1.25rem, 2.25vw, 1.85rem)/1.22 var(--display);
+  letter-spacing: -0.035em;
+}
+.head .back {
+  order: 1;
+  font-weight: 500;
+}
+@media (max-width: 65.625rem) {
+  .head :is(button[aria-haspopup], details:not([open]) > summary) {
     justify-content: center;
     min-width: 44px;
-    min-height: 44px;
     padding: 0.25rem;
   }
-  .head :is(.back, button[aria-haspopup], summary) > span {
+  .head :is(button[aria-haspopup], details:not([open]) > summary) > span {
     position: absolute;
     clip-path: inset(50%);
     width: 1px;
     height: 1px;
     overflow: hidden;
   }
-  .head details[open] {
-    flex-basis: 100%;
+}
+@media (max-width: 760px) {
+  .shell {
+    padding-block-start: 0.5rem;
+  }
+  .head {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
+    align-items: center;
+    gap: 0.15rem;
+    padding-block-end: 0.25rem;
+  }
+  .head .personalHeading {
+    display: contents;
+  }
+  .personalHeading > button:first-child {
+    grid-column: 1 / 3;
+    justify-self: start;
+  }
+  .head .back {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .head h1 {
+    grid-row: 2;
+    grid-column: 2 / -1;
+    overflow-wrap: anywhere;
+  }
+  .head > button[aria-haspopup] {
+    grid-column: 3;
+  }
+  .head > details {
+    grid-column: 4;
+  }
+  .head .back {
+    justify-content: center;
+    min-width: 44px;
+    padding: 0.25rem;
+  }
+  .head .back > span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .head > details[open] {
+    grid-column: 1 / -1;
+    grid-row: 3;
   }
   .head summary::marker {
     content: "";
@@ -276,33 +371,7 @@ button.back {
 .back svg {
   flex: none;
 }
-.head summary svg {
-  vertical-align: middle;
-  margin-inline-end: 0.25rem;
-}
 
-.shell .personalHeading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 0.45rem;
-}
-.personalHeading h1 {
-  margin: 0;
-  font: 600 clamp(1.25rem, 2.25vw, 1.85rem)/1.22 var(--display);
-}
-.head {
-  justify-content: flex-start;
-  gap: 0.25rem 0.75rem;
-  padding-block-end: 0.65rem;
-}
-.personalHeading {
-  margin-inline-end: auto;
-}
-.head .back {
-  order: 1;
-  font-weight: 500;
-}
 @media (min-width: 761px) {
   .head .back {
     display: flex;
@@ -311,9 +380,6 @@ button.back {
     width: 100%;
     min-height: 44px;
   }
-}
-.content {
-  padding-block-start: clamp(1rem, 2vw, 1.5rem);
 }
 
 .head summary {

@@ -292,7 +292,8 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
       guest.locator(".messages").getByText(alreadyAddressed, { exact: true }),
     ).toHaveCount(1);
 
-    await page.getByRole("heading", { name: group, exact: true }).tap();
+    // Dismiss the keyboard outside the editor without opening space management.
+    await page.locator("main > header").tap({ position: { x: 2, y: 2 } });
     await expect(
       form.getByRole("button", { name: "Chiedi a Luce", exact: true }),
     ).toBeHidden();

@@ -9,11 +9,86 @@ test.use({
   },
 });
 
+test("the four personal destinations stay aligned and tappable in chat and diary", async ({
+  page,
+}, info) => {
+  await register(page, "Ada", crypto.randomUUID() + "@example.test");
+  await page
+    .getByRole("region", { name: "Personale", exact: true })
+    .getByRole("button", { name: "Diario", exact: true })
+    .click();
+  const nav = page.getByRole("navigation", { name: "Utility personali" });
+  const tabs = nav.getByRole("button");
+  await expect(tabs).toHaveCount(4);
+  for (const screen of ["Diario", "Tu ed Emme"]) {
+    if (screen === "Tu ed Emme")
+      await nav.getByRole("button", { name: screen, exact: true }).click();
+    const heading = page.getByRole("heading", {
+      name: screen === "Diario" ? "Diario personale" : screen,
+      exact: true,
+    });
+    await expect(heading).toBeVisible();
+    await expect(
+      nav.getByRole("button", { name: screen, exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    for (const width of [320, 375, 430, 600, 768, 1280]) {
+      await page.setViewportSize({ width, height: width < 400 ? 667 : 900 });
+      await page.emulateMedia({
+        colorScheme: width === 375 || width === 768 ? "dark" : "light",
+      });
+      await page.evaluate(() => document.fonts.ready);
+      // Changing viewport across the rail breakpoint also changes the shell in React.
+      await expect(async () => {
+        const measures = await tabs.evaluateAll((items) =>
+          items.map((item) => {
+            const { top, width, height } = item.getBoundingClientRect();
+            return {
+              top: Math.round(top),
+              width,
+              height,
+              overflow: item.scrollWidth > item.clientWidth + 1,
+            };
+          }),
+        );
+        expect(
+          measures.every((m) => m.width >= 44 && m.height >= 44 && !m.overflow),
+          JSON.stringify({ screen, width, measures }),
+        ).toBe(true);
+        const rows = new Set(measures.map((m) => m.top));
+        expect(
+          rows.size,
+          JSON.stringify({ screen, width, measures }),
+        ).toBeLessThanOrEqual(width < 350 ? 2 : 1);
+        for (const top of rows)
+          expect(
+            measures.filter((m) => m.top === top).length,
+          ).toBeGreaterThanOrEqual(2);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBeLessThanOrEqual(width + 1);
+      }).toPass({ timeout: 3000 });
+      await expect(heading).toHaveCSS("outline-style", "none");
+      if ([320, 375, 768, 1280].includes(width))
+        await info.attach(screen + " " + width, {
+          body: await page.screenshot({ animations: "disabled", scale: "css" }),
+          contentType: "image/png",
+        });
+    }
+  }
+});
+
 test("Home opens isolated personal documents, scheduled reminders and a solo conversation", async ({
   page,
   browser,
 }, info) => {
   const other = await browser.newPage();
+  const serverErrors: string[] = [];
+  for (const client of [page, other])
+    client.on("response", (response) => {
+      const { pathname } = new URL(response.url());
+      if (pathname.startsWith("/api/") && response.status() >= 500)
+        serverErrors.push(response.status() + " " + pathname);
+    });
   try {
     const id = crypto.randomUUID();
     await register(page, "Anna", "utilities-a-" + id + "@example.test");
@@ -136,6 +211,7 @@ test("Home opens isolated personal documents, scheduled reminders and a solo con
       await (await other.request.get("/api/v1/personal-space")).json(),
     ).toEqual({ id: null, reminders: [] });
     await expect(other.getByText(reminder)).toHaveCount(0);
+    expect(serverErrors).toEqual([]);
   } finally {
     await other.close();
   }

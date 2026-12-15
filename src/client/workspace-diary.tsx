@@ -6,6 +6,7 @@ import {
   diaryPageSchema,
   diaryReceiptSchema,
   type DiaryPage,
+  type DiarySourceMessage,
   type DiaryInput,
 } from "../contracts/diary";
 import { localizedDate } from "../shared/i18n/date";
@@ -44,11 +45,16 @@ export function WorkspaceDiary({
   actor,
   sessionId,
   personal = false,
+  sharedEntry,
+  openMessage,
 }: {
   workspace: string;
   actor: string;
   sessionId: string;
   personal?: boolean;
+  /** Refresh a docked journal after saving from chat without remounting its draft. */
+  sharedEntry?: string;
+  openMessage: (source: DiarySourceMessage) => void;
 }) {
   const { t, locale } = useUiLanguage();
   const explanation = useId();
@@ -130,7 +136,7 @@ export function WorkspaceDiary({
         setPage({ url, error: errorText(cause) });
       });
     return () => controller.abort();
-  }, [url, refresh, resetIfAccountChanged, sessionId, workspace]);
+  }, [url, refresh, resetIfAccountChanged, sessionId, workspace, sharedEntry]);
   useEffect(() => () => pending.current?.abort(), []);
   const editing = !!draft;
   useEffect(() => {
@@ -386,6 +392,24 @@ export function WorkspaceDiary({
                       </time>
                     </header>
                     <p dir="auto">{entry.body}</p>
+                    {entry.sourceMessage ? (
+                      <button
+                        type="button"
+                        className={`quiet ${styles.noteLink}`}
+                        disabled={saving || editing}
+                        aria-describedby={`${noteInputId}-by-${entry.id}`}
+                        onClick={() => openMessage(entry.sourceMessage!)}
+                      >
+                        <WorkspaceIcon name="chat" />
+                        {t("Vai al messaggio")}
+                      </button>
+                    ) : (
+                      entry.sourceMessage === null && (
+                        <span className={styles.noteState}>
+                          {t("Il messaggio originale non è più disponibile.")}
+                        </span>
+                      )
+                    )}
                     {data.canWrite && !data.linked ? (
                       <button
                         type="button"

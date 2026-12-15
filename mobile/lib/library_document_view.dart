@@ -8,10 +8,35 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'assistant_instruction_export.dart';
 import 'attachment_preview.dart';
+import 'chat_journal.dart' show DraftVault;
 import 'library_collection.dart';
 import 'library_documents.dart';
 import 'library_entries.dart';
 import 'library_document_editor.dart';
+
+/// Open the private document route only after Send. The chat keeps its draft
+/// until the server confirms the matching request in the personal archive.
+Future<bool> prepareChatDocument(
+  BuildContext context, {
+  required RimiamApi api,
+  required DraftVault vault,
+  required String workspace,
+  required String question,
+}) async {
+  final library = LibraryCollection(api, vault, workspace: workspace);
+  var generated = false;
+  await Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => LibraryDocumentsView(
+        library: library,
+        initialQuestion: question,
+        onGenerated: (prompt) => generated = prompt == question,
+      ),
+    ),
+  );
+  return generated;
+}
 
 class LibraryDocumentsView extends StatefulWidget {
   const LibraryDocumentsView({
@@ -20,11 +45,15 @@ class LibraryDocumentsView extends StatefulWidget {
     this.privateSelection,
     this.checkSelection,
     this.openArchive,
+    this.initialQuestion,
+    this.onGenerated,
   });
   final LibraryCollection library;
   final String? privateSelection;
   final Future<String> Function()? checkSelection;
   final VoidCallback? openArchive;
+  final String? initialQuestion;
+  final ValueChanged<String>? onGenerated;
   @override
   State<LibraryDocumentsView> createState() => _DocumentsState();
 }
@@ -35,6 +64,9 @@ class _DocumentsState extends State<LibraryDocumentsView>
   late final PrivateDocumentRequest request;
   final question = TextEditingController();
   bool busy = false, active = true, ready = false, shared = false;
+  bool submitted = false;
+  bool get openedDirectly =>
+      widget.privateSelection != null || widget.initialQuestion != null;
   String mode = 'list', error = '';
   String? selected;
   int? version;
@@ -45,7 +77,8 @@ class _DocumentsState extends State<LibraryDocumentsView>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    if (widget.privateSelection != null) mode = 'generate';
+    if (openedDirectly) mode = 'generate';
+    question.text = widget.initialQuestion ?? '';
     request = PrivateDocumentRequest(
       library,
       privateSelection: widget.privateSelection,
@@ -91,6 +124,19 @@ class _DocumentsState extends State<LibraryDocumentsView>
         ready = true;
         error = '';
       });
+      if (!submitted && widget.initialQuestion != null) {
+        submitted = true;
+        // Never replace an unresolved request or submit either one silently.
+        if (request.pending != null) {
+          setState(
+            () => error = 'Verifica prima la richiesta precedente. La nuova bozza resta in chat.',
+          );
+        } else if (request.allowed) {
+          await run(generate);
+        } else {
+          setState(() => error = 'Accesso al documento non disponibile.');
+        }
+      }
     } catch (_) {
       if (current && epoch == generation)
         setState(() {
@@ -152,6 +198,7 @@ class _DocumentsState extends State<LibraryDocumentsView>
       throw const ApiError(409, 'CONSULTATION_SELECTION_CHANGED');
     }
     if (!current) return;
+    widget.onGenerated?.call(question.text.trim());
     question.clear();
     setState(() {
       generated = data;
@@ -198,7 +245,7 @@ class _DocumentsState extends State<LibraryDocumentsView>
 
   void back() {
     if (busy) return;
-    if (mode == 'list' || widget.privateSelection != null) {
+    if (mode == 'list' || openedDirectly) {
       Navigator.pop(context);
       return;
     }
@@ -410,7 +457,7 @@ class _DocumentsState extends State<LibraryDocumentsView>
                       await request.forget();
                       if (current)
                         setState(() {
-                          question.clear();
+                          question.text = widget.initialQuestion ?? '';
                         });
                     }),
               child: Text(uiText(context, 'Scrivi un’altra richiesta')),
@@ -456,7 +503,7 @@ class _DocumentsState extends State<LibraryDocumentsView>
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: (mode == 'list' || widget.privateSelection != null) && !busy,
+    canPop: (mode == 'list' || openedDirectly) && !busy,
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop && mode != 'list') back();
     },

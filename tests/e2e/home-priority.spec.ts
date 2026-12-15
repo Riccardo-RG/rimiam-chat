@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import axe from "axe-core";
 import { openWithSession, fillWorkspaceName, register } from "./helpers";
 
 test("Home prioritises recent conversations and keeps personal tools reachable at every viewport", async ({
@@ -41,6 +42,25 @@ test("Home prioritises recent conversations and keeps personal tools reachable a
     },
   );
   expect(response.ok()).toBe(true);
+  const editor = page.locator(".conversation-composer").getByRole("textbox", {
+    name: "Messaggio",
+    exact: true,
+  });
+  const draft = "Nota solo mia, ancora da inviare.";
+  await editor.fill(draft);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (text) =>
+          Object.keys(sessionStorage).some(
+            (key) =>
+              key.endsWith(":message") &&
+              JSON.parse(sessionStorage.getItem(key)!).text === text,
+          ),
+        draft,
+      ),
+    )
+    .toBe(true);
   await openWithSession(page, "/");
   const directory = page.getByRole("region", {
     name: "Elenco degli spazi disponibili",
@@ -48,6 +68,8 @@ test("Home prioritises recent conversations and keeps personal tools reachable a
   const personal = page.getByRole("region", { name: "Personale", exact: true });
   const today = page.getByRole("region", { name: "Agenda personale" });
   await expect(directory.getByText(preview)).toBeVisible();
+  await expect(directory.getByText("Bozza", { exact: true })).toBeVisible();
+  await expect(directory).not.toContainText(draft);
   await expect(
     today.getByText("Nessun impegno per questa giornata."),
   ).toBeVisible();
@@ -126,6 +148,43 @@ test("Home prioritises recent conversations and keeps personal tools reachable a
   await expect(
     page.getByRole("heading", { name: room, exact: true }),
   ).toBeVisible();
+  await expect(editor).toHaveValue(draft);
+  await editor.fill("");
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Object.keys(sessionStorage).some((key) => key.endsWith(":message")),
+      ),
+    )
+    .toBe(false);
+  await openWithSession(page, "/");
+  await expect(directory.getByText(preview)).toBeVisible();
+  await expect(directory.getByText("Bozza", { exact: true })).toHaveCount(0);
+  await directory.getByRole("button", { name: new RegExp(room) }).click();
+  await editor.click();
+  const chooser = page.getByLabel("Scegli file e foto");
+  await expect(chooser).toBeEnabled();
+  await chooser.setInputFiles({
+    name: "allegato-personale.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Non inviato"),
+  });
+  await expect(
+    page.getByRole("list", { name: "Allegati in ordine di invio" }),
+  ).toContainText("allegato-personale.txt");
+  // The attachment metadata is dropped only after its IndexedDB write.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        Object.keys(sessionStorage).some((key) =>
+          key.startsWith("rimiam:file-order:"),
+        ),
+      ),
+    )
+    .toBe(false);
+  await openWithSession(page, "/");
+  await expect(directory.getByText("Bozza", { exact: true })).toBeVisible();
+  await expect(directory).not.toContainText("allegato-personale.txt");
 });
 
 test("Home filters unread chats and mentions across activity days", async ({
@@ -194,7 +253,7 @@ test("Home filters unread chats and mentions across activity days", async ({
     {
       id: crypto.randomUUID(),
       contactId: crypto.randomUUID(),
-      name: "Matteo",
+      name: "Nicolò",
       photoVersion: null,
       lastActivityAt: dates[1],
       preview: "Ci sentiamo alle tre?",
@@ -216,6 +275,38 @@ test("Home filters unread chats and mentions across activity days", async ({
   await page.route("**/api/v1/direct-chats", (route) =>
     route.fulfill({ json: direct }),
   );
+  const { user, session } = await (
+    await page.request.get("/api/auth/get-session")
+  ).json();
+  await page.evaluate(
+    ({ actor, session, first, second, workspace, pending }) => {
+      const saved = JSON.stringify({
+        text: "Contenuto riservato",
+        scope: pending + ":all:",
+      });
+      localStorage.setItem("rimiam:direct-draft:" + actor + ":" + first, saved);
+      localStorage.setItem(
+        "rimiam:direct-draft:another-actor:" + second,
+        saved,
+      );
+      sessionStorage.setItem(
+        "rimiam-draft:another-session:" + workspace + ":message",
+        saved,
+      );
+      const key = "rimiam-draft:" + session + ":" + pending;
+      sessionStorage.setItem(key + ":message", saved);
+      sessionStorage.setItem(key + ":submitted", saved);
+      sessionStorage.setItem(key + ":receipt", crypto.randomUUID());
+    },
+    {
+      actor: user.id,
+      session: session.id,
+      first: direct[0].id,
+      second: direct[1].id,
+      workspace: spaces[0].id,
+      pending: spaces[1].id,
+    },
+  );
   await openWithSession(page, "/");
   const directory = page.getByRole("region", {
     name: "Elenco degli spazi disponibili",
@@ -223,7 +314,7 @@ test("Home filters unread chats and mentions across activity days", async ({
   const names = directory.getByRole("listitem").locator("strong");
   await expect(names).toHaveText([
     "Lancio RIMIAM",
-    "Matteo",
+    "Nicolò",
     "Officina stampa",
     "Giulia",
     "Beta RIMIAM",
@@ -234,16 +325,40 @@ test("Home filters unread chats and mentions across activity days", async ({
   await expect(
     directory.getByRole("list", { name: "Ieri" }).getByRole("listitem"),
   ).toHaveCount(2);
+  await expect(directory.getByText("Bozza", { exact: true })).toHaveCount(1);
+  await expect(
+    directory.getByRole("button", { name: /Nicolò.*Bozza/ }),
+  ).toBeVisible();
+  await expect(directory).not.toContainText("Contenuto riservato");
   const unread = directory.getByRole("button", {
     name: "Da leggere",
     exact: true,
   });
   await unread.click();
   await expect(unread).toHaveAttribute("aria-pressed", "true");
-  await expect(names).toHaveText(["Lancio RIMIAM", "Matteo", "Beta RIMIAM"]);
+  await expect(names).toHaveText(["Lancio RIMIAM", "Nicolò", "Beta RIMIAM"]);
+  const search = directory.getByRole("button", {
+    name: "Cerca persone e spazi",
+  });
+  const field = directory.getByRole("searchbox");
+  await search.click();
+  await expect(field).toBeFocused();
+  await field.fill("  NiCoLo  ");
+  await expect(names).toHaveText(["Nicolò"]);
+  await field.fill("riservato");
+  await expect(
+    directory.getByText("Nessuna conversazione trovata."),
+  ).toBeVisible();
+  await field.fill("officina");
+  await expect(names).toHaveCount(0);
+  await field.fill("rimiam");
+  await expect(names).toHaveText(["Lancio RIMIAM", "Beta RIMIAM"]);
   await directory
     .getByRole("button", { name: "Menzioni", exact: true })
     .click();
+  await expect(names).toHaveText(["Lancio RIMIAM"]);
+  await field.press("Escape");
+  await expect(search).toBeFocused();
   await expect(names).toHaveText(["Lancio RIMIAM"]);
   await expect(
     directory.getByRole("button", {
@@ -259,6 +374,36 @@ test("Home filters unread chats and mentions across activity days", async ({
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ colorScheme: scheme });
+    await search.click();
+    await expect(field).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(width);
+    const close = directory.getByRole("button", { name: "Chiudi la ricerca" });
+    expect((await close.boundingBox())!.width).toBeGreaterThanOrEqual(44);
+    if (width === 390 || width === 1440) {
+      if (!(await page.evaluate(() => "axe" in window)))
+        await page.addScriptTag({ content: axe.source });
+      const failures = await directory.evaluate(async (element) => {
+        const { violations } = await window.axe.run(element, {
+          runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+          resultTypes: ["violations"],
+        });
+        return violations.flatMap(({ id, nodes }) =>
+          nodes.map(({ failureSummary, target }) => ({
+            id,
+            failureSummary,
+            target,
+          })),
+        );
+      });
+      expect(failures).toEqual([]);
+      await info.attach(`Ricerca · ${width} · ${scheme}`, {
+        body: await directory.screenshot({ animations: "disabled" }),
+        contentType: "image/png",
+      });
+    }
+    await close.click();
     const layout = await directory.evaluate((root) => {
       const row = root.querySelector("li")!,
         button = row.querySelector("button")!,

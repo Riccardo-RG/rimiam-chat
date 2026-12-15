@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { launchSocialAuth, register } from "./helpers";
+import { launchSocialAuth, openWithSession, register } from "./helpers";
 
 test("signed-out login and signed-in linking show the real provider state and keep the return destination", async ({
   page,
@@ -19,7 +19,7 @@ test("signed-out login and signed-in linking show the real provider state and ke
   const configResponse = await page.request.get("/api/config");
   expect(configResponse.headers()["cache-control"]).toContain("no-store");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(destination);
+  await openWithSession(page, destination);
   const providers = [
     ["Google", "accounts.google.com"],
     ["Microsoft", "login.microsoftonline.com"],
@@ -46,7 +46,7 @@ test("signed-out login and signed-in linking show the real provider state and ke
         "openid",
         "profile",
       ]);
-      await page.goto(destination);
+      await openWithSession(page, destination);
     }
   }
   const email = `methods-${crypto.randomUUID()}@example.test`;
@@ -99,7 +99,7 @@ test("email login stays available when the sign-in configuration must be retried
       });
     return route.continue();
   });
-  await page.goto("/");
+  await openWithSession(page, "/");
   await expect(
     page.getByText("Impossibile verificare l’accesso con Google e Microsoft.", {
       exact: false,

@@ -1,5 +1,9 @@
 # RIMIAM · registro della fase 2
 
+## Prova locale del 15 dicembre 2026
+
+**F2-29 · Posizione dei comandi dello spazio.** Su Web e Flutter, toccando il titolo della chat si apre «Persone e accesso». I partecipanti trovano «Lascia lo spazio». Solo il creatore attivo vede anche «Elimina spazio», con conferma separata che esplicita l’effetto per tutti. Il ticket resta da valutare. [Percorso di prova](WEB_WORKFLOWS.md#find-a-conversation-return-to-a-message-and-save-a-note)
+
 ## Dopo il deploy Web del 30 novembre 2026
 
 Il riferimento iniziale di questo elenco è il commit Web `54ff5e1`. Il 30 novembre l’endpoint pubblico `/api/release` ha restituito `c429245f-0517-4b5e-9321-d148221d1a84`, lo stesso ID del rilascio verificato. Il worker usa `e58b07d` e lo schema è alla migrazione 076. I sorgenti Flutter del 30 novembre sono su GitHub con CI superata. La distribuzione sui telefoni è una fase separata. [Registro Railway](RAILWAY_DEPLOYMENT.md#current-setup)

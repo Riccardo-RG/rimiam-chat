@@ -1,4 +1,5 @@
 import 'ui_language.dart';
+import 'message_search.dart';
 import 'personal_navigation.dart';
 import 'diary.dart';
 
@@ -1191,6 +1192,26 @@ class _ConversationState extends State<_Conversation> {
                 )
               else
                 const Spacer(),
+              MessageSearchButton(
+                rows: () => _messages
+                    .where(
+                      (m) =>
+                          m['deleted'] != true &&
+                          m['purpose'] != 'workspace_welcome',
+                    )
+                    .map(
+                      (m) => (
+                        id: m['id'] as String,
+                        author:
+                            m['author_name'] as String? ??
+                            uiText(context, 'Tu'),
+                        text: m['content'] as String,
+                        date: DateTime.parse(m['created_at'] as String)
+                            .toLocal(),
+                      ),
+                    ),
+                jump: _jump,
+              ),
               IconButton(
                 tooltip: uiText(context, 'Prepara documento'),
                 icon: const Icon(Icons.note_add_outlined),

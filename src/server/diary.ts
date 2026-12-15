@@ -9,7 +9,7 @@ import {
 } from "./workspace-state.ts";
 
 type LinkState = { linked: boolean; version: number };
-type Note = Omit<DiaryEntry, "individuallyLinked">;
+type Note = Omit<DiaryEntry, "individuallyLinked" | "sourceMessage">;
 export type DiarySelection = {
   scope: string;
   version: number;
@@ -35,21 +35,34 @@ async function access(
   actor: string,
   session: string,
   write = false,
+  sourceWorkspaceId?: string,
 ) {
   // The archive binding is immutable. Lock the canonical diary even when
   // two requests arrive through different personal conversations.
   const {
     rows: [workspace],
-  } = await tx.query<{ scope: string }>(
-    "SELECT coalesce(personal_archive_id,id) AS scope FROM workspace WHERE id=$1",
+  } = await tx.query<{ scope: string; personal: boolean }>(
+    "SELECT coalesce(personal_archive_id,id) AS scope, personal_owner_id IS NOT NULL AS personal FROM workspace WHERE id=$1",
     [w],
   );
   requireThat(workspace, "WORKSPACE_ACCESS_DENIED", 403);
   const scope = workspace.scope;
-  await lockWorkspace(tx, scope);
+  // Match PostgreSQL's canonical UUIDs for both the scope check and lock order.
+  const sourceWorkspace = sourceWorkspaceId?.toLowerCase();
+  if (sourceWorkspace)
+    requireThat(
+      scope === sourceWorkspace || workspace.personal,
+      "WORKSPACE_ACCESS_DENIED",
+      403,
+    );
+  // Use the same order as other group-to-personal operations.
+  for (const id of [...new Set([scope, sourceWorkspace ?? scope])].sort())
+    await lockWorkspace(tx, id);
   await member(tx, w, actor, write, true);
   await authenticatedSession(tx, actor, session);
   if (scope !== w) await member(tx, scope, actor, write, true);
+  if (sourceWorkspace && sourceWorkspace !== scope)
+    await member(tx, sourceWorkspace, actor);
   const {
     rows: [membership],
   } = await tx.query<{ contributes: boolean }>(
@@ -75,19 +88,40 @@ export function diaryPage(
 ) {
   return transaction(async (tx) => {
     const { scope, canWrite } = await access(tx, w, actor, session);
-    const { rows } = await tx.query<EntryRow & { individuallyLinked: boolean }>(
+    // Keep references out of the model projection. Return neither identifier
+    // to the reader after withdrawal, departure or loss of access.
+    const { rows } = await tx.query<
+      EntryRow & {
+        individuallyLinked: boolean;
+        hasSource: boolean;
+        sourceMessage: DiaryEntry["sourceMessage"];
+      }
+    >(
       `SELECT ${fields},coalesce((
          SELECT l.entry_linked FROM diary_link_version l
          WHERE (l.workspace_id,l.entry_id)=(d.workspace_id,d.id) ORDER BY l.version DESC LIMIT 1
-       ),false) AS "individuallyLinked"
+       ),false) AS "individuallyLinked",
+       d.source_message_id IS NOT NULL AS "hasSource",
+       CASE WHEN d.source_message_id IS NOT NULL AND EXISTS (
+         SELECT 1 FROM visible_message m
+         JOIN membership r ON r.workspace_id=m.workspace_id AND r.user_id=$4 AND r.active
+         JOIN workspace w ON w.id=m.workspace_id AND w.personal_owner_id IS NULL
+         WHERE (m.workspace_id,m.id)=(d.source_workspace_id,d.source_message_id)
+           AND (d.workspace_id=m.workspace_id OR d.author_id=$4)
+       ) THEN json_build_object('workspaceId',d.source_workspace_id,'messageId',d.source_message_id) END AS "sourceMessage"
        FROM diary_entry d JOIN "user" u ON u.id=d.author_id
        WHERE d.workspace_id=$1 AND ($3::uuid IS NULL OR d.id=$3) AND ($2::uuid IS NULL OR (d.created_at,d.id) <
          (SELECT created_at,id FROM diary_entry WHERE workspace_id=$1 AND id=$2))
        ORDER BY d.created_at DESC,d.id DESC LIMIT 31`,
-      [scope, before, entryId],
+      [scope, before, entryId, actor],
     );
     return {
-      entries: rows.slice(0, 30).map(entry),
+      entries: rows
+        .slice(0, 30)
+        .map(({ hasSource, sourceMessage, ...row }) => ({
+          ...entry(row),
+          ...(hasSource ? { sourceMessage } : {}),
+        })),
       next: rows.length > 30 ? rows[29].id : null,
       canWrite,
       ...(await linkState(tx, scope)),
@@ -102,20 +136,57 @@ export function writeDiary(
   input: DiaryInput,
 ) {
   return transaction(async (tx) => {
-    const { scope } = await access(tx, w, actor, session, true);
+    const source = "sourceMessage" in input ? input.sourceMessage : undefined;
+    const { scope } = await access(
+      tx,
+      w,
+      actor,
+      session,
+      true,
+      source?.workspaceId,
+    );
     const state = await linkState(tx, scope);
     if (input.action === "create") {
-      const inserted = await tx.query(
-        "INSERT INTO diary_entry(workspace_id,id,author_id,body) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
-        [scope, input.id, actor, input.body],
+      const values = [
+        scope,
+        input.id,
+        actor,
+        input.body,
+        source?.workspaceId ?? null,
+        source?.messageId ?? null,
+      ];
+      // The scoped lock serializes creates. A retry of a committed note only
+      // acknowledges its own payload, even if the original was later removed.
+      const existing = await tx.query<{ same: boolean }>(
+        `SELECT author_id=$3 AND body=$4
+          AND source_workspace_id IS NOT DISTINCT FROM $5::uuid
+          AND source_message_id IS NOT DISTINCT FROM $6::uuid AS same
+         FROM diary_entry WHERE workspace_id=$1 AND id=$2`,
+        values,
       );
-      if (!inserted.rowCount) {
-        const same = await tx.query(
-          "SELECT 1 FROM diary_entry WHERE workspace_id=$1 AND id=$2 AND author_id=$3 AND body=$4",
-          [scope, input.id, actor, input.body],
+      if (existing.rowCount) {
+        requireThat(existing.rows[0].same, "COMMAND_ID_REUSED", 409);
+        return { id: input.id, ...state };
+      }
+      if ("sourceMessage" in input) {
+        requireThat(
+          input.expectedVersion === state.version,
+          "STATE_STALE",
+          409,
         );
-        requireThat(same.rowCount, "COMMAND_ID_REUSED", 409);
-      } else await changed(tx, scope, "diary.created", state.linked);
+        const original = await tx.query(
+          `SELECT 1 FROM visible_message m
+           JOIN workspace w ON w.id=m.workspace_id AND w.personal_owner_id IS NULL
+           WHERE m.workspace_id=$1 AND m.id=$2`,
+          [input.sourceMessage.workspaceId, input.sourceMessage.messageId],
+        );
+        requireThat(original.rowCount, "MESSAGE_NOT_FOUND", 404);
+      }
+      await tx.query(
+        "INSERT INTO diary_entry(workspace_id,id,author_id,body,source_workspace_id,source_message_id) VALUES($1,$2,$3,$4,$5,$6)",
+        values,
+      );
+      await changed(tx, scope, "diary.created", state.linked);
       return { id: input.id, ...state };
     }
     const entryId = input.action === "link_entry" ? input.id : null;

@@ -118,10 +118,12 @@
     padding-block: 0;
   }
 }
-/* A portrait phone with its keyboard up can have less than 320px of content
-   height. Yield the two-row header while the person is actually composing. */
-@media (pointer: coarse) and (max-width: 639px) {
-  .workspace[data-low-viewport]:has(.composer-dock[data-editing])
+/* Yield the two-row header while typing above a short keyboard viewport. */
+@media (pointer: coarse) and (max-width: 1050px) {
+  .app-shell
+    .workspace[data-view="conversation"][data-low-viewport]:has(
+      .composer-dock[data-editing]
+    )
     > .workspace-header {
     display: none;
   }

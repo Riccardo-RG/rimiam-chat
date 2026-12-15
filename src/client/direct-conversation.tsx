@@ -1,10 +1,11 @@
 "use client";
+import { MessageSearch, focusChatMessage as jump } from "./message-search";
 import { useUiLanguage } from "./ui-language";
 import { showDirectAssistantHint } from "../shared/direct-chat-guidance";
 
 import Link from "next/link";
 import Image from "next/image";
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { auth } from "./auth-client";
 import { api, errorText } from "./api";
 import type { DirectView, DirectInput } from "../contracts/direct-chat";
@@ -17,6 +18,7 @@ import {
 } from "./message-attachments";
 import { usePersonalReading } from "./personal-reading";
 import { useConversationScroll } from "./conversation-scroll";
+import { directDraftKey } from "./conversation-drafts";
 import { useComposerInteraction } from "./chat-composer-interaction";
 import { LoadingStatus } from "./loading-status";
 import { SessionUnavailable } from "./session-unavailable";
@@ -24,7 +26,7 @@ import { useChatViewport } from "./chat-viewport";
 import { onChatKeyDown } from "./chat-enter-to-send";
 import { IdentityImage } from "./identity-photos";
 import { ProfileLink } from "./participant-profile";
-import { initials } from "./conversation-presentation";
+import { chatClock, initials } from "./conversation-presentation";
 import styles from "./direct-conversation.module.css";
 import { FilePreviewButton } from "./file-preview";
 import { DismissButton } from "./dismiss-button";
@@ -75,7 +77,7 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
   const [deleteTarget, setDeleteTarget] =
     useState<MessageDeletionTarget | null>(null);
   const apiPath = "/api/v1/direct-chats/" + id,
-    storageKey = "rimiam:direct-draft:" + actor + ":" + id;
+    storageKey = directDraftKey(actor, id);
 
   const [saved] = useState(() => {
     try {
@@ -174,10 +176,12 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
       /* Keep the in-memory draft. */
     }
   }
-  const keys = view?.messages.map((m) => m.id).join(":") ?? "";
-  const draftQuote = quote
-    ? view?.messages.find((m) => m.id === quote)
-    : undefined;
+  const byId = useMemo(
+    () => new Map(view?.messages.map((m) => [m.id, m])),
+    [view?.messages],
+  );
+  const keys = useMemo(() => Array.from(byId.keys()).join(":"), [byId]);
+  const draftQuote = quote ? byId.get(quote) : undefined;
   const scroll = useConversationScroll(
     root,
     id,
@@ -265,11 +269,6 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
       setBusy(false);
     }
   }
-  function jump(message: string) {
-    const el = document.getElementById("source-" + message);
-    el?.scrollIntoView({ block: "center" });
-    el?.focus({ preventScroll: true });
-  }
   const commands = { expectedActorId: actor };
   const peerPhoto = view?.peer.photoVersion
     ? apiPath + "/photo?v=" + view.peer.photoVersion
@@ -356,6 +355,7 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
             </section>
           )}
           <nav className={styles.tools}>
+            <MessageSearch key={id} messages={view.messages} />
             <button
               type="button"
               className="quiet"
@@ -487,9 +487,7 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
               </p>
             )}
             {view.messages.map((m, index) => {
-              const origin = m.quoteId
-                  ? view.messages.find((q) => q.id === m.quoteId)
-                  : undefined,
+              const origin = m.quoteId ? byId.get(m.quoteId) : undefined,
                 date = new Date(m.sentAt),
                 prev = view.messages[index - 1];
               return (
@@ -509,11 +507,7 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
                         day: "numeric",
                         month: "long",
                       })}{" "}
-                      ·{" "}
-                      {date.toLocaleTimeString(uiLocale, {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
+                      · {chatClock(m.sentAt, uiLocale)}
                     </p>
                   )}
                   <strong>
@@ -531,10 +525,7 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
                     </ProfileLink>
                   </strong>{" "}
                   <time className={styles.stamp}>
-                    {date.toLocaleTimeString(uiLocale, {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
+                    {chatClock(m.sentAt, uiLocale)}
                   </time>
                   {m.deleted ? (
                     <p className="message-tombstone" id={"removed-" + m.id}>
@@ -598,12 +589,15 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
                             type="button"
                             className="quiet danger"
                             aria-haspopup="dialog"
-                            onClick={() =>
+                            onClick={(event) => {
+                              event.currentTarget.focus({
+                                preventScroll: true,
+                              });
                               setDeleteTarget({
                                 messageId: m.id,
                                 hasFiles: m.files.length > 0,
-                              })
-                            }
+                              });
+                            }}
                           >
                             {uiText("Elimina per tutti")}
                           </button>

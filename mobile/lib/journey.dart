@@ -1,7 +1,6 @@
 import 'ui_language.dart';
 
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -12,6 +11,8 @@ import 'message_sources.dart';
 import 'message_deletion.dart';
 import 'chat_message_layout.dart';
 import 'diary.dart';
+import 'message_diary.dart';
+import 'message_search.dart';
 import 'participant_profile.dart' show IdentityAvatar;
 import 'workspace_handoff_review.dart';
 import 'workspace_governance.dart';
@@ -25,6 +26,8 @@ import 'legacy_mobile_data.dart';
 import 'legacy_recovery.dart';
 import 'chat_journal.dart';
 import 'chat_mentions.dart';
+import 'chat_recipient.dart';
+import 'library_document_view.dart';
 import 'chat_actions.dart';
 import 'chat_sketch.dart';
 import 'workspace_reading.dart';
@@ -123,6 +126,8 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
   Map<String, dynamic>? _attention;
   List<String> _messageIds = const [];
   late final Timer _poll;
+  Timer? _diaryConfirmation;
+  bool? _savedInSpace;
   List<_Message> _messages = const [];
   Map<String, _Message> _byId = {};
   final _deleting = <String>{}, _removed = <String>{};
@@ -142,6 +147,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
   int _accessEpoch = 0;
   bool _canPost = false, _reading = false, _queued = false;
   bool _active = true;
+  bool _searchOpen = false;
   bool _canInvite = false, _openingActions = false;
   bool get _sending => _journal?.sending == true;
   String _loadProblem = '';
@@ -155,6 +161,19 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
   bool get _asking =>
       _journal?.groupOnly == false &&
       (_journal!.askAssistant || _typedAssistant);
+  String? get _documentPrompt {
+    final journal = _journal;
+    if (journal == null ||
+        _personal ||
+        !_asking ||
+        journal.pending != null ||
+        journal.quoteId != null ||
+        journal.fileReference != null ||
+        journal.files.isNotEmpty) {
+      return null;
+    }
+    return _assistantAddress.documentPrompt(journal.text);
+  }
 
   Set<String> _readingStates = {};
   String? _timeZone;
@@ -194,7 +213,8 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     WidgetsBinding.instance.addObserver(this);
     _poll = Timer.periodic(const Duration(seconds: 5), (_) {
       if (_active &&
-          (ModalRoute.of(context)?.isCurrent == true ||
+          (_searchOpen ||
+              ModalRoute.of(context)?.isCurrent == true ||
               _tools.currentState?.isShowing == true))
         unawaited(_refresh());
     });
@@ -357,11 +377,15 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
   void _updateDraft(String text, {Map<String, String>? selected}) {
     final journal = _journal!;
     final wasAddressed = _typedAssistant;
+    final wasDocument = _documentPrompt != null;
     journal.edit(
       text,
       selected: selected ?? retainedMentions(text, journal.mentions, _people),
     );
-    if (wasAddressed != _typedAssistant) setState(() {});
+    if (wasAddressed != _typedAssistant ||
+        wasDocument != (_documentPrompt != null)) {
+      setState(() {});
+    }
   }
 
   void _writeDraft(String text) {
@@ -917,6 +941,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     WidgetsBinding.instance.removeObserver(this);
     _chatGuideResult?.complete(null);
     _poll.cancel();
+    _diaryConfirmation?.cancel();
     _journal?.removeListener(_journalChanged);
     _editor.dispose();
     _focus.dispose();
@@ -1131,6 +1156,32 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     if (journal.pending == null && _quotedDeleted(journal.quoteId)) return;
     if (journal.pending == null && _asking && !_connection.ready) {
       await _explainConnection();
+      return;
+    }
+    final documentPrompt = _documentPrompt;
+    if (documentPrompt != null) {
+      final epoch = _accessEpoch;
+      if (!_sameVisit(epoch) || ModalRoute.of(context)?.isCurrent != true)
+        return;
+      final original = journal.text;
+      _focus.unfocus();
+      final generated = await prepareChatDocument(
+        context,
+        api: widget.api,
+        vault: widget.vault,
+        workspace: widget.workspaceId,
+        question: documentPrompt,
+      );
+      if (!_sameVisit(epoch)) return;
+      if (generated &&
+          _canPost &&
+          identical(journal, _journal) &&
+          journal.text == original &&
+          _documentPrompt == documentPrompt) {
+        _writeDraft('');
+        journal.quote(null);
+      }
+      await _refresh(force: true);
       return;
     }
     try {
@@ -1378,11 +1429,34 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     if (_sameVisit(epoch)) await _refresh(force: true);
   }
 
+  Future<void> _saveMessage(_Message item) async {
+    final visit = _accessEpoch;
+    if (!_sameVisit(visit) || _personal || _isDeleted(item)) return;
+    final result = await _tools.currentState?.open(
+      MessageDiaryPage(
+        api: widget.api,
+        workspace: widget.workspaceId,
+        name: _name,
+        message: item.id,
+        canContribute: _canPost,
+      ),
+    );
+    if (!_sameVisit(visit) || result is! bool) return;
+    // A bottom snackbar would intercept the next tap on Send or Attach.
+    _diaryConfirmation?.cancel();
+    setState(() => _savedInSpace = result);
+    _diaryConfirmation = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _savedInSpace = null);
+    });
+  }
+
   Widget _messageMenu(_Message item) => PopupMenuButton<String>(
     key: ValueKey('message-actions-${item.id}'),
     tooltip: uiText(context, 'Azioni sul messaggio di {0}', [item.author]),
     onSelected: (action) {
-      if (action == 'delete') {
+      if (action == 'save-diary') {
+        _saveMessage(item);
+      } else if (action == 'delete') {
         _deleteMessage(item);
       } else if (action == 'question') {
         _openTool('questions', messageId: item.id);
@@ -1410,6 +1484,11 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
               [_assistantName],
             ),
           ),
+        ),
+      if (!_personal && !_isDeleted(item))
+        PopupMenuItem(
+          value: 'save-diary',
+          child: Text(uiText(context, 'Salva nel Diario')),
         ),
       if (_canPost && _recipients.isNotEmpty)
         PopupMenuItem(
@@ -1486,113 +1565,14 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     }
   }
 
-  Widget _recipientSelector(bool asking, Color setupColor) {
-    final colors = Theme.of(context).colorScheme;
-    final ready = _connection.ready;
-    final group = uiText(context, 'Gruppo');
-    final agent = uiText(
-      context,
-      !ready
-          ? _connection.label
-          : asking
-          ? '{0} in chat'
-          : 'Chiedi a {0}',
-      [_assistantName],
-    );
-    final canTarget =
-        !_sending && !_connection.loading && _journal?.pending == null;
-    void address(bool assistant) {
-      final journal = _journal!;
-      if (assistant != _asking) {
-        if (assistant) {
-          journal.quote(
-            journal.quoteId,
-            ask: true,
-            source: journal.quoteSource,
-          );
-        } else {
-          journal.selectGroup();
-        }
-      }
-      _focus.requestFocus();
+  void _selectRecipient(bool assistant) {
+    final journal = _journal!;
+    if (!assistant) {
+      journal.selectGroup();
+    } else if (!journal.askAssistant) {
+      journal.quote(journal.quoteId, ask: true, source: journal.quoteSource);
     }
-
-    final button = TextButton.styleFrom(
-      minimumSize: const Size(44, 44),
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      foregroundColor: colors.onSurface,
-    );
-    final selected = button.copyWith(
-      backgroundColor: WidgetStatePropertyAll(colors.surfaceContainerHighest),
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final iconOnly =
-            constraints.maxWidth < MediaQuery.textScalerOf(context).scale(175);
-        return Row(
-          children: [
-            Semantics(
-              selected: !asking,
-              child: Tooltip(
-                message: group,
-                child: TextButton(
-                  key: const Key('workspace-target-group'),
-                  onPressed: canTarget && !_journal!.requiresSource
-                      ? () => address(false)
-                      : null,
-                  style: asking ? button : selected,
-                  child: iconOnly
-                      ? const Icon(Icons.group_outlined, size: 19)
-                      : Text(group),
-                ),
-              ),
-            ),
-            const SizedBox(width: 3),
-            Flexible(
-              child: Tooltip(
-                message: agent,
-                child: Semantics(
-                  selected: asking && ready,
-                  child: TextButton(
-                    key: const Key('workspace-target-assistant'),
-                    style: ready
-                        ? (asking ? selected : button)
-                        : TextButton.styleFrom(
-                            foregroundColor: setupColor,
-                            backgroundColor: setupColor.withValues(alpha: .09),
-                            minimumSize: const Size(44, 44),
-                            padding: const EdgeInsets.symmetric(horizontal: 5),
-                          ),
-                    onPressed: !canTarget
-                        ? null
-                        : !ready
-                        ? _explainConnection
-                        : () => address(true),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (ready)
-                          const _EmmeComposerMark()
-                        else
-                          const Icon(Icons.link_outlined, size: 18),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            agent,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
+    _focus.requestFocus();
   }
 
   @override
@@ -1608,9 +1588,6 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     }
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final setupColor = theme.brightness == Brightness.dark
-        ? const Color(0xffffcd82)
-        : const Color(0xff74470a);
     final availableHeight =
         MediaQuery.sizeOf(context).height -
         MediaQuery.viewInsetsOf(context).bottom;
@@ -1626,19 +1603,55 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
         !_availableSources.contains(fileReference.sourceId);
     final asking = _asking;
     final literalAddress = _journal?.groupOnly == true && _typedAssistant;
+    final privateDocument = _documentPrompt != null;
     final chat = Scaffold(
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
-        title: Text(
-          _name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-            color: workspaceTitleAccent(context),
+        title: Tooltip(
+          message: uiText(context, 'Persone e accesso'),
+          child: InkWell(
+            onTap: _sameVisit(_accessEpoch) && !_personal
+                ? () => _openTool('people')
+                : null,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      _name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: workspaceTitleAccent(context),
+                      ),
+                    ),
+                  ),
+                  if (_sameVisit(_accessEpoch) && !_personal)
+                    const Icon(Icons.expand_more, size: 17),
+                ],
+              ),
+            ),
           ),
         ),
         actions: [
+          if (_sameVisit(_accessEpoch))
+            MessageSearchButton(
+              onOpenChanged: (open) => _searchOpen = open,
+              rows: () => _messages.reversed
+                  .where((m) => !_isDeleted(m))
+                  .map(
+                    (m) => (
+                      id: m.id,
+                      author: m.author,
+                      text: m.content,
+                      date: m.sentAt,
+                    ),
+                  ),
+              jump: (id) => _timeline.currentState?.showMessage(id),
+            ),
           if (_active && _revision != null && widget.api.actorId == _actor)
             WorkspacePresence(
               api: widget.api,
@@ -1773,7 +1786,26 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
             ),
             child: Column(
               children: [
-                if (_revision != null &&
+                if (_revision != null && _savedInSpace != null && !short)
+                  Semantics(
+                    liveRegion: true,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 6,
+                        horizontal: 12,
+                      ),
+                      child: Text(
+                        uiText(
+                          context,
+                          _savedInSpace!
+                              ? 'Nota salvata nel diario dello spazio.'
+                              : 'Nota salvata nel diario personale.',
+                        ),
+                        style: theme.textTheme.labelLarge,
+                      ),
+                    ),
+                  )
+                else if (_revision != null &&
                     !short &&
                     MediaQuery.viewInsetsOf(context).bottom == 0)
                   GuideInvitation(api: widget.api, start: () => _guide()),
@@ -2308,21 +2340,10 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                     14,
                                     0,
                                   ),
-                                  child: Semantics(
-                                    liveRegion: true,
-                                    child: Text(
-                                      uiText(
-                                        context,
-                                        literalAddress
-                                            ? 'Il messaggio va al gruppo senza chiamare {0}.'
-                                            : 'La domanda e la risposta di {0} saranno visibili al gruppo.',
-                                        [_assistantName],
-                                      ),
-                                      style: theme.textTheme.labelSmall
-                                          ?.copyWith(
-                                            color: colors.onSurfaceVariant,
-                                          ),
-                                    ),
+                                  child: ChatRecipientNotice(
+                                    name: _assistantName,
+                                    groupOnly: literalAddress,
+                                    privateDocument: privateDocument,
                                   ),
                                 ),
                               TextField(
@@ -2377,9 +2398,16 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                       ),
                                     ),
                                     Expanded(
-                                      child: _recipientSelector(
-                                        asking,
-                                        setupColor,
+                                      child: ChatRecipientPicker(
+                                        asking: asking,
+                                        connection: _connection,
+                                        enabled:
+                                            !_sending &&
+                                            _journal!.pending == null,
+                                        requiresSource:
+                                            _journal!.requiresSource,
+                                        select: _selectRecipient,
+                                        explainConnection: _explainConnection,
                                       ),
                                     ),
                                     ValueListenableBuilder<TextEditingValue>(
@@ -2410,6 +2438,11 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                               ? uiText(
                                                   context,
                                                   _connection.label,
+                                                )
+                                              : privateDocument
+                                              ? uiText(
+                                                  context,
+                                                  'Prepara anteprima',
                                                 )
                                               : asking
                                               ? uiText(
@@ -2528,30 +2561,4 @@ class _Notice extends StatelessWidget {
       ],
     ),
   );
-}
-
-class _EmmeComposerMark extends StatelessWidget {
-  const _EmmeComposerMark();
-
-  @override
-  Widget build(BuildContext context) {
-    const mark = AssetImage('assets/brand.png');
-    return SizedBox.square(
-      dimension: 25,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          ImageFiltered(
-            imageFilter: ImageFilter.blur(sigmaX: 3.5, sigmaY: 3.5),
-            child: const Image(
-              image: mark,
-              opacity: AlwaysStoppedAnimation(.65),
-              excludeFromSemantics: true,
-            ),
-          ),
-          const Image(image: mark, excludeFromSemantics: true),
-        ],
-      ),
-    );
-  }
 }

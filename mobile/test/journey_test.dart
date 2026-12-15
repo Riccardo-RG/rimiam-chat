@@ -9,6 +9,7 @@ import '../lib/account_guide.dart';
 import '../lib/assistant_settings.dart';
 import '../lib/workspace_direction.dart';
 import '../lib/chat_journal.dart';
+import '../lib/chat_mentions.dart';
 import '../lib/file_library.dart';
 import '../lib/journey.dart';
 import '../lib/chat_message_layout.dart';
@@ -231,6 +232,64 @@ class _TestApi extends RimiamApi {
   }
 }
 
+class _DocumentApi extends _TestApi {
+  final documents = <Map<String, dynamic>>[];
+  final copies = <Map<String, dynamic>>[];
+  bool losePreview = false;
+
+  @override
+  Future<Map<String, dynamic>> get(String path) async {
+    if (path.startsWith('/api/v1/workspaces/archive/diary?entry=')) {
+      return {'canWrite': true, 'linked': false, 'version': 0, 'entries': []};
+    }
+    if (path == '/api/v1/workspaces/archive/workspace') {
+      return {
+        'workspace': {'id': 'archive', 'personal': true},
+        'members': [
+          {'user_id': actorId, 'active': true, 'contributes': true},
+        ],
+        'sources': [
+          {'id': 'saved-file', 'kind': 'document', 'filename': 'Piano.md'},
+        ],
+        'libraryDestinations': [
+          {'id': 'work', 'name': 'Laboratorio'},
+        ],
+      };
+    }
+    return super.get(path);
+  }
+
+  @override
+  Future<Map<String, dynamic>> post(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    if (path == '/api/v1/personal-space') return {'id': 'archive'};
+    if (path == '/api/v1/workspaces/archive/diary') {
+      return {'id': body['id'], 'linked': false, 'version': 1};
+    }
+    if (path == '/api/v1/workspaces/work/consultation') {
+      documents.add({...body});
+      if (losePreview) {
+        losePreview = false;
+        throw const SocketException('Conferma persa');
+      }
+      return {
+        'id': body['id'],
+        'kind': 'document',
+        'answer': '# Piano',
+        'documentWorkspaceId': 'archive',
+        'documentSourceId': 'saved-file',
+      };
+    }
+    if (path == '/api/v1/workspaces/archive/commands') {
+      copies.add(body);
+      return {'commandId': body['commandId'], 'status': 'committed'};
+    }
+    return super.post(path, body);
+  }
+}
+
 // Same scoped routes as the server. The archive only becomes visible in the
 // next workspace snapshot, after the exact source has been inspected.
 class _LinkApi extends _TestApi {
@@ -337,6 +396,209 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  test('private document grammar strips only a known address, IT and EN', () {
+    final assistant = AssistantAddress('Luna');
+    for (final prefix in [
+      'Ciao @Luna, ',
+      'Miriam; ',
+      'Hi @Emme: ',
+      'RIMIAM ',
+      '',
+    ]) {
+      expect(
+        assistant.documentPrompt('${prefix}preparami un documento di prova'),
+        'preparami un documento di prova',
+      );
+      expect(
+        assistant.documentPrompt('${prefix}please draft a text file'),
+        'please draft a text file',
+      );
+    }
+    for (final ordinary in [
+      'Ciao @Luna, crea un documentoXYZ',
+      '@Lunari crea un documento',
+      'Invia un documento',
+      'Why create a document?',
+    ]) {
+      expect(assistant.documentPrompt(ordinary), isNull);
+    }
+  });
+
+  testWidgets('saving a diary note does not cover the next composer action', (
+    t,
+  ) async {
+    final api = _DocumentApi()..rows.add(_historyRow(1, 'Anna', 'Messaggio'));
+    addTearDown(api.close);
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(375, 750);
+    addTearDown(t.view.reset);
+    await open(t, api);
+    await t.tap(find.byKey(const Key('message-actions-old1')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Salva nel Diario'));
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.widgetWithText(TextField, 'Testo della nota'),
+      'Promemoria',
+    );
+    await t.pump();
+    await t.tap(find.text('Salva nota'));
+    await t.pumpAndSettle();
+    final confirmation = find.text('Nota salvata nel diario personale.');
+    expect(confirmation, findsOneWidget);
+    t.view.viewInsets = const FakeViewPadding(bottom: 320);
+    await t.enterText(
+      find.byKey(const Key('workspace-composer')),
+      'Ciao @Emme, crea un documento di prova',
+    );
+    await t.pumpAndSettle();
+    expect(find.byTooltip('Prepara anteprima').hitTestable(), findsOneWidget);
+    await t.pump(const Duration(seconds: 4));
+    expect(confirmation, findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+  testWidgets(
+    'a custom assistant prepares a private document until explicit sharing',
+    (t) async {
+      final api = _DocumentApi()..settings['displayName'] = 'Luna';
+      addTearDown(api.close);
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 568);
+      addTearDown(t.view.reset);
+      await open(t, api);
+      final input = find.byKey(const Key('workspace-composer'));
+      await t.enterText(input, 'Ciao @Luna, crea');
+      await t.pump();
+      expect(
+        find.textContaining('saranno visibili al gruppo.'),
+        findsOneWidget,
+      );
+      await t.enterText(input, 'Ciao @Luna, crea un documento di prova');
+      await t.pump();
+      expect(find.textContaining('anteprima privata.'), findsOneWidget);
+      expect(find.textContaining('saranno visibili al gruppo.'), findsNothing);
+      expect(api.documents, isEmpty);
+      await t.tap(find.byTooltip('Prepara anteprima'));
+      await t.pumpAndSettle();
+      expect(
+        find.text('Salvato in Documenti personali · Solo tu'),
+        findsOneWidget,
+      );
+      expect(api.documents.single, {
+        'action': 'document',
+        'id': 'command-1',
+        'expectedActorId': api.actorId,
+        'kind': 'document',
+        'question': 'crea un documento di prova',
+      });
+      expect(api.copies, isEmpty);
+      expect(api.submissions, isEmpty);
+      final share = find.text('Condividi in Laboratorio');
+      await t.ensureVisible(share);
+      await t.tap(share);
+      await t.pumpAndSettle();
+      expect(api.copies.single['command'], {
+        'type': 'library.copy',
+        'sourceId': 'saved-file',
+        'destinationId': 'work',
+      });
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(input).controller!.text, isEmpty);
+      expect(api.submissions, isEmpty);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'retry the same document without publishing or overwriting another pending request',
+    (t) async {
+      final api = _DocumentApi()..losePreview = true;
+      addTearDown(api.close);
+      await open(t, api);
+      final input = find.byKey(const Key('workspace-composer'));
+      await t.enterText(input, 'Create a document');
+      await t.tap(find.text('Chiedi a Emme'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Prepara anteprima'));
+      await t.pumpAndSettle();
+      expect(api.documents, hasLength(1));
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(input).controller!.text, 'Create a document');
+      await t.enterText(input, 'Write a markdown file');
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Prepara anteprima'));
+      await t.pumpAndSettle();
+      expect(api.documents, hasLength(1));
+      expect(
+        find.textContaining('La nuova bozza resta in chat.'),
+        findsOneWidget,
+      );
+      await t.tap(find.text('Verifica e riprova'));
+      await t.pumpAndSettle();
+      expect(api.documents, hasLength(2));
+      expect(api.documents.last, api.documents.first);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(
+        t.widget<TextField>(input).controller!.text,
+        'Write a markdown file',
+      );
+      expect(api.submissions, isEmpty);
+      expect(api.copies, isEmpty);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'a namesake, group selection and a quote keep their intended destinations',
+    (t) async {
+      final api = _DocumentApi()
+        ..settings['displayName'] = 'Luna'
+        ..otherMembers.add({
+          'user_id': 'person',
+          'active': true,
+          'name': 'Luna Blu',
+        })
+        ..rows.add(_historyRow(1, 'Luna Blu', 'Dettagli sul lancio'));
+      addTearDown(api.close);
+      await open(t, api);
+      final input = find.byKey(const Key('workspace-composer'));
+      await t.enterText(input, '@Luna, crea un documento');
+      await t.pumpAndSettle();
+      expect(find.byTooltip('Prepara anteprima'), findsNothing);
+      await t.tap(find.byTooltip('Invia messaggio al gruppo'));
+      await t.pumpAndSettle();
+      expect(
+        api.submissions.single['command']['content'],
+        '@Luna, crea un documento',
+      );
+      await t.tap(find.byKey(const Key('workspace-target-group')));
+      await t.pumpAndSettle();
+      await t.enterText(input, '@Emme, crea un documento');
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Invia messaggio al gruppo'));
+      await t.pumpAndSettle();
+      expect(api.submissions.last['command']['type'], 'message.sendGroup');
+      await t.tap(find.byTooltip('Azioni sul messaggio di Luna Blu'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Chiedi a Luna').last);
+      await t.pumpAndSettle();
+      await t.enterText(input, 'crea un documento');
+      await t.pumpAndSettle();
+      expect(
+        find.textContaining('saranno visibili al gruppo.'),
+        findsOneWidget,
+      );
+      await t.tap(find.byKey(const Key('workspace-send')));
+      await t.pumpAndSettle();
+      expect(api.submissions.last['command']['quoteMessageId'], 'old1');
+      expect(api.documents, isEmpty);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
 
   for (final writable in [true, false]) {
     testWidgets(

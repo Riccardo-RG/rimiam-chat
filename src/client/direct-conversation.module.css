@@ -118,6 +118,8 @@
   overflow-wrap: anywhere;
 }
 .tools {
+  flex-wrap: wrap;
+  gap: 0.3rem;
   justify-content: space-between;
 }
 .compose > div textarea {

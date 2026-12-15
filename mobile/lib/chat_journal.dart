@@ -109,8 +109,36 @@ class ChatJournal extends ChangeNotifier {
                workspace,
              ]),
            ),
-       key =
-           'rimiam.${direct ? 'direct' : 'chat'}.v1.${sha256.convert(utf8.encode(jsonEncode([origin.origin, actor, workspace])))}';
+       key = _key(origin, actor, workspace, direct);
+
+  static String _key(Uri origin, String actor, String workspace, bool direct) =>
+      'rimiam.${direct ? 'direct' : 'chat'}.v1.${sha256.convert(utf8.encode(jsonEncode([origin.origin, actor, workspace])))}';
+
+  /// Home only needs presence. Never restore attachment keys or an unresolved
+  /// command into a second editor, and do not call a pending send a draft.
+  static Future<bool> hasSavedDraft({
+    required DraftVault vault,
+    required Uri origin,
+    required String actor,
+    required String workspace,
+    required bool direct,
+  }) async {
+    if (actor.isEmpty) return false;
+    try {
+      final raw = await vault.read(_key(origin, actor, workspace, direct));
+      if (raw == null) return false;
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      if (data['v'] != 1 || data['revision'] is! int) return false;
+      final pending = data['pending'];
+      if (pending != null && pending['draftRevision'] == data['revision'])
+        return false;
+      return (data['text'] as String).trim().isNotEmpty ||
+          (data['files'] as List?)?.isNotEmpty == true;
+    } catch (_) {
+      // The vault can be locked. Opening the conversation handles recovery.
+      return false;
+    }
+  }
 
   final DraftVault vault;
   final bool direct;
@@ -193,7 +221,8 @@ class ChatJournal extends ChangeNotifier {
             quoteId == null &&
             fileReference == null &&
             !askAssistant &&
-            files.isEmpty && importedLegacyId == null
+            files.isEmpty &&
+            importedLegacyId == null
         ? null
         : jsonEncode({
             'v': 1,
@@ -291,20 +320,35 @@ class ChatJournal extends ChangeNotifier {
   }
 
   bool get acceptsLegacyDraft =>
-      ready && !sending && !storageError && pending == null && text.isEmpty &&
-      files.isEmpty && quoteId == null && fileReference == null && !askAssistant &&
+      ready &&
+      !sending &&
+      !storageError &&
+      pending == null &&
+      text.isEmpty &&
+      files.isEmpty &&
+      quoteId == null &&
+      fileReference == null &&
+      !askAssistant &&
       !groupOnly;
 
   // The one vault write binds the recovered content to its old ID, including
   // after the user sends or clears it. Never create an outgoing operation here.
   Future<void> importLegacyDraft({
-    required String id, required String content, required List<StagedAttachment> attachments,
-    required bool Function() stillAllowed, String? quote, bool ask = false, bool humanQuote = false,
-    ({String sourceId,String filename})? source, Map<String,String> people = const {},
+    required String id,
+    required String content,
+    required List<StagedAttachment> attachments,
+    required bool Function() stillAllowed,
+    String? quote,
+    bool ask = false,
+    bool humanQuote = false,
+    ({String sourceId, String filename})? source,
+    Map<String, String> people = const {},
   }) async {
     if (!acceptsLegacyDraft || importedLegacyId == id || !stillAllowed()) {
       await _disposeFiles(attachments);
-      throw const FormatException('Il campo contiene già una bozza o il recupero è già avvenuto.');
+      throw const FormatException(
+        'Il campo contiene già una bozza o il recupero è già avvenuto.',
+      );
     }
     final previousImport = importedLegacyId;
     final revision = ++_revision;
@@ -320,14 +364,21 @@ class ChatJournal extends ChangeNotifier {
       await _persist();
     } catch (_) {
       if (_revision == revision) {
-        text = ''; importedLegacyId = previousImport; files = const [];
-        quoteId = null; askAssistant = false; quoteSource = false;
-        fileReference = null; mentions = const {};
+        text = '';
+        importedLegacyId = previousImport;
+        files = const [];
+        quoteId = null;
+        askAssistant = false;
+        quoteSource = false;
+        fileReference = null;
+        mentions = const {};
         _revision++;
         await _disposeFiles(attachments);
       }
       rethrow;
-    } finally { notifyListeners(); }
+    } finally {
+      notifyListeners();
+    }
   }
 
   Future<void> replaceFiles(List<StagedAttachment> next) async {
@@ -383,7 +434,10 @@ class ChatJournal extends ChangeNotifier {
     final previous = pending;
     final raw = text.trim();
     if (previous == null && askAssistant && raw.isEmpty) return;
-    final content = outgoingContent(raw, assistantAddressed: assistantAddressed);
+    final content = outgoingContent(
+      raw,
+      assistantAddressed: assistantAddressed,
+    );
     if (previous == null &&
         ((content.isEmpty && files.isEmpty) || content.length > 12000))
       return;

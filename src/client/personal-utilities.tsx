@@ -1,4 +1,5 @@
 "use client";
+import { MessageSearch } from "./message-search";
 import { localizedDate } from "../shared/i18n/date";
 import { useUiLanguage } from "./ui-language";
 import { DismissButton } from "./dismiss-button";
@@ -33,11 +34,8 @@ import {
   ConsultationSources,
 } from "./private-consultation";
 import type { ConsultationRef } from "../contracts/private-consultation";
-import {
-  GeneratedDocument,
-  generatedDocumentPrompt,
-  type DocumentRequest,
-} from "./generated-document";
+import { generatedDocumentPrompt } from "./document-request";
+import { GeneratedDocument, type DocumentRequest } from "./generated-document";
 import { ChatReminderLine } from "./chat-reminder-line";
 import { EmmeMessageMark } from "./brand-signature";
 import {
@@ -62,6 +60,7 @@ import { WorkspaceIcon } from "./workspace-icon";
 import type { DocumentExitGuard } from "./workspace-layer";
 import { WorkspaceTasks } from "./workspace-tasks";
 import { WorkspaceDiary } from "./workspace-diary";
+import type { DiarySourceMessage } from "../contracts/diary";
 import styles from "./personal-utilities.module.css";
 
 export type PersonalTab = "chat" | "documents" | "diary" | "reminders";
@@ -80,6 +79,7 @@ type Props = {
   onTab: (tab: PersonalTab) => void;
   onHome: () => void;
   navigate: (thread: string, tab: PersonalTab) => void;
+  openDiaryMessage: (source: DiarySourceMessage) => void;
   notifications?: ReactNode;
   guide?: ReactNode;
   navigationToggle: ReactNode;
@@ -261,6 +261,7 @@ export function PersonalUtilities({
   onTab,
   onHome,
   navigate,
+  openDiaryMessage,
   aiUnavailable,
   offline,
   assistantName,
@@ -619,9 +620,14 @@ export function PersonalUtilities({
         aria-labelledby={tab === "diary" ? undefined : "personal-heading"}
       >
         {tab !== "diary" && (
-          <h2 tabIndex={-1} id="personal-heading" ref={heading}>
-            {uiText(tabs[tab][0])}
-          </h2>
+          <div className={styles.chatHeading}>
+            <h2 tabIndex={-1} id="personal-heading" ref={heading}>
+              {uiText(tabs[tab][0])}
+            </h2>
+            {tab === "chat" && (
+              <MessageSearch key={workspace} messages={messages} />
+            )}
+          </div>
         )}
         {tab === "chat" && (
           <>
@@ -972,6 +978,7 @@ export function PersonalUtilities({
             actor={actor}
             sessionId={sessionId}
             workspace={archive}
+            openMessage={openDiaryMessage}
             personal
           />
         )}

@@ -55,7 +55,7 @@ test("workspace activity keeps tablet controls reachable and mobile conversation
   async function expectHeader() {
     await expect
       .poll(() => heading.evaluate((node) => node.clientWidth))
-      .toBeGreaterThan(44);
+      .toBeGreaterThan(160);
     for (const name of [
       "Attività di Emme",
       "Notifiche di questo spazio",
@@ -180,7 +180,8 @@ test("workspace activity keeps tablet controls reachable and mobile conversation
   await expect(trigger).toBeFocused();
   await expect(page.getByText(goal, { exact: true })).not.toBeVisible();
   await trigger.click();
-  await heading.click();
+  // The title now opens workspace management. Tap the empty header edge.
+  await header.click({ position: { x: 2, y: 2 } });
   await expect(popover).toBeHidden();
   await trigger.click();
   await page.keyboard.press("Escape");

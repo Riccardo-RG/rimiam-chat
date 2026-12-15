@@ -6,7 +6,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'agenda_commands.dart' show agendaLocalZone;
 import 'api.dart';
+import 'assistant_settings.dart';
+import 'assistant_settings_model.dart';
 import 'chat_journal.dart';
+import 'chat_mentions.dart';
+import 'chat_recipient.dart';
+import 'library_document_view.dart';
+import 'workspace_assistant_connection.dart';
 import 'workspace_governance.dart';
 
 class TopicConversationPage extends StatefulWidget {
@@ -34,6 +40,17 @@ class _TopicState extends State<TopicConversationPage>
     journalName: 'topic-chat-${widget.topicId}',
   );
   final editor = TextEditingController();
+  final focus = FocusNode();
+  var connection = const WorkspaceAssistantConnection(null);
+  var address = AssistantAddress('Emme');
+  List<MentionPerson> recipients = const [];
+  // Null follows typed addresses. An explicit Group always wins over a name.
+  bool? ask;
+  bool get addressed => address.matches(editor.text, recipients);
+  bool get asking => ask ?? addressed;
+  String? get documentPrompt => asking && group.journal.pending == null
+      ? address.documentPrompt(editor.text)
+      : null;
   List<GroupRecord> messages = [];
   GroupRecord? topic;
   int? older, through, draftVersion;
@@ -62,6 +79,7 @@ class _TopicState extends State<TopicConversationPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    focus.dispose();
     editor.dispose();
     super.dispose();
   }
@@ -85,6 +103,43 @@ class _TopicState extends State<TopicConversationPage>
     }
   }
 
+  Future<void> readConnection(int gen) async {
+    WorkspaceAssistantConnection next;
+    try {
+      final settings = await AssistantSettingsRepository(widget.api)
+          .read(widget.workspaceId);
+      next = WorkspaceAssistantConnection(settings);
+    } catch (_) {
+      next = const WorkspaceAssistantConnection(null, readFailed: true);
+    }
+    if (!current || generation != gen) return;
+    setState(() {
+      connection = next;
+      address = AssistantAddress(next.settings?.name ?? 'Emme');
+    });
+  }
+
+  Future<void> explainConnection() async {
+    if (!current || connection.loading || busy) return;
+    final gen = generation;
+    final action = await connection.explain(context, asking: asking);
+    if (!current || gen != generation) return;
+    if (action == AssistantSetupAction.group) selectRecipient(false);
+    if (action == AssistantSetupAction.settings) {
+      await Navigator.push<void>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => AssistantSettingsScreen(
+            api: widget.api,
+            workspaceId: widget.workspaceId,
+            workspaceName: group.snapshot['workspace']['name'] as String?,
+          ),
+        ),
+      );
+      if (current && generation == gen) await load();
+    }
+  }
+
   Future<void> load({bool previous = false}) async {
     final gen = ++generation;
     setState(() {
@@ -94,6 +149,14 @@ class _TopicState extends State<TopicConversationPage>
     try {
       await group.load();
       if (!current || gen != generation) return;
+      if (group.canWrite &&
+          (!previous ||
+              connection.loading ||
+              group.snapshot['workspace']['assistant_settings_revision'] !=
+                  connection.settings?.revision)) {
+        connection = const WorkspaceAssistantConnection(null);
+        unawaited(readConnection(gen));
+      }
       final view = await widget.api.get('${group.path}/attention?limit=30');
       if (!current || gen != generation) return;
       final nextTopic = groupRows(view['workstreams'])
@@ -124,10 +187,18 @@ class _TopicState extends State<TopicConversationPage>
       final stored = group.journal.draft;
       setState(() {
         topic = nextTopic;
+        recipients = [
+          for (final m in groupRows(group.snapshot['members']))
+            if (m['active'] == true &&
+                m['user_id'] != group.actor &&
+                m['name'] is String)
+              (id: m['user_id'] as String, name: m['name'] as String),
+        ];
         messages = merged;
         through = page['through'] as int;
         older = page['hasMore'] == true ? page['nextBefore'] as int : null;
         draftVersion = stored?['version'] as int?;
+        ask = stored?['ask'] as bool?;
         final text = stored?['text'] as String? ?? '';
         if (editor.text != text)
           editor.value = TextEditingValue(
@@ -151,19 +222,26 @@ class _TopicState extends State<TopicConversationPage>
     }
   }
 
-  Future<void> edit(String text, {bool renew = false}) async {
+  void selectRecipient(bool assistant) {
+    if (!current || busy || group.journal.pending != null) return;
+    unawaited(edit(editor.text, target: assistant));
+    focus.requestFocus();
+  }
+
+  Future<void> edit(String text, {bool renew = false, bool? target}) async {
     if (!current || group.journal.pending != null || topic == null) return;
     final gen = generation;
-    setState(
-      () => draftVersion = text.isEmpty
+    setState(() {
+      ask = target ?? (text.isEmpty ? null : ask);
+      draftVersion = text.isEmpty
           ? null
           : renew
           ? topic!['version'] as int
-          : draftVersion ?? topic!['version'] as int,
-    );
+          : draftVersion ?? topic!['version'] as int;
+    });
     group.journal.draft = text.isEmpty
         ? null
-        : {'text': text, 'version': draftVersion};
+        : {'text': text, 'version': draftVersion, if (ask != null) 'ask': ask};
     try {
       await group.journal.store();
     } catch (e) {
@@ -172,7 +250,7 @@ class _TopicState extends State<TopicConversationPage>
     }
   }
 
-  Future<void> submit({bool ask = false}) async {
+  Future<void> submit() async {
     if (!current || busy || !group.canWrite || topic == null) return;
     final pending = group.journal.pending, gen = generation;
     final text = editor.text.trim();
@@ -181,11 +259,13 @@ class _TopicState extends State<TopicConversationPage>
             text.isEmpty ||
             draftVersion != topic!['version']))
       return;
-    final addressed =
-        ask && !RegExp(r'^@Emme\b', caseSensitive: false).hasMatch(text)
-        ? '@Emme $text'
-        : text;
-    if (pending == null && addressed.length > 12000) {
+    if (pending == null && asking && !connection.ready) {
+      await explainConnection();
+      return;
+    }
+    final prompt = documentPrompt;
+    final content = asking && !addressed ? '@Emme $text' : text;
+    if (pending == null && content.length > 12000) {
       setState(() => error = 'Il messaggio supera i 12.000 caratteri.');
       return;
     }
@@ -194,11 +274,29 @@ class _TopicState extends State<TopicConversationPage>
       error = null;
     });
     try {
+      if (prompt != null) {
+        focus.unfocus();
+        final generated = await prepareChatDocument(
+          context,
+          api: widget.api,
+          vault: widget.vault,
+          workspace: widget.workspaceId,
+          question: prompt,
+        );
+        if (generated &&
+            current &&
+            gen == generation &&
+            editor.text.trim() == text) {
+          editor.clear();
+          await edit('');
+        }
+        return;
+      }
       final command =
           pending?['command'] as GroupRecord? ??
           {
-            'type': 'message.send',
-            'content': addressed,
+            'type': ask == false ? 'message.sendGroup' : 'message.send',
+            'content': content,
             'workstreamFocus': {
               'workstreamId': widget.topicId,
               'version': draftVersion,
@@ -210,6 +308,7 @@ class _TopicState extends State<TopicConversationPage>
       if (current && gen == generation) {
         editor.clear();
         draftVersion = null;
+        ask = null;
         await load();
       }
     } catch (e) {
@@ -225,6 +324,12 @@ class _TopicState extends State<TopicConversationPage>
   Widget build(BuildContext context) {
     final pending = group.journal.pending != null;
     final stale = draftVersion != null && draftVersion != topic?['version'];
+    final visibleHeight =
+        MediaQuery.sizeOf(context).height -
+        MediaQuery.viewInsetsOf(context).bottom -
+        MediaQuery.paddingOf(context).vertical;
+    final short = visibleHeight < 320;
+    final privateDocument = documentPrompt != null;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -243,18 +348,18 @@ class _TopicState extends State<TopicConversationPage>
         child: Column(
           children: [
             if (busy) const LinearProgressIndicator(),
-            if (error != null)
-              ListTile(
-                title: Text(uiText(context, error!)),
-                trailing: TextButton(
-                  onPressed: busy ? null : load,
-                  child: Text(uiText(context, 'Ricarica')),
-                ),
-              ),
             Expanded(
               child: ListView(
                 padding: const EdgeInsets.all(12),
                 children: [
+                  if (error != null)
+                    ListTile(
+                      title: Text(uiText(context, error!)),
+                      trailing: TextButton(
+                        onPressed: busy ? null : load,
+                        child: Text(uiText(context, 'Ricarica')),
+                      ),
+                    ),
                   if (current && older != null)
                     TextButton(
                       onPressed: busy ? null : () => load(previous: true),
@@ -293,69 +398,97 @@ class _TopicState extends State<TopicConversationPage>
                 (topic!['state'] == 'active' ||
                     pending ||
                     editor.text.isNotEmpty))
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: editor,
-                      readOnly: busy || pending || topic!['state'] != 'active',
-                      onChanged: edit,
-                      maxLength: 12000,
-                      maxLines: 2,
-                      minLines: 1,
-                      decoration: InputDecoration(
-                        labelText: uiText(context, 'Scrivi nell’argomento'),
-                        counterText: '',
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: (visibleHeight - kToolbarHeight - 10)
+                      .clamp(0, 320)
+                      .toDouble(),
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (!pending && (asking || addressed))
+                        ChatRecipientNotice(
+                          name: connection.settings?.name ?? 'Emme',
+                          groupOnly: ask == false,
+                          privateDocument: privateDocument,
+                        ),
+                      TextField(
+                        controller: editor,
+                        focusNode: focus,
+                        readOnly:
+                            busy || pending || topic!['state'] != 'active',
+                        onChanged: edit,
+                        maxLength: 12000,
+                        maxLines: short ? 1 : 2,
+                        minLines: 1,
+                        decoration: InputDecoration(
+                          labelText: uiText(context, 'Scrivi nell’argomento'),
+                          counterText: '',
+                        ),
                       ),
-                    ),
-                    if (stale && !pending && topic!['state'] == 'active')
-                      TextButton(
-                        onPressed: busy
-                            ? null
-                            : () => edit(editor.text, renew: true),
-                        child: Text(
+                      if (stale && !pending && topic!['state'] == 'active')
+                        TextButton(
+                          onPressed: busy
+                              ? null
+                              : () => edit(editor.text, renew: true),
+                          child: Text(
+                            uiText(
+                              context,
+                              'Usa la versione {0} dell’argomento',
+                              [topic!['version']],
+                            ),
+                          ),
+                        ),
+                      if (pending)
+                        TextButton(
+                          onPressed: busy ? null : submit,
+                          child: Text(uiText(context, 'Verifica invio')),
+                        )
+                      else if (topic!['state'] == 'active')
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ChatRecipientPicker(
+                                connection: connection,
+                                asking: asking,
+                                enabled: !busy,
+                                select: selectRecipient,
+                                explainConnection: explainConnection,
+                              ),
+                            ),
+                            if (privateDocument)
+                              IconButton.filled(
+                                tooltip: uiText(context, 'Prepara anteprima'),
+                                icon: const Icon(Icons.description_outlined),
+                                onPressed: busy || stale || connection.loading
+                                    ? null
+                                    : submit,
+                              )
+                            else
+                              FilledButton(
+                                onPressed:
+                                    busy ||
+                                        stale ||
+                                        editor.text.trim().isEmpty ||
+                                        (asking && connection.loading)
+                                    ? null
+                                    : submit,
+                                child: Text(uiText(context, 'Invia')),
+                              ),
+                          ],
+                        )
+                      else
+                        Text(
                           uiText(
                             context,
-                            'Usa la versione {0} dell’argomento',
-                            [topic!['version']],
+                            'Questo argomento è chiuso. La tua bozza resta sul dispositivo.',
                           ),
                         ),
-                      ),
-                    if (pending)
-                      TextButton(
-                        onPressed: busy ? null : submit,
-                        child: Text(uiText(context, 'Verifica invio')),
-                      )
-                    else if (topic!['state'] == 'active')
-                      Wrap(
-                        alignment: WrapAlignment.end,
-                        children: [
-                          TextButton(
-                            onPressed:
-                                busy || stale || editor.text.trim().isEmpty
-                                ? null
-                                : () => submit(ask: true),
-                            child: Text(uiText(context, 'Chiedi a Emme')),
-                          ),
-                          FilledButton(
-                            onPressed:
-                                busy || stale || editor.text.trim().isEmpty
-                                ? null
-                                : submit,
-                            child: Text(uiText(context, 'Invia')),
-                          ),
-                        ],
-                      )
-                    else
-                      Text(
-                        uiText(
-                          context,
-                          'Questo argomento è chiuso. La tua bozza resta sul dispositivo.',
-                        ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
           ],

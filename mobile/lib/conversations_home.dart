@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
 import 'account_guide.dart';
+import 'chat_journal.dart';
 import 'journey.dart';
+import 'message_search.dart' show foldChatSearch;
 import 'incoming_invitations.dart';
 import 'file_library.dart';
 import 'assistant_settings.dart';
@@ -49,12 +51,14 @@ class ConversationsHome extends StatefulWidget {
     required this.createSpace,
     required this.enterSpace,
     required this.agenda,
+    this.vault = const DeviceDraftVault(),
   });
   final RimiamApi api;
   final Future<void> Function(Conversation room, String? messageId) open;
   final Future<void> Function() contacts, personal, logout, createSpace;
   final Future<void> Function(String id, String name) enterSpace;
   final Widget agenda;
+  final DraftVault vault;
   @override
   State<ConversationsHome> createState() => _ConversationsHomeState();
 }
@@ -75,6 +79,21 @@ class _ConversationsHomeState extends State<ConversationsHome>
   List<ReceivedInvite> _invites = [];
   Map<String, dynamic> _spacePhotos = {};
   _ConversationFilter _filter = _ConversationFilter.all;
+  String? _query;
+  int _draftRevision = 0;
+  List<Conversation>? _ordered;
+
+  List<Conversation> get _entries =>
+      _ordered ??= [..._spaces, ..._direct]
+        ..sort((a, b) {
+          if (a.at != b.at) {
+            if (a.at == null) return 1;
+            if (b.at == null) return -1;
+            final date = b.at!.compareTo(a.at!);
+            if (date != 0) return date;
+          }
+          return a.id.compareTo(b.id);
+        });
 
   Future<void> _refreshPhotos() async {
     final actor = widget.api.actorId;
@@ -111,7 +130,7 @@ class _ConversationsHomeState extends State<ConversationsHome>
 
   @override
   void didPopNext() {
-    if (_foreground && mounted) unawaited(_refresh());
+    if (_foreground && mounted) unawaited(_refreshDraftsAndHome());
   }
 
   @override
@@ -131,7 +150,7 @@ class _ConversationsHomeState extends State<ConversationsHome>
     if (!_foreground && _readyResearch != null)
       setState(() => _readyResearch = null);
     if (_foreground && ModalRoute.of(context)?.isCurrent == true)
-      unawaited(_refresh());
+      unawaited(_refreshDraftsAndHome());
   }
 
   @override
@@ -154,6 +173,7 @@ class _ConversationsHomeState extends State<ConversationsHome>
       ];
       if (!mounted || !_foreground || actor != widget.api.actorId) return;
       setState(() {
+        _ordered = null;
         if (direct) {
           _direct = entries;
           _directIssue = null;
@@ -165,6 +185,7 @@ class _ConversationsHomeState extends State<ConversationsHome>
     } catch (_) {
       if (!mounted || !_foreground || actor != widget.api.actorId) return;
       setState(() {
+        _ordered = null;
         if (direct) {
           _direct = [];
           _directIssue = 'Chat private temporaneamente non disponibili.';
@@ -230,6 +251,11 @@ class _ConversationsHomeState extends State<ConversationsHome>
       if (mounted && widget.api.actorId == actor)
         setState(() => _readyResearch = null);
     }
+  }
+
+  Future<void> _refreshDraftsAndHome() {
+    setState(() => _draftRevision++);
+    return _refresh();
   }
 
   Future<void> _refresh() => _reading ??=
@@ -336,7 +362,7 @@ class _ConversationsHomeState extends State<ConversationsHome>
 
   Future<void> _visit(Future<void> Function() action) async {
     await action();
-    if (mounted) await _refresh();
+    if (mounted) await _refreshDraftsAndHome();
   }
 
   Future<void> _newConversation() async {
@@ -372,27 +398,20 @@ class _ConversationsHomeState extends State<ConversationsHome>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final entries = [..._spaces, ..._direct]
-      ..sort((a, b) {
-        if (a.at != b.at) {
-          if (a.at == null) return 1;
-          if (b.at == null) return -1;
-          final date = b.at!.compareTo(a.at!);
-          if (date != 0) return date;
-        }
-        return a.id.compareTo(b.id);
-      });
-    final visible = entries.where(
-      (room) => switch (_filter) {
-        _ConversationFilter.all => true,
-        _ConversationFilter.unread => room.unread > 0,
-        _ConversationFilter.mentions => room.mentions > 0,
-      },
-    );
+    final entries = _entries;
+    final query = foldChatSearch(_query?.trim() ?? '');
     final now = DateTime.now();
     final yesterday = DateTime(now.year, now.month, now.day - 1);
     final grouped = <DateTime?, List<Conversation>>{};
-    for (final room in visible) {
+    var unread = 0, mentions = 0;
+    for (final room in entries) {
+      if (query.isNotEmpty && !foldChatSearch(room.name).contains(query))
+        continue;
+      if (room.unread > 0) unread++;
+      if (room.mentions > 0) mentions++;
+      if (_filter == _ConversationFilter.unread && room.unread == 0) continue;
+      if (_filter == _ConversationFilter.mentions && room.mentions == 0)
+        continue;
       final at = room.at;
       final day = at == null ? null : DateUtils.dateOnly(at);
       grouped.putIfAbsent(day, () => []).add(room);
@@ -445,7 +464,7 @@ class _ConversationsHomeState extends State<ConversationsHome>
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
             child: RefreshIndicator(
-              onRefresh: _refresh,
+              onRefresh: _refreshDraftsAndHome,
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -456,27 +475,55 @@ class _ConversationsHomeState extends State<ConversationsHome>
                       api: widget.api,
                       start: _guide,
                     ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            uiText(context, 'I tuoi spazi'),
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -.7,
+                  if (_query != null)
+                    TextField(
+                      autofocus: true,
+                      textInputAction: TextInputAction.search,
+                      enableSuggestions: false,
+                      autocorrect: false,
+                      onChanged: (value) => setState(() => _query = value),
+                      decoration: InputDecoration(
+                        hintText: uiText(context, 'Cerca persone e spazi'),
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: IconButton(
+                          tooltip: uiText(context, 'Chiudi la ricerca'),
+                          onPressed: () => setState(() => _query = null),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ),
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              uiText(context, 'I tuoi spazi'),
+                              style:
+                                  (MediaQuery.sizeOf(context).width < 360
+                                          ? theme.textTheme.titleLarge
+                                          : theme.textTheme.headlineSmall)
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -.7,
+                                      ),
                             ),
                           ),
                         ),
-                      ),
-                      FilledButton.icon(
-                        onPressed: _newConversation,
-                        icon: const Icon(Icons.add, size: 18),
-                        label: Text(uiText(context, 'Nuovo')),
-                      ),
-                    ],
-                  ),
+                        if (entries.isNotEmpty)
+                          IconButton(
+                            tooltip: uiText(context, 'Cerca persone e spazi'),
+                            icon: const Icon(Icons.search),
+                            onPressed: () => setState(() => _query = ''),
+                          ),
+                        FilledButton.icon(
+                          onPressed: _newConversation,
+                          icon: const Icon(Icons.add, size: 18),
+                          label: Text(uiText(context, 'Nuovo')),
+                        ),
+                      ],
+                    ),
                   const SizedBox(height: 8),
                   if (_first)
                     StudioLoading(
@@ -539,11 +586,11 @@ class _ConversationsHomeState extends State<ConversationsHome>
                                 [
                                   uiText(context, item.label),
                                   if (item == _ConversationFilter.unread &&
-                                      entries.any((r) => r.unread > 0))
-                                    entries.where((r) => r.unread > 0).length,
+                                      unread > 0)
+                                    unread,
                                   if (item == _ConversationFilter.mentions &&
-                                      entries.any((r) => r.mentions > 0))
-                                    entries.where((r) => r.mentions > 0).length,
+                                      mentions > 0)
+                                    mentions,
                                 ].join('  '),
                               ),
                               selected: _filter == item,
@@ -555,15 +602,23 @@ class _ConversationsHomeState extends State<ConversationsHome>
                   if (!_first && grouped.isEmpty && issue.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 18),
-                      child: Text(
-                        uiText(context, switch (_filter) {
-                          _ConversationFilter.all =>
-                            'Ancora nessuna conversazione.',
-                          _ConversationFilter.unread =>
-                            'Nessun messaggio da leggere.',
-                          _ConversationFilter.mentions =>
-                            'Nessuna menzione da leggere.',
-                        }),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          uiText(
+                            context,
+                            query.isNotEmpty
+                                ? 'Nessuna conversazione trovata.'
+                                : switch (_filter) {
+                                    _ConversationFilter.all =>
+                                      'Ancora nessuna conversazione.',
+                                    _ConversationFilter.unread =>
+                                      'Nessun messaggio da leggere.',
+                                    _ConversationFilter.mentions =>
+                                      'Nessuna menzione da leggere.',
+                                  },
+                          ),
+                        ),
                       ),
                     ),
                   for (final day in grouped.entries) ...[
@@ -759,6 +814,25 @@ class _ConversationsHomeState extends State<ConversationsHome>
             TimeOfDay.fromDateTime(room.at!).format(context),
             style: theme.textTheme.labelSmall?.copyWith(color: summaryColor),
           );
+    final snippet = Text(
+      preview,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodyMedium?.copyWith(color: summaryColor),
+    );
+    final draft = _DraftLabel(
+      key: ValueKey((
+        widget.api.origin,
+        widget.api.actorId,
+        room.direct,
+        room.id,
+        _draftRevision,
+      )),
+      origin: widget.api.origin,
+      actor: widget.api.actorId,
+      room: room,
+      vault: widget.vault,
+    );
     return DecoratedBox(
       key: ValueKey((room.direct, room.id)),
       decoration: BoxDecoration(
@@ -805,21 +879,20 @@ class _ConversationsHomeState extends State<ConversationsHome>
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [name, ...details],
                     ),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            preview,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: summaryColor,
-                            ),
-                          ),
-                        ),
-                        if (time != null) ...[const SizedBox(width: 8), time],
-                      ],
-                    ),
+                    if (MediaQuery.textScalerOf(context).scale(14) > 16) ...[
+                      snippet,
+                      Wrap(
+                        spacing: 8,
+                        children: [if (time != null) time, draft],
+                      ),
+                    ] else
+                      Row(
+                        children: [
+                          Expanded(child: snippet),
+                          draft,
+                          if (time != null) ...[const SizedBox(width: 8), time],
+                        ],
+                      ),
                     if (room.firstRequest != null)
                       TextButton(
                         onPressed: () =>
@@ -837,4 +910,50 @@ class _ConversationsHomeState extends State<ConversationsHome>
       ),
     );
   }
+}
+
+/// Read only visible rooms. Filters and background polls shouldn't unlock
+/// the same journal again. Refresh on return to Home or a manual refresh.
+class _DraftLabel extends StatefulWidget {
+  const _DraftLabel({
+    required super.key,
+    required this.origin,
+    required this.actor,
+    required this.room,
+    required this.vault,
+  });
+  final Uri origin;
+  final String actor;
+  final Conversation room;
+  final DraftVault vault;
+
+  @override
+  State<_DraftLabel> createState() => _DraftLabelState();
+}
+
+class _DraftLabelState extends State<_DraftLabel> {
+  late final _present = ChatJournal.hasSavedDraft(
+    vault: widget.vault,
+    origin: widget.origin,
+    actor: widget.actor,
+    workspace: widget.room.id,
+    direct: widget.room.direct,
+  );
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<bool>(
+    future: _present,
+    builder: (context, snapshot) => snapshot.data == true
+        ? Padding(
+            padding: const EdgeInsets.only(left: 6),
+            child: Text(
+              uiText(context, 'Bozza'),
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+          )
+        : const SizedBox.shrink(),
+  );
 }

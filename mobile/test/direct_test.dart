@@ -192,6 +192,87 @@ void main() {
   }
 
   testWidgets(
+    'direct search remains open above the keyboard, refreshes withdrawals and jumps without losing the draft',
+    (t) async {
+      final api = _Api();
+      addTearDown(api.close);
+      addTearDown(t.view.reset);
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(390, 844);
+      for (var i = 0; i < 50; i++) {
+        api.rows.add(api.message(i));
+      }
+      api.unread.add(_Api.messageId(2));
+      await open(t, api, _Vault());
+      final composer = find.byKey(const Key('direct-composer'));
+      await t.enterText(composer, 'Bozza privata');
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Cerca nella chat'));
+      await t.pumpAndSettle();
+      t.view.viewInsets = const FakeViewPadding(bottom: 310);
+      await t.pumpAndSettle();
+      final search = find.widgetWithText(TextField, 'Testo o autore');
+      expect(search, findsOneWidget);
+      await t.enterText(search, 'Revisione 2');
+      await t.pumpAndSettle();
+      final result = find.widgetWithText(ListTile, 'Revisione 29');
+      expect(result, findsOneWidget);
+      api.rows[29] = {...api.rows[29], 'deleted': true, 'text': ''};
+      api.rows.add(api.message(50));
+      api.unread.add(_Api.messageId(50));
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+      expect(search, findsOneWidget);
+      expect(result, findsNothing);
+      expect(api.unread, containsAll([_Api.messageId(2), _Api.messageId(50)]));
+      t.view.physicalSize = const Size(640, 320);
+      t.view.viewInsets = const FakeViewPadding(bottom: 130);
+      await t.pumpAndSettle();
+      expect(search, findsOneWidget);
+      expect(t.getRect(search).bottom, lessThanOrEqualTo(190));
+      await t.enterText(search, 'Revisione 1');
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(ListTile, 'Revisione 19'));
+      t.view.resetViewInsets();
+      await t.pumpAndSettle();
+      expect(search, findsNothing);
+      expect(find.text('Revisione 19').hitTestable(), findsOneWidget);
+      expect(t.widget<TextField>(composer).controller!.text, 'Bozza privata');
+      expect(api.unread, contains(_Api.messageId(2)));
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
+    'direct search closes and clears results if access changes while open',
+    (t) async {
+      final api = _Api();
+      addTearDown(api.close);
+      api.rows.add(api.message(1));
+      await open(t, api, _Vault());
+      await t.tap(find.byTooltip('Cerca nella chat'));
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.widgetWithText(TextField, 'Testo o autore'),
+        'Matteo',
+      );
+      await t.pumpAndSettle();
+      expect(find.widgetWithText(ListTile, 'Revisione 1'), findsOneWidget);
+      api.wrongActor = true;
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+      expect(
+        find.text('Conversazione privata non disponibile.'),
+        findsOneWidget,
+      );
+      expect(find.text('Testo o autore'), findsNothing);
+      expect(find.text('Revisione 1'), findsNothing);
+      expect(find.byTooltip('Cerca nella chat'), findsNothing);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
     'direct deletion identifies the peer, supports cancelling and leaves a quoted tombstone',
     (t) async {
       final api = _Api();

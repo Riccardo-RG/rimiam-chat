@@ -263,6 +263,8 @@
   "Grafite": "Graphite",
   "Gruppo": "Group",
   "Il documento si aprirà in anteprima privata. Potrai condividerlo dopo.": "The document will open in a private preview. You can share it afterwards.",
+  "Verifica prima la richiesta precedente. La nuova bozza resta in chat.": "Check the previous request first. Your new draft stays in the chat.",
+  "Scrivi una richiesta entro 2.000 caratteri.": "Keep your request within 2,000 characters.",
   "Il messaggio va al gruppo senza chiamare {0}.": "This message goes to the group without calling {0}.",
   "Invio al gruppo": "Send to group",
   "Per coinvolgere l’assistente, scegli «Chiedi a {0}» prima di inviare.": "To bring in the assistant, choose “Ask {0}” before sending.",

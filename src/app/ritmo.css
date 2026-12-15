@@ -72,7 +72,7 @@
 :root:is([data-accent="ocean"], [data-accent="forest"], [data-accent="plum"])
   :is(
     .rail-link[aria-current] .nav-icon,
-    .workspace-tabs button[aria-current="page"]
+    .workspace-tabs nav > button[aria-current="page"]
   ) {
   color: var(--accent);
 }
@@ -433,11 +433,11 @@ button[data-action="secondary"]:enabled:active {
   font-weight: 600;
 }
 .rail-link[aria-current],
-.workspace-tabs button[aria-current="page"] {
+.workspace-tabs nav > button[aria-current="page"] {
   position: relative;
 }
 .rail-link[aria-current]::before,
-.workspace-tabs button[aria-current="page"]::before {
+.workspace-tabs nav > button[aria-current="page"]::before {
   position: absolute;
   content: "";
   inset-inline-start: 2px;
@@ -3038,10 +3038,14 @@ body {
   margin-inline-start: auto;
 }
 .workspace-tabs,
+.workspace-tabs nav,
 .workspace-member-count,
 .workspace-member-stack {
   display: flex;
   align-items: center;
+}
+.workspace-tabs nav {
+  gap: inherit;
 }
 .workspace-tabs {
   flex: none;
@@ -3049,7 +3053,7 @@ body {
   border-inline-start: 1px solid var(--line);
   padding-inline-start: clamp(10px, 1.6vw, 23px);
 }
-.workspace-tabs button {
+.workspace-tabs nav > button {
   padding: 0 11px;
   min-height: 31px;
   background: transparent;
@@ -3059,13 +3063,13 @@ body {
   box-shadow: none;
   font: 520 var(--type-caption)/1.3 var(--display);
 }
-.workspace-tabs button[aria-current="page"] {
+.workspace-tabs nav > button[aria-current="page"] {
   background: color-mix(in srgb, var(--navigation-ink) 10%, var(--paper));
   color: var(--navigation-ink);
   font-weight: 610;
 }
 @media (hover: hover) {
-  .workspace-tabs button:hover {
+  .workspace-tabs nav > button:hover {
     color: var(--ink);
   }
 }
@@ -3149,17 +3153,17 @@ body {
 .workspace-invite:not([data-dismissed]):has(:focus-visible) [role="tooltip"] {
   visibility: visible;
 }
-/* A tablet with its rail open needs a second row only when work is active. */
+/* Keep the title readable with the rail open, even before activity appears. */
 @media (min-width: 761px) and (max-width: 1050px) {
   .app-shell:not([data-rail-collapsed])
-    .workspace[data-view="conversation"]
-    > .workspace-header:has([data-work-signal]) {
+    .workspace[data-view="conversation"]:not([data-short-composer])
+    > .workspace-header {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     row-gap: 0;
   }
   .app-shell:not([data-rail-collapsed])
-    .workspace-header:has([data-work-signal])
+    .workspace-header
     .workspace-header-tools {
     grid-column: 1 / -1;
     grid-row: 2;
@@ -3167,14 +3171,12 @@ body {
     align-items: center;
     gap: 8px;
   }
-  .app-shell:not([data-rail-collapsed])
-    .workspace-header:has([data-work-signal])
-    .workspace-tabs {
+  .app-shell:not([data-rail-collapsed]) .workspace-header .workspace-tabs {
     border: 0;
     padding-inline-start: 0;
   }
   .app-shell:not([data-rail-collapsed])
-    .workspace-header:has([data-work-signal])
+    .workspace-header
     .workspace-header-actions {
     grid-column: 2;
     grid-row: 1;
@@ -3221,7 +3223,7 @@ body {
     padding: 0;
     border: 0;
   }
-  .workspace-tabs button {
+  .workspace-tabs nav > button {
     position: relative;
     min-height: 44px;
     font-size: var(--type-caption);
@@ -3386,10 +3388,58 @@ body {
     text-underline-offset: 0.24em;
   }
 }
+.workspace-header h1 .space-settings-link {
+  display: flex;
+  align-items: center;
+  text-align: start;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0;
+  gap: 0.35rem;
+  color: inherit;
+  background: transparent;
+  border: none;
+  border-radius: 0.4rem;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.space-settings-link > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.space-settings-link .nav-icon {
+  flex: none;
+  color: var(--muted);
+  width: 0.72em;
+  height: 0.72em;
+  transform: rotate(90deg);
+}
+@media (max-width: 440px) {
+  .space-settings-link > span {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .workspace-tabs nav > button {
+    padding-inline: 6px;
+  }
+}
+.space-exit-actions strong {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  font-weight: 580;
+}
+.space-exit-actions button {
+  min-height: 44px;
+  padding-inline: 0.5rem;
+}
 .space-exit-actions {
   display: flex;
   gap: 0.5rem;
   flex-wrap: wrap;
   padding-block: 0.65rem;
-  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }

@@ -1,16 +1,19 @@
 "use client";
 
+import { useRef, useState } from "react";
 import type { ConversationDirectoryEntry } from "@/contracts/conversation-reading";
 import type { DirectEntry } from "@/contracts/direct-chat";
 import type { PhotoDirectory } from "@/contracts/identity-photos";
 import {
   chatClock,
+  foldChatSearch,
   initials,
   mobileDayLabel,
 } from "@/shared/conversation-presentation";
 import { IdentityImage, photoUrl } from "./identity-photos";
 import { useUiLanguage } from "./ui-language";
 import { WorkspaceIcon } from "./workspace-icon";
+import { useConversationDrafts } from "./conversation-drafts";
 import styles from "./conversation-directory.module.css";
 
 type SpaceEntry = Pick<ConversationDirectoryEntry, "id" | "name"> &
@@ -20,6 +23,8 @@ type Entry =
 export type DirectoryFilter = "all" | "unread" | "mentions";
 
 export function ConversationDirectory({
+  actor,
+  session,
   rooms,
   photos,
   assistantLabels,
@@ -31,6 +36,8 @@ export function ConversationDirectory({
   pendingInvite,
   error,
 }: {
+  actor: string;
+  session: string;
   rooms: Entry[];
   photos: PhotoDirectory["rooms"] | undefined;
   assistantLabels: ReadonlyMap<string, string>;
@@ -43,11 +50,20 @@ export function ConversationDirectory({
   error: string;
 }) {
   const { t, locale } = useUiLanguage();
+  const drafts = useConversationDrafts(rooms, actor, session);
+  const [query, setQuery] = useState<string | null>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const term = foldChatSearch(query?.trim() ?? "");
+  function closeSearch() {
+    setQuery(null);
+    toggle.current?.focus({ preventScroll: true });
+  }
   const today = new Date(),
     yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
   const groups = new Map<string, Entry[]>();
   for (const room of rooms) {
+    if (term && !foldChatSearch(room.name).includes(term)) continue;
     if (filter === "unread" && !room.unreadCount) continue;
     if (
       filter === "mentions" &&
@@ -96,13 +112,52 @@ export function ConversationDirectory({
               </button>
             ))}
           </div>
-          <span className={styles.today}>
-            {today.toLocaleDateString(locale, {
-              weekday: "long",
-              day: "numeric",
-              month: "long",
-            })}
-          </span>
+          {query === null ? (
+            <span className={styles.today}>
+              {today.toLocaleDateString(locale, {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+              })}
+            </span>
+          ) : (
+            <input
+              className={styles.search}
+              type="search"
+              autoFocus
+              autoComplete="off"
+              aria-label={t("Cerca persone e spazi")}
+              placeholder={t("Cerca persone e spazi")}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  closeSearch();
+                }
+              }}
+            />
+          )}
+          <button
+            ref={toggle}
+            className={styles.toggle}
+            type="button"
+            aria-expanded={query !== null}
+            aria-label={
+              query === null
+                ? t("Cerca persone e spazi")
+                : t("Chiudi la ricerca")
+            }
+            title={
+              query === null
+                ? t("Cerca persone e spazi")
+                : t("Chiudi la ricerca")
+            }
+            onClick={() => (query === null ? setQuery("") : closeSearch())}
+          >
+            <WorkspaceIcon name={query === null ? "search" : "close"} />
+          </button>
         </div>
       )}
       {error && (
@@ -121,6 +176,7 @@ export function ConversationDirectory({
                 ? t("Messaggio eliminato")
                 : room.preview;
               const custom = direct ? undefined : assistantLabels.get(room.id);
+              const draft = drafts.has(room.kind + ":" + room.id);
               const unread = room.unreadCount ?? 0;
               const photo =
                 direct && room.photoVersion
@@ -130,13 +186,14 @@ export function ConversationDirectory({
                 room.name,
                 direct ? t("Chat privata") : t("Spazio"),
                 unread ? t("{0} messaggi non letti", unread) : "",
+                draft ? t("Bozza") : "",
                 preview,
               ]
                 .filter(Boolean)
                 .join(" · ");
               return (
                 <li
-                  key={room.id}
+                  key={room.kind + ":" + room.id}
                   className={styles.row}
                   data-unread={unread > 0 || undefined}
                   data-mentioned={
@@ -217,6 +274,7 @@ export function ConversationDirectory({
                         {chatClock(room.lastActivityAt, locale)}
                       </time>
                     )}
+                  {draft && <span className={styles.draft}>{t("Bozza")}</span>}
                   {(preview || custom) && (
                     <div className={styles.snippet}>
                       {preview && <span>{preview}</span>}
@@ -244,13 +302,15 @@ export function ConversationDirectory({
       ))}
       {groups.size === 0 && (rooms.length > 0 || !pendingInvite) ? (
         <p className={styles.empty} role="status">
-          {!rooms.length
-            ? t(
-                "Non hai ancora spazi. Per entrare in quello di un’altra persona, apri il suo invito.",
-              )
-            : filter === "mentions"
-              ? t("Nessuna menzione da leggere.")
-              : t("Nessun messaggio da leggere.")}
+          {term
+            ? t("Nessuna conversazione trovata.")
+            : !rooms.length
+              ? t(
+                  "Non hai ancora spazi. Per entrare in quello di un’altra persona, apri il suo invito.",
+                )
+              : filter === "mentions"
+                ? t("Nessuna menzione da leggere.")
+                : t("Nessun messaggio da leggere.")}
         </p>
       ) : null}
     </section>
