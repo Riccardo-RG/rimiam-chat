@@ -93,6 +93,7 @@ Default loop: `ChatGPT/product reasoning → concise delta to Codex → implemen
 
 ## Decision discipline
 
+- Use a descriptive branch name with a prefix such as `feat/`, `fix/` or `chore/`. Omit assistant names from branch prefixes.
 - Inspect the repository and read relevant documentation before substantial changes. Preserve unrelated files and existing user changes.
 - Make the smallest coherent change that delivers the requested outcome.
 - Make reasonable, reversible decisions independently. Surface difficult-to-reverse decisions for review. Avoid decision records for routine reversible choices; retain operational instructions, material rationale and known limitations needed to maintain or recover the system.
