@@ -277,7 +277,9 @@
 }
 .methodList {
   margin: 0 0 18px;
-  padding: 0;
+  padding: 0 1rem;
+  background: var(--soft);
+  border-radius: 0.9rem;
   list-style: none;
 }
 .methodList li {
@@ -286,10 +288,14 @@
   gap: 0.75rem;
   align-items: center;
   padding: 14px 0;
+}
+.methodList li + li {
   border-block-start: 1px solid var(--line);
 }
-.methodList li:last-child {
-  border-block-end: 1px solid var(--line);
+.recoveryContent:has(.methodList) h1 {
+  font: 650 clamp(1.8rem, 5vw, 2.25rem)/1.15 var(--display);
+  letter-spacing: -0.04em;
+  text-wrap: balance;
 }
 .methodList small {
   display: block;
@@ -299,6 +305,16 @@
 .methodList button {
   margin: 0;
   min-height: 44px;
+  border-radius: 0.7rem;
+}
+@media (max-width: 26rem) {
+  .methodList button {
+    grid-column: 2 / -1;
+    justify-self: start;
+  }
+  .methodList li {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
 }
 .methodList [role="alert"] {
   grid-column: 2 / -1;

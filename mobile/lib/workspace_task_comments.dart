@@ -1,4 +1,5 @@
 import 'ui_language.dart';
+import 'studio_theme.dart';
 
 import 'dart:async';
 
@@ -107,76 +108,92 @@ class _TaskCommentsState extends State<WorkspaceTaskComments> {
   }
 
   @override
-  Widget build(BuildContext context) => ExpansionTile(
-    title: Text(uiText(context, 'Commenti')),
-    onExpansionChanged: (v) {
-      watch?.cancel();
-      if (v) {
-        read();
-        watch = Timer.periodic(const Duration(seconds: 15), (_) {
-          if (!paged &&
-              !loading &&
-              !posting &&
-              ModalRoute.of(context)?.isCurrent != false)
-            unawaited(read());
-        });
-      }
-    },
-    children: [
-      if (loading) const LinearProgressIndicator(),
-      if (issue != null)
-        TextButton(
-          onPressed: loading ? null : () => read(),
-          child: Text(uiText(context, '{0} Riprova', [issue])),
-        ),
-      if (!loading && issue == null && rows.isEmpty)
-        ListTile(title: Text(uiText(context, 'Ancora nessun commento.'))),
-      for (final r in rows)
-        ListTile(
-          title: Text(r['authorName'] as String),
-          subtitle: Text(r['body'] as String),
-        ),
-      if (next != null)
-        TextButton(
-          onPressed: loading ? null : () => read(older: true),
-          child: Text(uiText(context, 'Commenti precedenti')),
-        ),
-      if (widget.canWrite) ...[
-        TextField(
-          controller: body,
-          onChanged: (s) {
-            setState(() {
-              if (s.isEmpty) {
-                draftVersion = null;
-              } else {
-                draftVersion ??= widget.task['version'] as int;
-              }
-            });
-          },
-          enabled: !posting,
-          minLines: 1,
-          maxLines: 4,
-          maxLength: 2000,
-          decoration: InputDecoration(labelText: uiText(context, 'Commento')),
-        ),
-        if (draftVersion != null && draftVersion != widget.task['version'])
+  Widget build(BuildContext context) => StudioGroup(
+    child: ExpansionTile(
+      leading: const Icon(Icons.forum_outlined, size: 20),
+      childrenPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      title: Text(uiText(context, 'Commenti')),
+      onExpansionChanged: (v) {
+        watch?.cancel();
+        if (v) {
+          read();
+          watch = Timer.periodic(const Duration(seconds: 15), (_) {
+            if (!paged &&
+                !loading &&
+                !posting &&
+                ModalRoute.of(context)?.isCurrent != false)
+              unawaited(read());
+          });
+        }
+      },
+      children: [
+        if (loading) const LinearProgressIndicator(),
+        if (issue != null)
           TextButton(
-            onPressed: () =>
-                setState(() => draftVersion = widget.task['version'] as int),
-            child: Text(
-              uiText(context, 'Attività aggiornata · usa la versione attuale'),
+            onPressed: loading ? null : () => read(),
+            child: Text(uiText(context, '{0} Riprova', [issue])),
+          ),
+        if (!loading && issue == null && rows.isEmpty)
+          ListTile(title: Text(uiText(context, 'Ancora nessun commento.'))),
+        for (final r in rows)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              r['authorName'] as String,
+              style: Theme.of(context).textTheme.labelLarge
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            subtitle: Text(
+              r['body'] as String,
+              style: Theme.of(context).textTheme.bodyLarge,
             ),
           ),
-        TextButton(
-          onPressed:
-              posting ||
-                  body.text.trim().isEmpty ||
-                  draftVersion != widget.task['version']
-              ? null
-              : submit,
-          child: Text(uiText(context, 'Invia commento')),
-        ),
+        if (next != null)
+          TextButton(
+            onPressed: loading ? null : () => read(older: true),
+            child: Text(uiText(context, 'Commenti precedenti')),
+          ),
+        if (widget.canWrite) ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: body,
+            onChanged: (s) {
+              setState(() {
+                if (s.isEmpty) {
+                  draftVersion = null;
+                } else {
+                  draftVersion ??= widget.task['version'] as int;
+                }
+              });
+            },
+            enabled: !posting,
+            minLines: 1,
+            maxLines: 4,
+            maxLength: 2000,
+            decoration: InputDecoration(labelText: uiText(context, 'Commento')),
+          ),
+          if (draftVersion != null && draftVersion != widget.task['version'])
+            TextButton(
+              onPressed: () =>
+                  setState(() => draftVersion = widget.task['version'] as int),
+              child: Text(
+                uiText(
+                  context,
+                  'Attività aggiornata · usa la versione attuale',
+                ),
+              ),
+            ),
+          FilledButton.tonal(
+            onPressed:
+                posting ||
+                    body.text.trim().isEmpty ||
+                    draftVersion != widget.task['version']
+                ? null
+                : submit,
+            child: Text(uiText(context, 'Invia commento')),
+          ),
+        ],
       ],
-    ],
+    ),
   );
 }

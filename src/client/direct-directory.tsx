@@ -8,6 +8,7 @@ import entryStyles from "./workspace-entry.module.css";
 import type { PersonalContacts } from "../contracts/v1";
 import { useRouter } from "next/navigation";
 import { api, errorText } from "./api";
+import { observeVisibleReads } from "./visible-reads";
 import { WorkspaceIcon } from "./workspace-icon";
 export function DirectContactLauncher({ actor }: { actor: string }) {
   const { t: uiText } = useUiLanguage();
@@ -141,35 +142,19 @@ export function useDirectDirectory(actor: string | undefined, active: boolean) {
     [error, setError] = useState("");
   useEffect(() => {
     if (!actor || !active) return;
-    let pending = false;
-    const controller = new AbortController();
-    async function refresh() {
-      if (document.hidden || pending) return;
-      pending = true;
+    return observeVisibleReads(async (signal) => {
       try {
         const data = await api<
           import("../contracts/direct-chat").DirectEntry[]
-        >("/api/v1/direct-chats", undefined, controller.signal);
-        if (!controller.signal.aborted) {
+        >("/api/v1/direct-chats", undefined, signal);
+        if (!signal.aborted) {
           setItems(data);
           setError("");
         }
       } catch (e) {
-        if (!controller.signal.aborted) setError(errorText(e));
-      } finally {
-        pending = false;
+        if (!signal.aborted) setError(errorText(e));
       }
-    }
-    void refresh();
-    const timer = setInterval(() => void refresh(), 12000);
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-    };
+    }, 12_000);
   }, [actor, active]);
   return { items, error };
 }

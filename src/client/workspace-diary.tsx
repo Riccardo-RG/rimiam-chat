@@ -12,6 +12,8 @@ import {
 import { localizedDate } from "../shared/i18n/date";
 import { beforeReleaseReload } from "../shared/web-release";
 import { api, errorText } from "./api";
+import { ArchiveAudience, EmptyArchive } from "./archive";
+import archive from "./archive.module.css";
 import { LoadingStatus } from "./loading-status";
 import { useUiLanguage } from "./ui-language";
 import { WorkspaceIcon } from "./workspace-icon";
@@ -268,13 +270,13 @@ export function WorkspaceDiary({
       aria-label={t(personal ? "Diario personale" : "Diario dello spazio")}
     >
       <header className={styles.header}>
-        <p>
+        <ArchiveAudience personal={personal}>
           {t(
             personal
               ? "Note visibili solo a te."
               : "Note visibili ai partecipanti dello spazio.",
           )}
-        </p>
+        </ArchiveAudience>
         {data?.canWrite && !editing && (
           <button
             type="button"
@@ -347,8 +349,12 @@ export function WorkspaceDiary({
               </div>
             </form>
           )}
-          <div className={styles.settings}>
+          <div
+            className={styles.settings}
+            data-linked={data.linked || undefined}
+          >
             <label>
+              <WorkspaceIcon name="context" />
               <span className={styles.toggle}>
                 <input
                   type="checkbox"
@@ -376,12 +382,14 @@ export function WorkspaceDiary({
               )}
             </p>
           </div>
-          {days.size === 0 && (
-            <p className={styles.empty}>{t("Nessuna nota nel diario.")}</p>
+          {days.size === 0 && !editing && (
+            <EmptyArchive icon="diary">
+              {t("Nessuna nota nel diario.")}
+            </EmptyArchive>
           )}
           {Array.from(days, ([day, entries]) => (
             <section className={styles.day} key={day}>
-              <h3>{day}</h3>
+              <h3 className={archive.day}>{day}</h3>
               <ul>
                 {entries.map((entry) => (
                   <li key={entry.id}>
@@ -392,63 +400,65 @@ export function WorkspaceDiary({
                       </time>
                     </header>
                     <p dir="auto">{entry.body}</p>
-                    {entry.sourceMessage ? (
-                      <button
-                        type="button"
-                        className={`quiet ${styles.noteLink}`}
-                        disabled={saving || editing}
-                        aria-describedby={`${noteInputId}-by-${entry.id}`}
-                        onClick={() => openMessage(entry.sourceMessage!)}
-                      >
-                        <WorkspaceIcon name="chat" />
-                        {t("Vai al messaggio")}
-                      </button>
-                    ) : (
-                      entry.sourceMessage === null && (
+                    <footer>
+                      {entry.sourceMessage ? (
+                        <button
+                          type="button"
+                          className={`quiet ${styles.noteLink}`}
+                          disabled={saving || editing}
+                          aria-describedby={`${noteInputId}-by-${entry.id}`}
+                          onClick={() => openMessage(entry.sourceMessage!)}
+                        >
+                          <WorkspaceIcon name="chat" />
+                          {t("Vai al messaggio")}
+                        </button>
+                      ) : (
+                        entry.sourceMessage === null && (
+                          <span className={styles.noteState}>
+                            {t("Il messaggio originale non è più disponibile.")}
+                          </span>
+                        )
+                      )}
+                      {data.canWrite && !data.linked ? (
+                        <button
+                          type="button"
+                          className={`quiet ${styles.noteLink}`}
+                          data-linked={entry.individuallyLinked || undefined}
+                          aria-disabled={saving || undefined}
+                          aria-describedby={`${noteInputId}-by-${entry.id}`}
+                          onClick={() =>
+                            void save({
+                              action: "link_entry",
+                              id: entry.id,
+                              linked: !entry.individuallyLinked,
+                              expectedVersion: data.version,
+                            })
+                          }
+                        >
+                          <WorkspaceIcon
+                            name={entry.individuallyLinked ? "check" : "link"}
+                          />
+                          {t(
+                            entry.individuallyLinked
+                              ? "Rimuovi dal contesto"
+                              : "Aggiungi al contesto",
+                          )}
+                        </button>
+                      ) : (
                         <span className={styles.noteState}>
-                          {t("Il messaggio originale non è più disponibile.")}
+                          {(data.linked || entry.individuallyLinked) && (
+                            <WorkspaceIcon name="check" />
+                          )}
+                          {t(
+                            data.linked
+                              ? "Inclusa con tutto il diario"
+                              : entry.individuallyLinked
+                                ? "Nel contesto"
+                                : "Fuori dal contesto",
+                          )}
                         </span>
-                      )
-                    )}
-                    {data.canWrite && !data.linked ? (
-                      <button
-                        type="button"
-                        className={`quiet ${styles.noteLink}`}
-                        data-linked={entry.individuallyLinked || undefined}
-                        aria-disabled={saving || undefined}
-                        aria-describedby={`${noteInputId}-by-${entry.id}`}
-                        onClick={() =>
-                          void save({
-                            action: "link_entry",
-                            id: entry.id,
-                            linked: !entry.individuallyLinked,
-                            expectedVersion: data.version,
-                          })
-                        }
-                      >
-                        <WorkspaceIcon
-                          name={entry.individuallyLinked ? "check" : "link"}
-                        />
-                        {t(
-                          entry.individuallyLinked
-                            ? "Rimuovi dal contesto"
-                            : "Aggiungi al contesto",
-                        )}
-                      </button>
-                    ) : (
-                      <span className={styles.noteState}>
-                        {(data.linked || entry.individuallyLinked) && (
-                          <WorkspaceIcon name="check" />
-                        )}
-                        {t(
-                          data.linked
-                            ? "Inclusa con tutto il diario"
-                            : entry.individuallyLinked
-                              ? "Nel contesto"
-                              : "Fuori dal contesto",
-                        )}
-                      </span>
-                    )}
+                      )}
+                    </footer>
                   </li>
                 ))}
               </ul>

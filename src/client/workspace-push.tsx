@@ -3,6 +3,7 @@ import { useUiLanguage } from "./ui-language";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "./api";
+import { WorkspaceIcon } from "./workspace-icon";
 import styles from "./workspace-push.module.css";
 
 type Binding = { actor: string; session: string; device: string };
@@ -161,6 +162,8 @@ export function PushIdentityGuard({
 }
 function readable(error: unknown) {
   const code = error instanceof Error ? error.message : "";
+  if (code === "REQUEST_RATE_LIMITED" || code === "TOO_MANY_REQUESTS")
+    return "Hai fatto più richieste ravvicinate. Riprova tra poco.";
   if (code === "PUSH_DEVICE_ACCOUNT_CHANGED")
     return "Questa iscrizione appartiene a un altro account. Disattiva le notifiche del sito nel browser, poi riattivale qui.";
   if (code === "PUSH_CONFIGURATION_REQUIRED")
@@ -374,7 +377,10 @@ export function WorkspacePushPrompt({
         }
       }}
     >
-      <strong>{uiText("Vuoi ricevere i nuovi messaggi?")}</strong>
+      <strong>
+        <WorkspaceIcon name="bell" />
+        {uiText("Vuoi ricevere i nuovi messaggi?")}
+      </strong>
       <p>
         {availability === "install"
           ? uiText(
@@ -576,6 +582,21 @@ function PushSettings({ workspaceId, actor, sessionId }: PushSettingsProps) {
     setBusy(true);
     setPreview("");
     try {
+      // The preference endpoint checks the live session, user, membership
+      // version, device and opt-in together. A generic session read cannot
+      // detect a subscription disabled in another window.
+      const current = await readPreference(
+        { actor, sessionId, workspaceId },
+        AbortSignal.timeout(5000),
+      );
+      if (turn !== scope.current) return;
+      if (!current.enabled || current.deviceId !== preference.deviceId) {
+        setPreference(current);
+        setError(
+          "Le notifiche per questo spazio sono cambiate. Verifica le impostazioni del dispositivo.",
+        );
+        return;
+      }
       const reg = await registration();
       const local = await currentBinding(reg);
       if (
@@ -584,7 +605,6 @@ function PushSettings({ workspaceId, actor, sessionId }: PushSettingsProps) {
         local.device !== preference.deviceId ||
         local.actor !== actor ||
         local.session !== sessionId ||
-        !(await liveIdentityMatches(actor, sessionId)) ||
         turn !== scope.current
       )
         throw new Error("AUTH_CONTEXT_CHANGED");
@@ -597,28 +617,30 @@ function PushSettings({ workspaceId, actor, sessionId }: PushSettingsProps) {
         setPreview(
           "Prova richiesta al dispositivo. Controlla lo schermo o il centro notifiche.",
         );
-    } catch {
-      if (turn === scope.current)
-        setPreview(
-          "Prova non riuscita. Controlla i permessi del dispositivo e riprova.",
-        );
+    } catch (error) {
+      if (turn === scope.current) setPreview(readable(error));
     } finally {
       updating.current = false;
       if (turn === scope.current) setBusy(false);
     }
   }
   return (
-    <section className="card" aria-label={uiText("Preferenze delle notifiche")}>
-      <p>
-        {uiText(
-          "Ricevi un avviso quando un’altra persona scrive o invia un vocale in questo spazio, anche negli argomenti. Sullo schermo bloccato compare solo un avviso generico di RIMIAM.",
-        )}
-      </p>
-      <p className="hint">
-        {uiText(
-          "La scelta vale per questo dispositivo e questa sessione. Include anche le risposte di Emme, gli aggiornamenti sul lavoro e i tuoi promemoria.",
-        )}
-      </p>
+    <section
+      className={`card ${styles.preferences}`}
+      aria-label={uiText("Preferenze delle notifiche")}
+    >
+      <div className={styles.description}>
+        <p>
+          {uiText(
+            "Ricevi un avviso quando un’altra persona scrive o invia un vocale in questo spazio, anche negli argomenti. Sullo schermo bloccato compare solo un avviso generico di RIMIAM.",
+          )}
+        </p>
+        <p className="hint">
+          {uiText(
+            "La scelta vale per questo dispositivo e questa sessione. Include anche le risposte di Emme, gli aggiornamenti sul lavoro e i tuoi promemoria.",
+          )}
+        </p>
+      </div>
       {availability === "unavailable" ? (
         <p>
           {uiText(
@@ -627,7 +649,7 @@ function PushSettings({ workspaceId, actor, sessionId }: PushSettingsProps) {
         </p>
       ) : error ? (
         <p role="alert">
-          {error}{" "}
+          {uiText(error)}{" "}
           <button
             type="button"
             disabled={busy}
@@ -643,7 +665,10 @@ function PushSettings({ workspaceId, actor, sessionId }: PushSettingsProps) {
       ) : !preference ? (
         <p role="status">{uiText("Verifica delle notifiche…")}</p>
       ) : !preference.configured ? (
-        <p>{uiText("Notifiche non ancora attivate sul servizio.")}</p>
+        <p className={styles.state}>
+          <WorkspaceIcon name="bell" />
+          {uiText("Notifiche non ancora attivate sul servizio.")}
+        </p>
       ) : null}
       {preference?.configured && availability === "install" && (
         <p>
@@ -684,7 +709,13 @@ function PushSettings({ workspaceId, actor, sessionId }: PushSettingsProps) {
                 )}
               </p>
             )}
-            <button type="button" disabled={busy} onClick={() => void enable()}>
+            <button
+              type="button"
+              data-action="primary"
+              disabled={busy}
+              onClick={() => void enable()}
+            >
+              <WorkspaceIcon name="bell" />
               {busy
                 ? uiText("Aggiornamento…")
                 : uiText("Attiva per questo spazio")}
@@ -700,7 +731,8 @@ function PushSettings({ workspaceId, actor, sessionId }: PushSettingsProps) {
       )}
       {preference?.enabled && availability === "supported" && (
         <>
-          <p role="status">
+          <p className={styles.state} role="status">
+            <WorkspaceIcon name="check" />
             {uiText(
               "Notifiche attive per questo spazio su questo dispositivo.",
             )}
@@ -718,7 +750,11 @@ function PushSettings({ workspaceId, actor, sessionId }: PushSettingsProps) {
       )}
       {preference?.configured && preference.optedIn && (
         <details>
-          <summary>{uiText("Controlla l’ultimo invio")}</summary>
+          <summary>
+            <WorkspaceIcon name="history" />
+            {uiText("Controlla l’ultimo invio")}
+            <WorkspaceIcon name="chevron" />
+          </summary>
           <p>
             {preference.lastDelivery
               ? uiText(
@@ -750,7 +786,11 @@ function PushSettings({ workspaceId, actor, sessionId }: PushSettingsProps) {
         </details>
       )}
       <details>
-        <summary>{uiText("Come ricevere gli avvisi sul telefono")}</summary>
+        <summary>
+          <WorkspaceIcon name="phone" />
+          {uiText("Come ricevere gli avvisi sul telefono")}
+          <WorkspaceIcon name="chevron" />
+        </summary>
         <p>
           <strong>{uiText("iPhone e iPad (16.4 o successivo).")}</strong>
           {uiText(

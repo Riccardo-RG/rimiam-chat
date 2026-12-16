@@ -23,6 +23,7 @@ import {
 } from "react";
 import type { DocumentExitGuard } from "./workspace-layer";
 import { SharedFileLibrary } from "./shared-file-library-view";
+import { WorkspaceIcon } from "./workspace-icon";
 import type { PendingCommand } from "./command-journal";
 import type { Snapshot } from "./types";
 import type { Command } from "@/contracts/commands";
@@ -146,9 +147,11 @@ export function WorkspaceArtifacts(props: Props) {
           setEditor({ kind: "document" });
         }}
       >
+        <WorkspaceIcon name="plus" />
         {uiText("Nuovo documento")}
       </button>
       <button type="button" className="quiet" onClick={() => setGenerate(true)}>
+        <WorkspaceIcon name="mark" />
         {uiText("Chiedi un documento a Emme")}
       </button>
       {!personal &&
@@ -160,6 +163,7 @@ export function WorkspaceArtifacts(props: Props) {
             data-document-action="brief"
             onClick={() => setEditor({ kind: "brief" })}
           >
+            <WorkspaceIcon name="work" />
             {uiText("Prepara un brief")}
           </button>
         )}
@@ -168,7 +172,7 @@ export function WorkspaceArtifacts(props: Props) {
   return (
     <section
       ref={panel}
-      className="card source-work"
+      className={`card source-work ${styles.library}`}
       aria-label={
         personal ? uiText("Documenti personali") : uiText("Brief e Artifacts")
       }
@@ -318,7 +322,11 @@ export function WorkspaceArtifacts(props: Props) {
           documentActions={
             personal && contributes ? (
               <details className={styles.createMenu}>
-                <summary>{uiText("Crea documento")}</summary>
+                <summary>
+                  <WorkspaceIcon name="files" />
+                  {uiText("Crea documento")}
+                  <WorkspaceIcon name="chevron" />
+                </summary>
                 {documentActions}
               </details>
             ) : undefined

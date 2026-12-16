@@ -1,5 +1,6 @@
 "use client";
 import { useUiLanguage } from "./ui-language";
+import { WorkspaceIcon } from "./workspace-icon";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -133,6 +134,7 @@ export function IntegrationConnections({
       }
     >
       <h3>
+        <WorkspaceIcon name={calendar ? "calendar" : "mail"} />
         {calendar
           ? uiText(calendarConnectionLabel(connections.some((c) => c.active)))
           : uiText("Le tue caselle")}

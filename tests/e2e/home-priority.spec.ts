@@ -334,6 +334,10 @@ test("Home filters unread chats and mentions across activity days", async ({
     name: "Da leggere",
     exact: true,
   });
+  await expect(unread).toHaveAccessibleDescription("Conversazioni · 3");
+  await expect(
+    directory.getByRole("button", { name: "Menzioni", exact: true }),
+  ).toHaveAccessibleDescription("Conversazioni · 1");
   await unread.click();
   await expect(unread).toHaveAttribute("aria-pressed", "true");
   await expect(names).toHaveText(["Lancio RIMIAM", "Nicolò", "Beta RIMIAM"]);
@@ -352,6 +356,7 @@ test("Home filters unread chats and mentions across activity days", async ({
   await field.fill("officina");
   await expect(names).toHaveCount(0);
   await field.fill("rimiam");
+  await expect(unread).toHaveAccessibleDescription("Conversazioni · 2");
   await expect(names).toHaveText(["Lancio RIMIAM", "Beta RIMIAM"]);
   await directory
     .getByRole("button", { name: "Menzioni", exact: true })
@@ -366,6 +371,63 @@ test("Home filters unread chats and mentions across activity days", async ({
     }),
   ).toBeVisible();
   await directory.getByRole("button", { name: "Tutte", exact: true }).click();
+  const rail = page.getByRole("navigation", {
+    name: "I tuoi spazi",
+    exact: true,
+  });
+  const railNames = rail.locator(".rail-space-name");
+  const original = spaces.map((space) => space.name);
+  const pin = rail
+    .getByRole("button", { name: "Fissa spazio", exact: true })
+    .last();
+  await expect(railNames).toHaveText(original);
+  // A device may deny storage access. Pinning must never hide a room.
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith("rimiam:rail-pins:")) {
+        Storage.prototype.setItem = write;
+        throw new DOMException("Quota", "QuotaExceededError");
+      }
+      write.call(this, key, value);
+    };
+  });
+  await pin.focus();
+  await pin.press("Enter");
+  await expect(rail.getByRole("status")).toContainText("Impossibile salvare");
+  await expect(railNames).toHaveText(original);
+  await pin.focus();
+  await expect(pin).toHaveAccessibleDescription("Beta RIMIAM");
+  await pin.press("Enter");
+  await expect(railNames).toHaveText([
+    "Beta RIMIAM",
+    "Lancio RIMIAM",
+    "Officina stampa",
+  ]);
+  await expect(names.first()).toHaveText("Lancio RIMIAM");
+  await openWithSession(page, "/");
+  await expect(railNames.first()).toHaveText("Beta RIMIAM");
+  await expect(names.first()).toHaveText("Lancio RIMIAM");
+  const unpin = rail.getByRole("button", {
+    name: "Rimuovi dai fissati",
+    exact: true,
+  });
+  await expect(unpin).toHaveAccessibleDescription("Beta RIMIAM");
+  await unpin.click();
+  await expect(railNames).toHaveText(original);
+  // Neither stale ids nor another account's preference may alter the directory.
+  await page.evaluate(
+    ({ actor, id }) => {
+      localStorage.setItem("rimiam:rail-pins:other", JSON.stringify([id]));
+      localStorage.setItem(
+        "rimiam:rail-pins:" + actor,
+        JSON.stringify([crypto.randomUUID()]),
+      );
+      window.dispatchEvent(new Event("storage"));
+    },
+    { actor: user.id, id: spaces[2].id },
+  );
+  await expect(railNames).toHaveText(original);
   for (const [width, height, scheme] of [
     [320, 640, "light"],
     [390, 844, "dark"],
@@ -434,10 +496,13 @@ test("Home filters unread chats and mentions across activity days", async ({
       separated: true,
       mentionReachable: true,
     });
-    if (width === 390 || width === 1440) {
+    if (width === 320 || width === 390 || width === 1440) {
       await page.mouse.move(0, 0);
+      await page.evaluate(() =>
+        window.scrollTo({ top: 0, behavior: "instant" }),
+      );
       const path = info.outputPath(`conversazioni-${width}-${scheme}.png`);
-      await page.screenshot({ path, animations: "disabled" });
+      await page.screenshot({ path, animations: "disabled", fullPage: true });
       await info.attach(`Conversazioni · ${width} · ${scheme}`, {
         path,
         contentType: "image/png",

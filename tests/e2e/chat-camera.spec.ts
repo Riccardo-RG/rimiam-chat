@@ -1,5 +1,7 @@
 import { devices, expect, test } from "@playwright/test";
 import {
+  composerToolsButton,
+  expandComposerTools,
   fillWorkspaceName,
   joinTestWorkspace,
   openMessageComposer,
@@ -43,17 +45,28 @@ test("a member can cancel the camera, preview a shot and explicitly share it onc
     await composer.fill(caption);
     const camera = member.getByRole("button", { name: "Scatta una foto" });
     const send = member.getByRole("button", { name: "Invia", exact: true });
+    const tools = composerToolsButton(member);
     for (const [width, height] of [
       [320, 568],
       [390, 844],
+      [490, 844],
+      [491, 844],
       [844, 390],
     ]) {
       await member.setViewportSize({ width, height });
+      if (width <= 490) {
+        await expect(camera).toBeHidden();
+        await expandComposerTools(member);
+      } else {
+        await expect(tools).toBeHidden();
+      }
       await expect(camera).toBeInViewport({ ratio: 1 });
       const area = (await composer.boundingBox())!;
       const row = (await member.locator(".composer-row").boundingBox())!;
       expect(area.width).toBeGreaterThanOrEqual(row.width - 2);
-      const actions = member.locator(".composer-row button:visible");
+      const actions = member.locator(
+        ".composer-row button:visible:not(.composer-tools[data-open] button)",
+      );
       const boxes = (
         await actions.evaluateAll((elements) =>
           elements.map((e) => {
@@ -70,6 +83,30 @@ test("a member can cancel the camera, preview a shot and explicitly share it onc
           expect(button.x).toBeGreaterThanOrEqual(boxes[index - 1].right - 1);
       }
       await expect(send).toBeInViewport({ ratio: 1 });
+      if (width <= 490) {
+        const panel = member.locator(".composer-tools[data-open]");
+        await expect(panel).toBeInViewport({ ratio: 1 });
+        const popup = (await panel.boundingBox())!;
+        expect(popup.y + popup.height).toBeLessThanOrEqual(
+          Math.min(...boxes.map((button) => button.y)) + 1,
+        );
+        const items = panel.getByRole("button");
+        await expect(items).toHaveCount(4);
+        for (const item of await items.all()) {
+          await expect(item).toBeInViewport({ ratio: 1 });
+          await expect(item).toBeEnabled();
+          expect(
+            await item.evaluate((el) => {
+              const { x, y, width, height } = el.getBoundingClientRect();
+              return el.contains(
+                document.elementFromPoint(x + width / 2, y + height / 2),
+              );
+            }),
+          ).toBe(true);
+        }
+        await tools.tap();
+        await expect(camera).toBeHidden();
+      }
     }
     await member.setViewportSize({ width: 390, height: 844 });
     const queue = member.getByRole("list", {
@@ -85,6 +122,7 @@ test("a member can cancel the camera, preview a shot and explicitly share it onc
       if (command?.type === "message.send")
         submitted.push(command.attachments ?? []);
     });
+    await expandComposerTools(member);
     const [cancelled] = await Promise.all([
       member.waitForEvent("filechooser"),
       camera.tap(),
@@ -98,6 +136,7 @@ test("a member can cancel the camera, preview a shot and explicitly share it onc
     await expect(queue).toHaveCount(0);
     await expect(composer).toHaveValue(caption);
     await composer.tap();
+    await expandComposerTools(member);
     const [captured] = await Promise.all([
       member.waitForEvent("filechooser"),
       camera.tap(),

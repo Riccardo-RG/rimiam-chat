@@ -237,6 +237,9 @@
 .personal {
   max-width: 64rem;
   margin-block: 0 1rem;
+  padding-block-start: 0.65rem;
+  border-block-start: 1px solid var(--line);
+  container-type: inline-size;
 }
 .personalHeading {
   display: flex;
@@ -264,38 +267,46 @@
   margin-inline-start: 0.35rem;
 }
 .shortcuts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 0.4rem;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.32rem;
+  margin-top: 0.2rem;
 }
 .shortcuts button {
   color: var(--ink);
-  background: transparent;
+  background: color-mix(in srgb, var(--soft) 70%, var(--paper));
   border: 0;
   border-radius: 0.55rem;
   padding: 0.25rem 0.6rem;
   font: 550 var(--type-caption, 0.875rem)/1.25 var(--display);
   text-align: start;
+  overflow-wrap: anywhere;
 }
 .shortcuts svg,
 .personalHeading button svg {
   flex: none;
   width: 1.1rem;
   height: 1.1rem;
-  color: var(--secondary);
+  color: var(--navigation-ink);
 }
 @media (hover: hover) {
   .shortcuts button:hover {
-    background: var(--soft);
+    background: var(--accent-wash);
     color: var(--ink);
   }
 }
-@media (max-width: 38rem) {
+@container (max-width: 36rem) {
   .shortcuts button {
-    padding-inline: 0.3rem;
+    padding-inline: 0.5rem;
+    gap: 0.38rem;
   }
   .shortcuts {
-    column-gap: 0.35rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 16rem) {
+  .shortcuts {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .nextReminders {
@@ -342,5 +353,29 @@
   }
   .shortCreateLabel {
     display: inline;
+  }
+}
+@media (max-width: 365px) {
+  .homeShell:global(.workspace[data-view="home"]) > header h1 {
+    font-size: 1.15rem;
+  }
+  .newSpace :global(.nav-icon) {
+    display: none;
+  }
+  .newSpace {
+    min-width: 44px;
+  }
+}
+@container (max-width: 19rem) {
+  .personalHeading {
+    column-gap: 0.3rem;
+  }
+  .personalHeading button {
+    padding-inline: 0.1rem;
+    font-size: var(--type-caption);
+  }
+  .personal h2 small {
+    display: block;
+    margin: 0.1rem 0 0;
   }
 }

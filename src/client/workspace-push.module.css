@@ -5,8 +5,8 @@
   z-index: 6;
   width: min(21rem, calc(100vw - 2rem));
   padding: 1rem;
-  border: 1px solid var(--control-line);
-  border-radius: 12px;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
   background: var(--white);
   color: var(--ink);
   box-shadow: var(--shadow-panel);
@@ -22,4 +22,88 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem;
+}
+.prompt strong,
+.preferences > button,
+.preferences .state,
+.preferences summary {
+  display: flex;
+  gap: 0.55rem;
+  align-items: center;
+}
+.prompt button,
+.preferences button {
+  min-height: 44px;
+  margin: 0;
+  border-radius: 0.7rem;
+}
+.preferences:global(.card) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 0.8rem;
+  padding: clamp(0.75rem, 3vw, 1.15rem);
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  font-size: var(--type-control);
+  overflow-wrap: anywhere;
+}
+.preferences p {
+  margin: 0;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.description {
+  display: grid;
+  gap: 0.55rem;
+}
+.description p + p,
+.preferences details p {
+  font-size: var(--type-caption);
+  color: var(--soft-ink);
+}
+.preferences .state {
+  background: var(--soft);
+  color: var(--navigation-ink);
+  padding: 0.8rem;
+  border-radius: 0.75rem;
+  font-weight: 550;
+}
+.preferences > button {
+  justify-self: start;
+  text-align: start;
+}
+.preferences details {
+  border-top: 1px solid var(--line);
+  margin: 0;
+  padding-block-start: 0.4rem;
+}
+.preferences summary {
+  min-height: 44px;
+  color: var(--navigation-ink);
+  list-style: none;
+  font-weight: 565;
+  cursor: pointer;
+}
+.preferences summary::-webkit-details-marker {
+  display: none;
+}
+.preferences summary svg:last-child {
+  width: 0.8rem;
+  margin-inline-start: auto;
+}
+.preferences details[open] summary svg:last-child {
+  transform: rotate(90deg);
+}
+.preferences details p {
+  margin-block: 0.6rem;
+}
+.preferences details strong {
+  display: block;
+  color: var(--ink);
+  margin-block: 0.8rem 0.15rem;
+}
+.preferences details button {
+  color: var(--navigation-ink);
 }

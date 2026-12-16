@@ -34,7 +34,12 @@ import { api, errorText } from "./api";
 import { personalSpaceResultSchema } from "../contracts/v1";
 import { newCommand } from "./command-journal";
 import { WorkspaceIcon, type WorkspaceIconName } from "./workspace-icon";
+import { ArchiveAudience, EmptyArchive } from "./archive";
+import archive from "./archive.module.css";
+import { localizedDate } from "../shared/i18n/date";
 import styles from "./shared-file-library.module.css";
+
+const date = localizedDate({ day: "numeric", month: "long", year: "numeric" });
 
 const categoryIcons: Record<LibraryTab, WorkspaceIconName> = {
   Recenti: "history",
@@ -285,8 +290,8 @@ function CopyDocument({
       setRetry(null);
       setAck(
         personal
-          ? "Condiviso in " + destination?.name
-          : "Copia salvata nei tuoi Documenti personali.",
+          ? uiText("Condiviso in {0}", String(destination?.name))
+          : uiText("Copia salvata nei tuoi Documenti personali."),
       );
     } catch (e) {
       setError(errorText(e));
@@ -342,8 +347,7 @@ function CopyDocument({
 }
 
 export function SharedFileLibrary(props: Props) {
-  const { locale: uiLocale } = useUiLanguage();
-  const { t: uiText } = useUiLanguage();
+  const { t: uiText, locale: uiLocale } = useUiLanguage();
   const { state, contributes, openSource, personal } = props;
   const { hidden, setHidden } = useHiddenLibraryItems(
     props.actor,
@@ -354,6 +358,7 @@ export function SharedFileLibrary(props: Props) {
   const [notice, setNotice] = useState("");
   const results = useRef<HTMLUListElement>(null);
   const picker = useRef<AttachmentPicker>(null);
+  const search = useRef<HTMLInputElement>(null);
   const attachButton = useRef<HTMLButtonElement>(null);
   const [dropError, setDropError] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -383,10 +388,15 @@ export function SharedFileLibrary(props: Props) {
       if (node.open) node.close();
     };
   }, [availablePreviewId]);
-  const { list, messagesById, links, all, emptySharedLibrary } = libraryView(
-    state,
-    { tab, term, type, period, day, until, personal },
-  );
+  const { list, messagesById, all, emptySharedLibrary } = libraryView(state, {
+    tab,
+    term,
+    type,
+    period,
+    day,
+    until,
+    personal,
+  });
   function star(file: SharedFile) {
     void props.action(async () => {
       await props.command({
@@ -397,18 +407,18 @@ export function SharedFileLibrary(props: Props) {
     });
   }
   function favoriteButton(file: SharedFile) {
+    const label = uiText(
+      file.favorite ? "Rimuovi dai preferiti {0}" : "Aggiungi ai preferiti {0}",
+      file.filename ?? file.title,
+    );
     return (
       <button
         type="button"
-        className={styles.favorite}
+        className={`quiet ${styles.favorite}`}
         aria-pressed={!!file.favorite}
         disabled={props.busy}
-        aria-label={uiText(
-          file.favorite
-            ? "Rimuovi dai preferiti {0}"
-            : "Aggiungi ai preferiti {0}",
-          file.filename ?? file.title,
-        )}
+        aria-label={label}
+        title={label}
         onClick={() => star(file)}
       >
         <WorkspaceIcon
@@ -423,6 +433,48 @@ export function SharedFileLibrary(props: Props) {
   const visibleList = list.filter(
     (entry) => hidden.has(libraryEntryKey(entry)) === hiddenView,
   );
+  const filterCount = Number(period !== "all") + Number(Boolean(type));
+  const filtered = Boolean(term.trim() || filterCount);
+  const dayPrefix = useId();
+
+  function resetFilters() {
+    setDay("");
+    setUntil("");
+    setPeriod("all");
+    setTerm("");
+    setType("");
+  }
+
+  function clearSearch() {
+    resetFilters();
+    search.current?.focus();
+  }
+
+  function emptyLabel() {
+    if (hiddenView)
+      return uiText("Nessun elemento nascosto per questi filtri.");
+    if (filtered) return uiText("Nessun risultato.");
+    switch (tab) {
+      case "File":
+        return uiText("Nessun file in questa raccolta.");
+      case "Media":
+        return uiText(
+          personal
+            ? "Le tue foto appariranno qui."
+            : "Le foto condivise appariranno qui.",
+        );
+      case "Collegamenti":
+        return uiText("Nessun link in questa raccolta.");
+      case "Preferiti":
+        return uiText(
+          "Seleziona la stella accanto a un file per ritrovarlo qui.",
+        );
+      default:
+        return emptySharedLibrary
+          ? uiText("Nessun elemento condiviso")
+          : uiText("Nessun elemento da mostrare.");
+    }
+  }
 
   function toggleHidden(key: string, hide: boolean) {
     if (!setHidden(key, hide)) {
@@ -457,12 +509,24 @@ export function SharedFileLibrary(props: Props) {
     return (
       <button
         type="button"
-        className="quiet"
+        className={`quiet ${styles.remove}`}
         aria-expanded={removing === key}
         aria-label={uiText("Rimuovi {0}", name)}
+        title={uiText("Rimuovi {0}", name)}
         onClick={() => setRemoving((current) => (current === key ? null : key))}
       >
-        {uiText("Rimuovi")}
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M3.5 6.5h17M9 6.5V5c0-1 .6-1.6 1.6-1.6h2.8C14.4 3.4 15 4 15 5v1.5M5.5 7l.85 11.6c.08 1.3.8 2 2.1 2h7.1c1.3 0 2-.7 2.1-2L18.5 7M10 10.5v6M14 10.5v6" />
+        </svg>
+        <span>{uiText("Rimuovi")}</span>
       </button>
     );
   }
@@ -540,13 +604,16 @@ export function SharedFileLibrary(props: Props) {
         <h2 className="sr-only" id="shared-file-library-title">
           {personal ? uiText("I tuoi file") : uiText("File condivisi")}
         </h2>
-        <p className="hint">
+        <ArchiveAudience personal={personal}>
           {personal
             ? uiText("File, foto, link e note visibili solo a te.")
             : uiText("File, foto e link dalla chat dello spazio.")}
-        </p>
+        </ArchiveAudience>
         {contributes && (
-          <div className={styles.collectionHeader}>
+          <div
+            className={styles.collectionHeader}
+            data-personal={personal || undefined}
+          >
             <button
               ref={attachButton}
               className={styles.attach}
@@ -581,262 +648,273 @@ export function SharedFileLibrary(props: Props) {
         )}
         {dropError && <p role="alert">{dropError}</p>}
       </section>
-      <nav className={styles.tabs} aria-label={uiText("Raccoglitore")}>
-        {libraryTabs.map((label) => (
-          <button
-            type="button"
-            key={label}
-            aria-pressed={label === tab}
-            onClick={() => setTab(label)}
-          >
-            <CategoryIcon label={label} selected={label === tab} />
-            {uiText(label === "Collegamenti" ? "Link" : label)}
-          </button>
-        ))}
-      </nav>
-      {
-        <>
-          <div className={styles.filters}>
-            <label>
-              {uiText("Cerca")}
-              <input
-                type="search"
-                value={term}
-                onChange={(e) => setTerm(e.target.value)}
-                placeholder={uiText("Nome o parola chiave")}
-              />
-            </label>
+      <div className={styles.filters}>
+        <nav className={styles.tabs} aria-label={uiText("Raccoglitore")}>
+          {libraryTabs.map((label) => (
             <button
-              className={`quiet ${styles.filterToggle}`}
               type="button"
-              aria-controls={filterId}
-              aria-expanded={filtersOpen}
-              onClick={() => setFiltersOpen((open) => !open)}
+              key={label}
+              aria-pressed={label === tab}
+              onClick={() => setTab(label)}
             >
-              {uiText("Filtri")}
-              {period !== "all" || type
-                ? ` · ${Number(period !== "all") + Number(Boolean(type))}`
-                : ""}
+              <CategoryIcon label={label} selected={label === tab} />
+              {uiText(label === "Collegamenti" ? "Link" : label)}
             </button>
-            <div
-              id={filterId}
-              className={styles.dateAndType}
-              data-expanded={filtersOpen}
-            >
-              <label>
-                {uiText("Data di condivisione")}
-                <select
-                  value={period}
-                  onChange={(e) => setPeriod(e.target.value)}
-                >
-                  {Object.entries(libraryPeriods).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {uiText(label)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {period === "range" && (
-                <>
-                  <label>
-                    {uiText("Dal")}
-                    <input
-                      type="date"
-                      max={until || undefined}
-                      value={day}
-                      onChange={(e) => setDay(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    {uiText("Al")}
-                    <input
-                      type="date"
-                      min={day || undefined}
-                      value={until}
-                      onChange={(e) => setUntil(e.target.value)}
-                    />
-                  </label>
-                </>
-              )}
-              <label>
-                {uiText("Tipo")}
-                <select value={type} onChange={(e) => setType(e.target.value)}>
-                  <option value="">{uiText("Tutti")}</option>
-                  {Array.from(
-                    new Set([
-                      ...all.map((f) =>
-                        sharedFileType(f.media_type, f.filename ?? f.title),
-                      ),
-                      "Collegamento",
-                    ]),
-                  )
-                    .sort()
-                    .map((t) => (
-                      <option key={t} value={t}>
-                        {uiText(t)}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              {(period !== "all" || term || type) && (
-                <button
-                  type="button"
-                  className="quiet"
-                  onClick={() => {
-                    setDay("");
-                    setUntil("");
-                    setPeriod("all");
-                    setTerm("");
-                    setType("");
-                  }}
-                >
-                  {uiText("Azzera filtri")}
-                </button>
-              )}
-            </div>
-          </div>
-          {notice && (
-            <p role="status" className={styles.notice}>
-              {notice}
-            </p>
-          )}
-          {emptySharedLibrary && (
-            <p className={styles.emptyCollection} role="status">
-              <WorkspaceIcon name="files" />
-              {uiText("Nessun elemento condiviso")}
-            </p>
-          )}
-          {!emptySharedLibrary && !visibleList.length && (
-            <p className="hint" role="status">
-              {hiddenView
-                ? uiText("Nessun elemento nascosto per questi filtri.")
-                : !all.length && !links.length
-                  ? uiText("Nessun elemento da mostrare.")
-                  : tab === "Preferiti"
-                    ? uiText("Nessun preferito per questi filtri.")
-                    : uiText("Nessun elemento per questi filtri.")}
-            </p>
-          )}
-          <ul
-            ref={results}
-            tabIndex={-1}
-            className={tab === "Media" ? styles.gallery : styles.list}
-            aria-label={
-              tab === "Media"
-                ? uiText("Foto condivise")
-                : uiText("File condivisi")
-            }
+          ))}
+        </nav>
+        <label className={styles.search}>
+          <span className="sr-only">{uiText("Cerca")}</span>
+          <WorkspaceIcon name="search" />
+          <input
+            ref={search}
+            type="search"
+            value={term}
+            onChange={(e) => setTerm(e.target.value)}
+            placeholder={uiText("Cerca")}
+          />
+        </label>
+        <button
+          className={`quiet ${styles.filterToggle}`}
+          type="button"
+          aria-controls={filterId}
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen((open) => !open)}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            aria-hidden="true"
           >
-            {visibleList.map((entry, index) => {
-              const { file, link } = entry;
-              const key = libraryEntryKey(entry);
-              if (link) {
-                const message = messagesById.get(link.id)!;
-                return (
-                  <li key={key} className={styles.row}>
-                    <div className={styles.linkEntry}>
-                      <span className={styles.glyph}>
-                        <WorkspaceIcon name="link" />
-                      </span>
-                      <div className={styles.item}>
-                        {link.url ? (
-                          <a
-                            href={link.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title={link.url}
-                            aria-label={link.title}
-                          >
-                            <strong className={styles.linkPath}>
-                              {link.title}
-                            </strong>
-                          </a>
-                        ) : (
-                          <strong>{link.title}</strong>
-                        )}
-                        <small>
-                          {uiText("Collegamento")} ·{" "}
-                          {new Date(message.created_at).toLocaleDateString(
-                            uiLocale,
-                          )}{" "}
-                          · {message.author_name}
-                        </small>
-                      </div>
-                    </div>
-                    <div className={styles.rowActions}>
-                      <button
-                        type="button"
-                        className="quiet"
-                        onClick={() => openSource(link.id)}
-                      >
-                        {uiText("Vai al messaggio")}
-                      </button>
-                      {removalControl(key, link.title)}
-                    </div>
-                    {removalOptions(key)}
-                  </li>
-                );
+            <path d="M3 8h3m5 0h10M3 16h10m5 0h3" />
+            <circle cx="8.5" cy="8" r="2.5" />
+            <circle cx="15.5" cy="16" r="2.5" />
+          </svg>
+          {uiText("Filtri")}
+          {!!filterCount && <span>{filterCount}</span>}
+        </button>
+        <div
+          id={filterId}
+          className={styles.dateAndType}
+          data-expanded={filtersOpen}
+        >
+          <label>
+            {uiText("Data di condivisione")}
+            <select value={period} onChange={(e) => setPeriod(e.target.value)}>
+              {Object.entries(libraryPeriods).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {uiText(label)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {period === "range" && (
+            <>
+              <label>
+                {uiText("Dal")}
+                <input
+                  type="date"
+                  max={until || undefined}
+                  value={day}
+                  onChange={(e) => setDay(e.target.value)}
+                />
+              </label>
+              <label>
+                {uiText("Al")}
+                <input
+                  type="date"
+                  min={day || undefined}
+                  value={until}
+                  onChange={(e) => setUntil(e.target.value)}
+                />
+              </label>
+            </>
+          )}
+          <label>
+            {uiText("Tipo")}
+            <select value={type} onChange={(e) => setType(e.target.value)}>
+              <option value="">{uiText("Tutti")}</option>
+              {Array.from(
+                new Set([
+                  ...all.map((f) =>
+                    sharedFileType(f.media_type, f.filename ?? f.title),
+                  ),
+                  "Collegamento",
+                ]),
+              )
+                .sort()
+                .map((t) => (
+                  <option key={t} value={t}>
+                    {uiText(t)}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {filtered && (
+            <button type="button" className="quiet" onClick={clearSearch}>
+              {uiText("Azzera filtri")}
+            </button>
+          )}
+        </div>
+      </div>
+      {notice && (
+        <p role="status" className={styles.notice}>
+          {notice}
+        </p>
+      )}
+      {!visibleList.length && (
+        <div className={styles.noResults}>
+          <div role="status">
+            <EmptyArchive
+              icon={
+                filtered
+                  ? "search"
+                  : tab === "Recenti"
+                    ? "files"
+                    : categoryIcons[tab]
               }
-              if (!file) return null;
-              const name = file.filename ?? file.title;
-              const origin = state.messages.find(
-                (m) => m.id === file.shared_message_id,
-              );
-              const date = new Date(file.created_at).toLocaleDateString(
-                uiLocale,
-                { day: "numeric", month: "short", year: "numeric" },
-              );
-              return (
-                <li
-                  key={file.id}
-                  className={tab === "Media" ? styles.mediaTile : styles.row}
-                >
-                  {tab === "Media" &&
-                    (index === 0 ||
-                      libraryDay(visibleList[index - 1].date) !==
-                        libraryDay(file.created_at)) && <small>{date}</small>}
+            >
+              {emptyLabel()}
+            </EmptyArchive>
+          </div>
+          {filtered && !filtersOpen && (
+            <button type="button" className="quiet" onClick={clearSearch}>
+              {uiText("Azzera filtri")}
+            </button>
+          )}
+        </div>
+      )}
+      <ul
+        ref={results}
+        tabIndex={-1}
+        className={tab === "Media" ? styles.gallery : styles.list}
+        aria-label={
+          tab === "Media" ? uiText("Foto condivise") : uiText("File condivisi")
+        }
+      >
+        {visibleList.flatMap((entry, index) => {
+          const { file, link } = entry;
+          const key = libraryEntryKey(entry);
+          const day = libraryDay(entry.date);
+          const headingId = dayPrefix + day;
+          const first =
+            index === 0 || libraryDay(visibleList[index - 1].date) !== day;
+          const separator = first && (
+            <li
+              key={"day:" + day}
+              aria-hidden="true"
+              className={styles.separator}
+            >
+              <time className={archive.day} id={headingId} dateTime={day}>
+                {date(uiLocale).format(new Date(entry.date))}
+              </time>
+            </li>
+          );
+          if (link) {
+            const message = messagesById.get(link.id)!;
+            return [
+              separator,
+              <li key={key} className={styles.row}>
+                <div className={styles.linkEntry}>
+                  <span className={styles.glyph}>
+                    <WorkspaceIcon name="link" />
+                  </span>
+                  <div className={styles.item}>
+                    {link.url ? (
+                      <a
+                        href={link.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={link.url}
+                        aria-label={link.title}
+                        aria-describedby={headingId}
+                      >
+                        <strong className={styles.linkPath}>
+                          {link.title}
+                        </strong>
+                      </a>
+                    ) : (
+                      <strong>{link.title}</strong>
+                    )}
+                    <small>
+                      {uiText("Collegamento")} · {message.author_name}
+                    </small>
+                  </div>
+                </div>
+                <div className={styles.rowActions}>
                   <button
-                    className={styles.previewButton}
+                    type="button"
+                    className={`quiet ${styles.openMessage}`}
+                    aria-label={uiText("Vai al messaggio")}
+                    title={uiText("Vai al messaggio")}
+                    onClick={() => openSource(link.id)}
+                  >
+                    <WorkspaceIcon name="chat" />
+                    <span>{uiText("Vai al messaggio")}</span>
+                  </button>
+                  {removalControl(key, link.title)}
+                </div>
+                {removalOptions(key)}
+              </li>,
+            ];
+          }
+          if (!file) return null;
+          const name = file.filename ?? file.title;
+          const infoId = dayPrefix + file.id;
+          const origin = file.shared_message_id
+            ? messagesById.get(file.shared_message_id)
+            : undefined;
+          return [
+            separator,
+            <li
+              key={file.id}
+              className={tab === "Media" ? styles.mediaTile : styles.row}
+            >
+              <div className={styles.fileEntry}>
+                {isSharedPhoto(file.media_type) ? (
+                  <Image
+                    unoptimized
+                    src={fileBase + file.id + "?preview=1"}
+                    alt=""
+                    width={tab === "Media" ? 240 : 54}
+                    height={tab === "Media" ? 165 : 44}
+                  />
+                ) : (
+                  <span className={styles.glyph}>
+                    <WorkspaceIcon name="files" />
+                  </span>
+                )}
+                <span>
+                  <button
+                    className={`quiet ${styles.previewButton}`}
                     type="button"
                     aria-label={uiText("Apri {0}", String(name))}
+                    aria-describedby={headingId + " " + infoId}
                     title={name}
                     onClick={(event) => {
                       previewTrigger.current = event.currentTarget;
                       setPreviewId(file.id);
                     }}
                   >
-                    {isSharedPhoto(file.media_type) ? (
-                      <Image
-                        unoptimized
-                        src={fileBase + file.id + "?preview=1"}
-                        alt={name}
-                        width={tab === "Media" ? 240 : 54}
-                        height={tab === "Media" ? 165 : 44}
-                      />
-                    ) : (
-                      <span className={styles.glyph}>
-                        <WorkspaceIcon name="files" />
-                      </span>
-                    )}
-                    <span>
-                      <strong>{name}</strong>
-                      <small>
-                        {uiText(sharedFileType(file.media_type, name))} · {date}
-                        {origin?.author_name && " · " + origin.author_name}
-                      </small>
-                    </span>
+                    <strong>{name}</strong>
                   </button>
-                  <div className={styles.rowActions}>
-                    {favoriteButton(file)}
-                    {removalControl(key, name)}
-                  </div>
-                  {removalOptions(key, file)}
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      }
+                  <small id={infoId}>
+                    {uiText(sharedFileType(file.media_type, name))}
+                    {origin?.author_name && " · " + origin.author_name}
+                  </small>
+                </span>
+              </div>
+              <div className={styles.rowActions}>
+                {favoriteButton(file)}
+                {removalControl(key, name)}
+              </div>
+              {removalOptions(key, file)}
+            </li>,
+          ];
+        })}
+      </ul>
       {hidden.size > 0 && (
         <button
           type="button"
@@ -848,11 +926,7 @@ export function SharedFileLibrary(props: Props) {
             setNotice("");
             if (!hiddenView) {
               setTab("Recenti");
-              setTerm("");
-              setType("");
-              setPeriod("all");
-              setDay("");
-              setUntil("");
+              resetFilters();
             }
           }}
         >

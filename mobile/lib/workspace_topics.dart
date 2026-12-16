@@ -117,168 +117,203 @@ extension _Topics on _ActivityState {
     );
     final events = groupRows(register['events']);
     return [
-      ExpansionTile(
-        title: Text(uiText(context, 'Argomenti')),
-        initiallyExpanded: true,
-        children: [
-          if (chosenTopic != null)
-            TextButton(
-              onPressed: showAllTopics,
-              child: Text(uiText(context, 'Tutti gli argomenti')),
-            ),
-          if (chosenTopic == null && group.canWrite)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton.tonalIcon(
-                onPressed: canEdit ? editTopic : null,
-                icon: const Icon(Icons.add),
-                label: Text(uiText(context, 'Nuovo argomento')),
+      StudioGroup(
+        child: ExpansionTile(
+          leading: const Icon(Icons.tag, size: 21),
+          title: Text(
+            uiText(context, 'Argomenti'),
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          initiallyExpanded: true,
+          children: [
+            if (chosenTopic != null)
+              TextButton(
+                onPressed: showAllTopics,
+                child: Text(uiText(context, 'Tutti gli argomenti')),
               ),
-            ),
-          if (chosenTopic == null)
-            SwitchListTile(
-              title: Text(uiText(context, 'Includi conclusi e archiviati')),
-              value: historical,
-              onChanged: switchHistory,
-            ),
-          if (topics.isEmpty)
-            ListTile(
-              title: Text(uiText(context, 'Nessun argomento in questa vista.')),
-            ),
-          for (final topic in topics)
-            ExpansionTile(
-              key: ValueKey(topic['id']),
-              initiallyExpanded: chosenTopic == topic['id'],
-              title: Text(topic['title'] as String),
-              subtitle: Text(_states[topic['state']] ?? ''),
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.forum_outlined),
-                  title: Text(uiText(context, 'Conversazione sull’argomento')),
-                  onTap: () => openTopicConversation(topic),
-                ),
-                if (topic['description'] != '')
-                  ListTile(
-                    title: SelectableText(topic['description'] as String),
+            if (chosenTopic == null && group.canWrite)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: studioPrimaryAction,
+                    onPressed: canEdit ? editTopic : null,
+                    icon: const Icon(Icons.add),
+                    label: Text(uiText(context, 'Nuovo argomento')),
                   ),
-                if (group.canWrite)
-                  Wrap(
-                    spacing: 6,
-                    children: [
-                      TextButton(
-                        onPressed: canEdit ? () => editTopic(topic) : null,
-                        child: Text(uiText(context, 'Modifica')),
-                      ),
-                      for (final action in _moves[topic['state']] ?? <String>[])
+                ),
+              ),
+            if (chosenTopic == null)
+              SwitchListTile(
+                title: Text(
+                  uiText(context, 'Includi conclusi e archiviati'),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                value: historical,
+                onChanged: switchHistory,
+              ),
+            if (topics.isEmpty)
+              ListTile(
+                title: Text(
+                  uiText(context, 'Nessun argomento in questa vista.'),
+                ),
+              ),
+            if (topics.isNotEmpty)
+              const Divider(height: 1, indent: 16, endIndent: 16),
+            for (final topic in topics)
+              ExpansionTile(
+                key: ValueKey(topic['id']),
+                initiallyExpanded: chosenTopic == topic['id'],
+                title: Text(topic['title'] as String),
+                subtitle: Text(
+                  uiText(context, _states[topic['state']] ?? ''),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.forum_outlined),
+                    title: Text(
+                      uiText(context, 'Conversazione sull’argomento'),
+                    ),
+                    onTap: () => openTopicConversation(topic),
+                  ),
+                  if (topic['description'] != '')
+                    ListTile(
+                      title: SelectableText(topic['description'] as String),
+                    ),
+                  if (group.canWrite)
+                    Wrap(
+                      spacing: 6,
+                      children: [
                         TextButton(
-                          onPressed: canEdit
-                              ? () => transition(topic, action)
+                          onPressed: canEdit ? () => editTopic(topic) : null,
+                          child: Text(uiText(context, 'Modifica')),
+                        ),
+                        for (final action
+                            in _moves[topic['state']] ?? <String>[])
+                          TextButton(
+                            onPressed: canEdit
+                                ? () => transition(topic, action)
+                                : null,
+                            child: Text(uiText(context, _verbs[action]!)),
+                          ),
+                      ],
+                    ),
+                  ExpansionTile(
+                    title: Text(uiText(context, 'Fonti e cronologia')),
+                    children: [
+                      if (canEdit)
+                        ListTile(
+                          title: Text(uiText(context, 'Collega una fonte')),
+                          onTap: () => linkSource(topic),
+                        ),
+                      for (final s in groupRows(
+                        topic['sources'],
+                      ).where((s) => s['included'] == true))
+                        ListTile(
+                          title: Text(
+                            s['content'] as String,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onTap: () => reference({
+                            'kind': 'source',
+                            'id': s['id'],
+                            'version': 1,
+                          }),
+                          trailing: canEdit
+                              ? IconButton(
+                                  tooltip: uiText(
+                                    context,
+                                    'Rimuovi collegamento',
+                                  ),
+                                  icon: const Icon(Icons.link_off),
+                                  onPressed: () => unlink(topic, s),
+                                )
                               : null,
-                          child: Text(_verbs[action]!),
+                        ),
+                      for (final version in groupRows(topic['history']))
+                        ListTile(
+                          title: Text(
+                            uiText(context, 'v{0} · {1}', [
+                              version['version'],
+                              version['title'],
+                            ]),
+                          ),
+                          subtitle: Text(
+                            groupDate(context, version['createdAt']),
+                          ),
+                          onTap: () => reference({
+                            'kind': 'workstream',
+                            'id': topic['id'],
+                            'version': version['version'],
+                          }),
                         ),
                     ],
                   ),
-                ExpansionTile(
-                  title: Text(uiText(context, 'Fonti e cronologia')),
-                  children: [
-                    if (canEdit)
-                      ListTile(
-                        title: Text(uiText(context, 'Collega una fonte')),
-                        onTap: () => linkSource(topic),
-                      ),
-                    for (final s in groupRows(
-                      topic['sources'],
-                    ).where((s) => s['included'] == true))
-                      ListTile(
-                        title: Text(
-                          s['content'] as String,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        onTap: () => reference({
-                          'kind': 'source',
-                          'id': s['id'],
-                          'version': 1,
-                        }),
-                        trailing: canEdit
-                            ? IconButton(
-                                tooltip: uiText(
-                                  context,
-                                  'Rimuovi collegamento',
-                                ),
-                                icon: const Icon(Icons.link_off),
-                                onPressed: () => unlink(topic, s),
-                              )
-                            : null,
-                      ),
-                    for (final version in groupRows(topic['history']))
-                      ListTile(
-                        title: Text(
-                          uiText(context, 'v{0} · {1}', [
-                            version['version'],
-                            version['title'],
-                          ]),
-                        ),
-                        subtitle: Text(
-                          groupDate(context, version['createdAt']),
-                        ),
-                        onTap: () => reference({
-                          'kind': 'workstream',
-                          'id': topic['id'],
-                          'version': version['version'],
-                        }),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-        ],
-      ),
-      ExpansionTile(
-        title: Text(uiText(context, 'Registro attività')),
-        children: [
-          if (events.isEmpty)
-            ListTile(title: Text(uiText(context, 'Nessun aggiornamento.'))),
-          for (final e in events)
-            ExpansionTile(
-              key: ValueKey(e['eventId']),
-              title: Text(e['title'] as String),
-              subtitle: Text(
-                "${e['actorName']} · ${groupDate(context, e['occurredAt'])}",
+                ],
               ),
-              children: [
-                ListTile(
-                  title: SelectableText(e['summary'] as String),
-                  subtitle: Text(e['qualification'] as String),
-                ),
-                TextButton(
-                  onPressed: () => reference(e['reference'] as GroupRecord),
-                  child: Text(uiText(context, 'Apri il passaggio')),
-                ),
-              ],
-            ),
-          if (register['next'] != null)
-            TextButton(
-              onPressed: () => viewPage(register['next'] as String),
-              child: Text(uiText(context, 'Attività precedenti')),
-            ),
-          if (before != null)
-            TextButton(
-              onPressed: () => viewPage(null),
-              child: Text(uiText(context, 'Torna alle più recenti')),
-            ),
-        ],
+          ],
+        ),
       ),
-      ListTile(
-        title: Text(uiText(context, 'Il ritmo di Emme')),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => AssistantRhythmScreen(
-              api: widget.api,
-              workspaceId: widget.workspaceId,
-              workspaceName: widget.workspaceName,
-              vault: widget.vault,
+      const SizedBox(height: 14),
+      StudioGroup(
+        child: ExpansionTile(
+          leading: const Icon(Icons.history_rounded, size: 21),
+          title: Text(uiText(context, 'Registro attività')),
+          children: [
+            if (events.isEmpty)
+              ListTile(title: Text(uiText(context, 'Nessun aggiornamento.'))),
+            for (final e in events)
+              ExpansionTile(
+                key: ValueKey(e['eventId']),
+                title: Text(e['title'] as String),
+                subtitle: Text(
+                  "${e['actorName']} · ${groupDate(context, e['occurredAt'])}",
+                ),
+                children: [
+                  ListTile(
+                    title: SelectableText(e['summary'] as String),
+                    subtitle: Text(e['qualification'] as String),
+                  ),
+                  TextButton(
+                    onPressed: () => reference(e['reference'] as GroupRecord),
+                    child: Text(uiText(context, 'Apri il passaggio')),
+                  ),
+                ],
+              ),
+            if (register['next'] != null)
+              TextButton(
+                onPressed: () => viewPage(register['next'] as String),
+                child: Text(uiText(context, 'Attività precedenti')),
+              ),
+            if (before != null)
+              TextButton(
+                onPressed: () => viewPage(null),
+                child: Text(uiText(context, 'Torna alle più recenti')),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 8),
+      StudioGroup(
+        child: ListTile(
+          leading: const Icon(Icons.graphic_eq_rounded, size: 21),
+          title: Text(uiText(context, 'Il ritmo di Emme')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => AssistantRhythmScreen(
+                api: widget.api,
+                workspaceId: widget.workspaceId,
+                workspaceName: widget.workspaceName,
+                vault: widget.vault,
+              ),
             ),
           ),
         ),

@@ -1,6 +1,7 @@
 "use client";
 import { localizedDate } from "../shared/i18n/date";
 import { useUiLanguage } from "./ui-language";
+import fields from "./settings-fields.module.css";
 
 import {
   useEffect,
@@ -348,7 +349,10 @@ export function HomeToday({
     if (visibleReminder) reminderSummary.current?.focus();
   }, [visibleReminder]);
   return (
-    <section className={styles.today} aria-label={uiText("Agenda personale")}>
+    <section
+      className={`${styles.today} ${fields.fields}`}
+      aria-label={uiText("Agenda personale")}
+    >
       {initialReminder ? (
         <header>
           <h2>{uiText("Promemoria")}</h2>
@@ -397,18 +401,20 @@ export function HomeToday({
               type="button"
               className="quiet"
               aria-label={uiText("Nuovo promemoria")}
+              aria-expanded={!edit && editor === "reminder"}
               onClick={() => start("reminder")}
             >
-              <WorkspaceIcon name="plus" />
+              <WorkspaceIcon name="bell" />
               {uiText("Promemoria")}
             </button>
             <button
               type="button"
               className="quiet"
               aria-label={uiText("Nuovo appuntamento")}
+              aria-expanded={!edit && editor === "event"}
               onClick={() => start("event")}
             >
-              <WorkspaceIcon name="plus" />
+              <WorkspaceIcon name="today" />
               {uiText("Appuntamento")}
             </button>
           </div>
@@ -638,6 +644,7 @@ export function HomeToday({
                     {i.rsvp === "pending" ? uiText(" · Da confermare") : ""}
                   </small>
                 </span>
+                <WorkspaceIcon name="chevron" />
               </summary>
               {i.kind === "event" ? (
                 <>

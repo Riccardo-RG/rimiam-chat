@@ -7,6 +7,27 @@
 .section p {
   margin: 0;
 }
+.section h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  letter-spacing: -0.02em;
+  font: 610 1.075rem/1.35 var(--display);
+}
+.section h3 svg {
+  color: var(--accent);
+  flex: none;
+}
+.section > a {
+  font-size: var(--type-caption);
+  color: var(--accent);
+  text-underline-offset: 0.2em;
+  justify-self: start;
+  padding-block: 0.35rem;
+}
+.section > a:hover {
+  text-decoration-thickness: 2px;
+}
 .choices {
   display: flex;
   flex-direction: column;
@@ -25,4 +46,9 @@
 .choice small {
   color: var(--muted);
   overflow-wrap: anywhere;
+  line-height: 1.35;
+  font-size: var(--type-caption);
+}
+.choice strong {
+  font: 580 var(--type-control)/1.35 var(--display);
 }

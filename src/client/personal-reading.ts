@@ -208,8 +208,8 @@ export function usePersonalReading(
       };
       return { body, key };
     }
-    async function write(keepalive = false) {
-      if (busy || (ended && !keepalive)) return;
+    async function write() {
+      if (busy || ended) return;
       const item = collect();
       if (!item) return;
       busy = true;
@@ -232,7 +232,9 @@ export function usePersonalReading(
                   }
                 : item.body,
             ),
-            keepalive,
+            // Navigation can interrupt an already busy write before cleanup.
+            // Only a bookmark and up to 100 IDs travel in this request.
+            keepalive: true,
           },
         );
         if (!res.ok) return;
@@ -279,7 +281,7 @@ export function usePersonalReading(
     observer.observe(root);
     schedule();
     return () => {
-      void write(true);
+      void write();
       ended = true;
       clearTimeout(timer);
       evaluate.current = null;

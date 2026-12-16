@@ -1,0 +1,102 @@
+.transcript :global(.conversation-day) {
+  margin: 1.15rem 0 0.8rem;
+  justify-content: center;
+  gap: 0.8rem;
+  font-weight: 550;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.transcript :global(.conversation-day)::before,
+.transcript :global(.conversation-day)::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(to right, transparent, var(--line));
+}
+.transcript :global(.conversation-day)::after {
+  transform: scaleX(-1);
+}
+.transcript :global(.mobile-time-break) {
+  margin-block: 0.85rem 0;
+  text-align: center;
+}
+.transcript :global(.message)[data-continuation="false"] {
+  margin-top: 1.05rem;
+}
+.transcript :global(.conversation-day) + :global(.message)[data-continuation] {
+  margin-top: 0.5rem;
+}
+.transcript :global(.message)[data-continuation="true"] {
+  margin-top: 0.12rem;
+}
+.transcript :global(.message) {
+  border-radius: 0.6rem;
+}
+.transcript :global(.message-author) {
+  flex-wrap: wrap;
+  row-gap: 0.12rem;
+  overflow-wrap: anywhere;
+}
+.transcript :global(.byline-time) {
+  margin-inline-start: 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.transcript :global(.message) :global(.message-body) {
+  margin-block: 0.12rem 0;
+}
+.transcript [data-continuation="true"] :global(.message-body):first-child {
+  margin-block-start: 0;
+}
+.transcript :global(.message-details) > summary {
+  outline-offset: -2px;
+  transition:
+    background-color 140ms ease,
+    opacity 140ms ease;
+}
+.transcript .quote {
+  display: flex;
+  width: fit-content;
+  max-width: min(74ch, 100%);
+  gap: 0.45rem;
+  margin: 0.3rem 0;
+  align-items: center;
+  padding: 0.3rem 0.65rem;
+  min-height: 2rem;
+  text-align: start;
+  font: 400 var(--type-control)/1.4 var(--display);
+  color: var(--soft-ink);
+  background: color-mix(in srgb, var(--soft) 75%, var(--paper));
+  border: 0;
+  border-inline-start: 2px solid var(--navigation-ink);
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+.quote svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--navigation-ink);
+  flex: none;
+}
+.quote span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.quote bdi {
+  color: var(--navigation-ink);
+  font-weight: 620;
+}
+.transcript .quote:is(:hover, :focus-visible) {
+  background: var(--selected);
+  box-shadow: none;
+}
+@media (pointer: coarse) {
+  .transcript .quote {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .transcript :global(.message-details) > summary {
+    transition: none;
+  }
+}

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { fillWorkspaceName, register } from "./helpers";
+import { expandComposerTools, fillWorkspaceName, register } from "./helpers";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -29,6 +29,7 @@ test("audio tools explain missing services and denied microphone without sending
     )
       commands.push(request.postDataJSON().command.type);
   });
+  await expandComposerTools(page);
   await page.getByRole("button", { name: "Chiamata audio", exact: true }).tap();
   const calls = page.getByRole("dialog", {
     name: "Chiamata audio",
@@ -43,6 +44,7 @@ test("audio tools explain missing services and denied microphone without sending
   await calls.getByRole("button", { name: "Chiudi" }).tap();
 
   await input.tap();
+  await expandComposerTools(page);
   await page.getByRole("button", { name: "Voce", exact: true }).tap();
   const voice = page.getByRole("dialog", { name: "Voce", exact: true });
   await expect(
@@ -64,6 +66,7 @@ test("audio tools explain missing services and denied microphone without sending
     await route.fulfill({ response, json: { ...current, configured: true } });
   });
   await input.tap();
+  await expandComposerTools(page);
   await page.getByRole("button", { name: "Chiamata audio", exact: true }).tap();
   await calls.getByRole("button", { name: "Entra nella chiamata" }).tap();
   await expect(calls.getByRole("alert")).toHaveText(/Microfono bloccato/);

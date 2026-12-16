@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'configure_push_host.dart';
+import 'incoming_share_host.dart';
 import 'legacy_storage_host.dart';
 import 'host_icons.dart';
 import 'ios_simulator_sdk.dart';
@@ -95,6 +96,7 @@ Future<void> main(List<String> args) async {
     '<uses-permission android:name="android.permission.INTERNET" />\n'
         '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
         '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n'
+        '    <uses-permission android:name="android.permission.USE_BIOMETRIC" />\n'
         '    <application android:allowBackup="false"',
     1,
   );
@@ -125,7 +127,8 @@ Future<void> main(List<String> args) async {
   await change(
     'ios/Runner/Info.plist',
     '<key>LSRequiresIPhoneOS</key>',
-    '<key>NSMicrophoneUsageDescription</key><string>Registra un messaggio vocale o parla in una chiamata dello spazio.</string>\n'
+    '<key>NSFaceIDUsageDescription</key><string>Usa Face ID per sbloccare RIMIAM su questo dispositivo quando riapri l’app.</string>\n'
+        '<key>NSMicrophoneUsageDescription</key><string>Registra un messaggio vocale o parla in una chiamata dello spazio.</string>\n'
         '<key>NSCameraUsageDescription</key><string>Scatta una foto da allegare.</string>\n'
         '<key>NSPhotoLibraryUsageDescription</key><string>Scegli le foto da allegare.</string>\n'
         '<key>LSRequiresIPhoneOS</key>',
@@ -135,8 +138,36 @@ Future<void> main(List<String> args) async {
     'android/app/src/main/kotlin/test/rimiam/rimiam_probe/MainActivity.kt',
     'class MainActivity : FlutterActivity()',
     r'''class MainActivity : FlutterActivity() {
+    private var protectPreview = false
+    private var addedSecureFlag = false
+    override fun onPause() {
+        if (protectPreview && android.os.Build.VERSION.SDK_INT < 33) {
+            val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+            if (window.attributes.flags and flag == 0) {
+                window.addFlags(flag)
+                addedSecureFlag = true
+            }
+        }
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (addedSecureFlag) {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            addedSecureFlag = false
+        }
+    }
+
     override fun configureFlutterEngine(engine: io.flutter.embedding.engine.FlutterEngine) {
         super.configureFlutterEngine(engine)
+        io.flutter.plugin.common.MethodChannel(engine.dartExecutor.binaryMessenger, "rimiam/app_privacy")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "protectPreview") { result.notImplemented(); return@setMethodCallHandler }
+                protectPreview = call.arguments == true
+                if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!protectPreview)
+                result.success(null)
+            }
         io.flutter.plugin.common.MethodChannel(engine.dartExecutor.binaryMessenger, "rimiam/attachment_staging")
             .setMethodCallHandler { call, result ->
                 if (call.method == "protectedDirectory") {
@@ -152,6 +183,12 @@ Future<void> main(List<String> args) async {
     'ios/Runner/AppDelegate.swift',
     'GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)',
     r'''GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let privacy = FlutterMethodChannel(name: "rimiam/app_privacy", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    privacy.setMethodCallHandler { [weak self] call, reply in
+      guard call.method == "protectPreview" else { reply(FlutterMethodNotImplemented); return }
+      self?.protectPreview = call.arguments as? Bool == true
+      reply(nil)
+    }
     let channel = FlutterMethodChannel(name: "rimiam/attachment_staging", binaryMessenger: engineBridge.applicationRegistrar.messenger())
     channel.setMethodCallHandler { call, reply in
       if call.method == "temporaryDirectory" { reply(FileManager.default.temporaryDirectory.path); return }
@@ -187,6 +224,67 @@ Future<void> main(List<String> args) async {
   await configurePushHost(host);
   await configureLegacyStorageHost(host);
   await change(
+    'ios/Runner/AppDelegate.swift',
+    'private let notifications = RimiamPushBridge()',
+    'var protectPreview = false\n  private let notifications = RimiamPushBridge()',
+    1,
+  );
+  // UIKit may take a snapshot before Flutter paints its next frame.
+  await change(
+    'ios/Runner/SceneDelegate.swift',
+    'class SceneDelegate: FlutterSceneDelegate {',
+    r'''class SceneDelegate: FlutterSceneDelegate {
+  private var privacyCover: UIView?
+  @objc private func obscurePreview(_ notification: Notification) {
+    guard let window, privacyCover == nil,
+      (UIApplication.shared.delegate as? AppDelegate)?.protectPreview == true else { return }
+    let cover = UIView(frame: window.bounds)
+    cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    cover.backgroundColor = .systemBackground
+    window.addSubview(cover)
+    privacyCover = cover
+  }
+  @objc private func revealPreview(_ notification: Notification) {
+    privacyCover?.removeFromSuperview()
+    privacyCover = nil
+  }''',
+    1,
+  );
+  const sceneStart =
+      'super.scene(scene, willConnectTo: session, options: connectionOptions)';
+  await change(
+    'ios/Runner/SceneDelegate.swift',
+    sceneStart,
+    '''$sceneStart
+    NotificationCenter.default.addObserver(self, selector: #selector(obscurePreview(_:)), name: UIScene.willDeactivateNotification, object: scene)
+    NotificationCenter.default.addObserver(self, selector: #selector(revealPreview(_:)), name: UIScene.didActivateNotification, object: scene)''',
+    1,
+  );
+  // local_auth needs an AndroidX fragment host and an AppCompat theme, even
+  // on the first frame and on Android 8. Keep push and staging on this engine.
+  await change(
+    'android/app/src/main/kotlin/test/rimiam/rimiam_probe/MainActivity.kt',
+    'FlutterActivity',
+    'FlutterFragmentActivity',
+    2,
+  );
+  for (final (suffix, variant) in [('', 'Light'), ('-night', 'Black')]) {
+    await change(
+      'android/app/src/main/res/values$suffix/styles.xml',
+      '@android:style/Theme.$variant.NoTitleBar',
+      'Theme.AppCompat.DayNight.NoActionBar',
+      2,
+    );
+  }
+  // The pinned WebRTC plugin supports AGP 9's built-in Kotlin, but still
+  // applies KGP when the Flutter template explicitly opts out.
+  await change(
+    'android/gradle.properties',
+    'android.builtInKotlin=false',
+    'android.builtInKotlin=true',
+    1,
+  );
+  await change(
     'android/app/src/main/AndroidManifest.xml',
     'android:label="rimiam_probe"',
     'android:label="RIMIAM"',
@@ -204,10 +302,7 @@ Future<void> main(List<String> args) async {
     '<string>RIMIAM</string>',
     1,
   );
-  await change(
-    'android/app/build.gradle.kts',
-    '    buildTypes {',
-    r'''    val releaseKeys = listOf("RIMIAM_ANDROID_KEYSTORE", "RIMIAM_ANDROID_STORE_PASSWORD",
+  await change('android/app/build.gradle.kts', '    buildTypes {', r'''    val releaseKeys = listOf("RIMIAM_ANDROID_KEYSTORE", "RIMIAM_ANDROID_STORE_PASSWORD",
         "RIMIAM_ANDROID_KEY_ALIAS", "RIMIAM_ANDROID_KEY_PASSWORD").map { providers.environmentVariable(it).orNull }
     val hasSigningKey = releaseKeys.all { !it.isNullOrBlank() }
     require(hasSigningKey || releaseKeys.all { it.isNullOrBlank() }) { "Incomplete RIMIAM release signing configuration" }
@@ -219,9 +314,7 @@ Future<void> main(List<String> args) async {
             keyPassword = releaseKeys[3]
         }
     }
-    buildTypes {''',
-    1,
-  );
+    buildTypes {''', 1);
   await change(
     'android/app/build.gradle.kts',
     '''            // TODO: Add your own signing config for the release build.
@@ -257,6 +350,7 @@ Future<void> main(List<String> args) async {
       6,
     );
   }
+  await configureIncomingShare(host, appId: appId);
   await writeHostIcons(host, File('${source.path}/tool/app_icon.png'));
   await writeSimulatorSDKCompatibility(host);
   stdout.writeln('Progetto Flutter: ${host.path}');

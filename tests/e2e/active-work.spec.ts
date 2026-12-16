@@ -1,5 +1,6 @@
 import { test, expect } from "./backend-fixture";
 import {
+  composerDelivery,
   fillWorkspaceName,
   holdWorkspaceReadsAcrossCommand,
   openMessageComposer,
@@ -17,7 +18,7 @@ test("Active Work conversation controls, restriction, contribution and reconnect
   const send = async (text: string) => {
     const composer = await openMessageComposer(page);
     await composer.fill(text);
-    await page.getByRole("button", { name: "Invia", exact: true }).click();
+    await composerDelivery(page).submit.click();
     await expect(
       page.locator(".messages").getByText(text, { exact: true }),
     ).toBeVisible();

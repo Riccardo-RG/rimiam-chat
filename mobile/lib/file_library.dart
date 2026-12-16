@@ -536,11 +536,14 @@ class _FileLibraryState extends State<FileLibrary> with WidgetsBindingObserver {
               child: InkWell(
                 onTap: () => _open(e),
                 excludeFromSemantics: true,
-                child: SizedBox.expand(
-                  child: ProtectedThumbnail(
-                    key: ValueKey((model.actor, idFor(e))),
-                    api: widget.api,
-                    path: model.filePath(e.file!),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox.expand(
+                    child: ProtectedThumbnail(
+                      key: ValueKey((model.actor, idFor(e))),
+                      api: widget.api,
+                      path: model.filePath(e.file!),
+                    ),
                   ),
                 ),
               ),
@@ -571,14 +574,33 @@ class _FileLibraryState extends State<FileLibrary> with WidgetsBindingObserver {
         ],
       );
     }
+    final theme = Theme.of(context);
+    final glyph = switch (e.type) {
+      'Immagine' => Icons.image_outlined,
+      'Audio' => Icons.graphic_eq_rounded,
+      'PDF' => Icons.picture_as_pdf_outlined,
+      'Tabella' => Icons.table_chart_outlined,
+      'Collegamento' => Icons.link_rounded,
+      'Testo' || 'Word' || 'Markdown' => Icons.description_outlined,
+      _ => Icons.insert_drive_file_outlined,
+    };
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        e.file == null
-            ? Icons.link
-            : e.photo
-            ? Icons.image_outlined
-            : Icons.insert_drive_file_outlined,
+      minLeadingWidth: 36,
+      horizontalTitleGap: 10,
+      leading: DecoratedBox(
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainer,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Icon(glyph, size: 20, color: theme.colorScheme.primary),
+        ),
+      ),
+      titleTextStyle: theme.textTheme.titleSmall,
+      subtitleTextStyle: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
       ),
       title: Text(e.title, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Text(
@@ -762,13 +784,24 @@ class _FileLibraryState extends State<FileLibrary> with WidgetsBindingObserver {
                             if (model.canWrite && _special.isEmpty)
                               Wrap(
                                 spacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
-                                  AttachmentPicker(
-                                    staging: model.transfers.staging,
-                                    files: model.transfers.files,
-                                    enabled: _newCommand,
-                                    prominent: true,
-                                    onChanged: _setFiles,
+                                  SizedBox(
+                                    width:
+                                        MediaQuery.sizeOf(context).width <
+                                            460 *
+                                                MediaQuery.textScalerOf(context)
+                                                    .scale(14) /
+                                                14
+                                        ? double.infinity
+                                        : null,
+                                    child: AttachmentPicker(
+                                      staging: model.transfers.staging,
+                                      files: model.transfers.files,
+                                      enabled: _newCommand,
+                                      prominent: true,
+                                      onChanged: _setFiles,
+                                    ),
                                   ),
                                   TextButton.icon(
                                     onPressed:
@@ -776,14 +809,17 @@ class _FileLibraryState extends State<FileLibrary> with WidgetsBindingObserver {
                                             model.transfers.files.isEmpty
                                         ? () => _compose(note: true)
                                         : null,
-                                    icon: const Icon(Icons.note_add_outlined),
+                                    icon: const Icon(
+                                      Icons.note_add_outlined,
+                                      size: 20,
+                                    ),
                                     label: Text(uiText(context, 'Nuova nota')),
                                   ),
                                   TextButton.icon(
                                     onPressed: _newCommand
                                         ? () => _compose(note: false)
                                         : null,
-                                    icon: const Icon(Icons.add_link),
+                                    icon: const Icon(Icons.add_link, size: 20),
                                     label: Text(
                                       uiText(context, 'Aggiungi link'),
                                     ),
@@ -855,12 +891,9 @@ class _FileLibraryState extends State<FileLibrary> with WidgetsBindingObserver {
                                   child: TextField(
                                     controller: _search,
                                     onChanged: (_) => setState(() {}),
-                                    decoration: InputDecoration(
-                                      labelText: uiText(
-                                        context,
-                                        'Cerca nella raccolta',
-                                      ),
-                                      prefixIcon: Icon(Icons.search),
+                                    decoration: studioSearchField(
+                                      context,
+                                      uiText(context, 'Cerca nella raccolta'),
                                     ),
                                   ),
                                 ),
@@ -908,8 +941,13 @@ class _FileLibraryState extends State<FileLibrary> with WidgetsBindingObserver {
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: const EdgeInsets.all(20),
-                          child: Text(
-                            _tab == 'Preferiti'
+                          child: StudioEmpty(
+                            icon: _tab == 'Media'
+                                ? Icons.photo_library_outlined
+                                : _tab == 'Preferiti'
+                                ? Icons.star_outline_rounded
+                                : Icons.folder_open_outlined,
+                            label: _tab == 'Preferiti'
                                 ? uiText(
                                     context,
                                     'Qui ritrovi i file che segni con la stella.',

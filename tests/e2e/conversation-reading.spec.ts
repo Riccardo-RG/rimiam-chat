@@ -7,6 +7,48 @@ import {
   joinTestWorkspace,
 } from "./helpers";
 
+test("navigating away while a reading update starts preserves the bookmark", async ({
+  page,
+}) => {
+  await register(page, "Giulia", crypto.randomUUID() + "@example.test");
+  await fillWorkspaceName(page, "Segnalibro");
+  // Start real navigation on the same tick as the browser's first POST.
+  // Neither the network nor the server response is stubbed.
+  await page.evaluate(() => {
+    const send = window.fetch.bind(window);
+    window.fetch = (...args) => {
+      const request = send(...args);
+      if (args[1]?.method === "POST" && String(args[0]).endsWith("/reading")) {
+        sessionStorage.setItem("reading-keepalive", String(args[1].keepalive));
+        // Full document navigation intentionally unloads the current page.
+        window.location.assign(new URL("/beta", window.location.origin));
+      }
+      return request;
+    };
+  });
+  const progress = page.waitForRequest(
+    (req) => req.method() === "POST" && req.url().endsWith("/reading"),
+  );
+  await page.getByRole("button", { name: "Crea spazio", exact: true }).click();
+  const request = await progress;
+  const anchor = request.postDataJSON().anchor;
+  expect(anchor.id).toBeTruthy();
+  await page.waitForURL("**/beta");
+  expect(
+    await page.evaluate(() => sessionStorage.getItem("reading-keepalive")),
+  ).toBe("true");
+  await expect
+    .poll(
+      async () => {
+        const response = await page.request.get(request.url());
+        expect(response.ok()).toBe(true);
+        return (await response.json()).anchorId;
+      },
+      { timeout: 5000 },
+    )
+    .toBe(anchor.id);
+});
+
 test("first admission opens at the bottom and ordinary phone entry preserves the last exchange across new mentions", async ({
   page,
   browser,

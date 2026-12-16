@@ -1,6 +1,7 @@
 import type { Browser, Page } from "@playwright/test";
 import { test, expect } from "./backend-fixture";
 import {
+  expandComposerTools,
   fillWorkspaceName,
   joinTestWorkspace,
   messageComposer,
@@ -31,7 +32,9 @@ test("Conversation-first Home, responsive layers and structured document remain 
   await composer.fill(
     "Emme, vorremmo confrontare due locali luminosi vicino alla stazione.",
   );
-  await page.getByRole("button", { name: "Invia", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Coinvolgi Emme", exact: true })
+    .click();
   await expect(page.locator(".messages")).toContainText("due locali luminosi");
   const accountMenu = await openAccountAppearance(page);
   const appearance = page.getByRole("combobox", { name: "Aspetto dell’app" });
@@ -460,6 +463,10 @@ for (const device of [
       const options = continuation.getByLabel(/Opzioni del messaggio/);
       const source = continuation.getByText(/Atto umano originale/);
       await options.click();
+      await expect(source).toBeHidden();
+      await continuation
+        .getByText("Dettagli e origine", { exact: true })
+        .click();
       await expect(source).toBeVisible();
       await options.click();
       await expect(source).not.toBeVisible();
@@ -531,6 +538,7 @@ for (const device of [
           ["Chiamata audio", "Chiamata audio", "Chiudi"],
         ]) {
           await editor.tap();
+          await expandComposerTools(page);
           await page.getByRole("button", { name: button, exact: true }).tap();
           const dialog = page.getByRole("dialog", { name: title, exact: true });
           await expect(dialog).toBeInViewport();

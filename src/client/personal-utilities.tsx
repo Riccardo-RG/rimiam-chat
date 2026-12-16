@@ -38,6 +38,7 @@ import { generatedDocumentPrompt } from "./document-request";
 import { GeneratedDocument, type DocumentRequest } from "./generated-document";
 import { ChatReminderLine } from "./chat-reminder-line";
 import { EmmeMessageMark } from "./brand-signature";
+import { ArchiveAudience } from "./archive";
 import {
   newCommand,
   pendingCommands,
@@ -543,11 +544,11 @@ export function PersonalUtilities({
           <button
             type="button"
             aria-label={uiText("Torna a tutti gli spazi")}
+            title={uiText("Torna a tutti gli spazi")}
             className={`quiet ${styles.back}`}
             onClick={() => leave(onHome)}
           >
             <WorkspaceIcon name="back" />
-            <span>{uiText("Torna a tutti gli spazi")}</span>
           </button>
           <h1
             ref={tab === "diary" ? heading : undefined}
@@ -657,11 +658,11 @@ export function PersonalUtilities({
               </p>
             )}
             {!messages.length && (
-              <p className={styles.empty}>
-                {uiText("Questa conversazione con ")}
-                {assistantName}
-                {uiText(" è solo tua.")}
-              </p>
+              <ArchiveAudience personal>
+                {uiText("Questa conversazione con ") +
+                  assistantName +
+                  uiText(" è solo tua.")}
+              </ArchiveAudience>
             )}
             <div
               ref={timeline}
@@ -881,43 +882,45 @@ export function PersonalUtilities({
                 {uiText("Chat privata con ")}
                 {assistantName}
               </span>
-              <ConversationMessageInput
-                assistantName={assistantName}
-                personal
-                value={pending?.command.content ?? draft}
-                onChange={setDraft}
-                readOnly={sending || !!pending || !canContribute}
-              />
-              <div className={styles.controls} data-composer-action>
-                {canContribute && (
+              <div className={styles.writingArea}>
+                <ConversationMessageInput
+                  assistantName={assistantName}
+                  personal
+                  value={pending?.command.content ?? draft}
+                  onChange={setDraft}
+                  readOnly={sending || !!pending || !canContribute}
+                />
+                <div className={styles.controls} data-composer-action>
+                  {canContribute && (
+                    <button
+                      type="button"
+                      className="quiet"
+                      disabled={busy || sending}
+                      onClick={(e) => attachment.current?.open(e.currentTarget)}
+                    >
+                      <WorkspaceIcon name="attach" />
+                      {uiText(" Allega file")}
+                    </button>
+                  )}
                   <button
-                    type="button"
-                    className="quiet"
-                    disabled={busy || sending}
-                    onClick={(e) => attachment.current?.open(e.currentTarget)}
+                    type="submit"
+                    data-primary-send
+                    disabled={
+                      busy ||
+                      sending ||
+                      !canContribute ||
+                      !journalReady ||
+                      (!pending && (!chat.state || !draft.trim()))
+                    }
                   >
-                    <WorkspaceIcon name="attach" />
-                    {uiText(" Allega file")}
+                    {sending
+                      ? uiText("Invio…")
+                      : pending
+                        ? uiText("Riprova invio")
+                        : uiText("Invia a {0}", String(assistantName))}{" "}
+                    <WorkspaceIcon name="send" />
                   </button>
-                )}
-                <button
-                  type="submit"
-                  data-primary-send
-                  disabled={
-                    busy ||
-                    sending ||
-                    !canContribute ||
-                    !journalReady ||
-                    (!pending && (!chat.state || !draft.trim()))
-                  }
-                >
-                  {sending
-                    ? uiText("Invio…")
-                    : pending
-                      ? uiText("Riprova invio")
-                      : uiText("Invia a {0}", String(assistantName))}{" "}
-                  <WorkspaceIcon name="send" />
-                </button>
+                </div>
               </div>
               {aiUnavailable && (
                 <small className={styles.meta}>

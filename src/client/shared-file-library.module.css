@@ -1,7 +1,17 @@
 /* One collection toolbar for files, links and notes. */
+.library:global(.source-work) {
+  container: collection / inline-size;
+  min-inline-size: 0;
+  border: none;
+  margin-block-start: 0;
+  padding: 0;
+  box-shadow: none;
+  background: transparent;
+  overflow-wrap: anywhere;
+}
 .intake {
   min-width: 0;
-  padding: 0 0 0.75rem;
+  padding-block-end: 0.7rem;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -19,7 +29,18 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.4rem 0.75rem;
+  gap: 0.3rem 0.4rem;
+}
+.collectionHeader > button,
+.createMenu summary,
+.actions > button {
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  text-wrap: balance;
+}
+.collectionHeader > button:not(.attach),
+.actions > button {
+  color: var(--soft-ink);
 }
 .attach {
   display: inline-flex;
@@ -31,6 +52,7 @@
   height: 1rem;
 }
 .dropHint {
+  margin-inline-start: auto;
   color: var(--muted);
   font-size: var(--type-caption);
 }
@@ -65,7 +87,9 @@
   border-inline-start: 2px solid var(--accent);
   padding-inline-start: 0.85rem;
 }
-.noteForm textarea {
+.noteForm textarea,
+.noteForm input {
+  font-weight: 400;
   resize: vertical;
 }
 .noteStatus {
@@ -73,6 +97,7 @@
   font-size: 0.84rem;
 }
 .noteActions {
+  margin-block-start: 0.5rem;
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -86,8 +111,9 @@
 }
 .collectionTitle span {
   color: var(--muted);
-  font-size: 0.8em;
-  font-weight: 400;
+  font-size: var(--type-caption);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 .list,
 .gallery {
@@ -97,85 +123,34 @@
 }
 .gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+  column-gap: 0.85rem;
+  align-items: start;
 }
 .gallery li {
   min-width: 0;
 }
-.photo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  border-radius: 0.45rem;
-  background: var(--secondary-surface);
-  overflow: hidden;
-}
-.photo img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.photoFallback {
-  color: var(--muted);
-  font-size: var(--type-caption);
-  text-align: center;
+.separator {
+  grid-column: 1 / -1;
+  margin-block: 1.15rem 0.55rem;
 }
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.25rem 0.8rem;
+  gap: 0.25rem 0.4rem;
   align-items: center;
-  border-block-start: 1px solid var(--line);
-  padding: 0.5rem 0;
+  padding: 0.3rem 0;
+}
+.row + .row {
+  border-block-start: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
 }
 .item {
   display: grid;
   min-width: 0;
-}
-.item strong,
-.fileName {
   overflow-wrap: anywhere;
 }
 .item small {
   color: var(--muted);
-}
-.fileName {
-  justify-self: start;
-  display: block;
-  min-height: 32px;
-  padding: 4px 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--ink);
-  line-height: 1.4;
-  font-weight: 650;
-  text-align: start;
-  cursor: pointer;
-}
-.fileName:hover {
-  color: var(--accent);
-  text-decoration: underline;
-  box-shadow: none;
-}
-.download {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
-  font-size: var(--type-caption);
-}
-.reading {
-  grid-column: 1 / -1;
-  border-inline-start: 2px solid var(--line);
-  padding-inline-start: 0.75rem;
-}
-.text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 .workingHeader {
   margin-block-start: 1.25rem;
@@ -195,6 +170,18 @@
   flex-wrap: wrap;
   gap: 0.25rem;
 }
+.actions > button {
+  display: inline-flex;
+  gap: 0.36rem;
+  align-items: center;
+  text-align: start;
+}
+.actions > button svg,
+.collectionHeader > button svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
 
 .tabs,
 .rowActions,
@@ -206,12 +193,13 @@
   gap: 0.6rem;
 }
 .tabs {
+  grid-column: 1 / -1;
   container-type: inline-size;
   flex-wrap: nowrap;
   min-inline-size: 0;
   max-inline-size: 100%;
   overflow-x: auto;
-  margin-block: 1rem 0.7rem;
+  margin-block: 0 0.35rem;
   padding-block: 2px;
 }
 .tabs button {
@@ -267,72 +255,103 @@
   min-width: 0;
   width: 100%;
 }
-.emptyCollection {
-  display: grid;
-  justify-items: center;
-  gap: 0.65rem;
-  margin: 0;
-  padding: 2.8rem 0.75rem;
-  color: var(--muted);
-  font-size: 0.875rem;
+.noResults {
   text-align: center;
 }
-.emptyCollection svg {
-  width: 25px;
-  height: 25px;
+.noResults:has(button) p {
+  padding-block-end: 0.3rem;
 }
-.previewButton {
+.noResults button {
+  min-block-size: 44px;
+  color: var(--navigation-ink);
+}
+.fileEntry {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.65rem;
   min-width: 0;
+  min-height: 44px;
+  padding: 0.3rem;
+}
+.fileEntry .previewButton {
+  min-height: 24px;
+  max-inline-size: 100%;
+  display: block;
   background: transparent;
   color: var(--ink);
   text-align: start;
-  border: 0;
-  padding: 0.3rem;
+  padding: 0;
 }
-.previewButton img {
+/* The name is the button label. The thumbnail and file details share its target. */
+.fileEntry .previewButton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 0.6rem;
+}
+:global(:root:not([data-touch-focus]))
+  .fileEntry
+  .previewButton:focus-visible::after {
+  outline: 2px solid var(--focus);
+}
+.fileEntry .previewButton:focus-visible {
+  outline: none;
+}
+.fileEntry img {
   object-fit: cover;
-  border-radius: 0.25rem;
+  border-radius: 0.56rem;
+  flex: none;
 }
-.previewButton span {
+.row .fileEntry img {
+  inline-size: 2.45rem;
+  block-size: 2.45rem;
+}
+.fileEntry span {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.previewButton small,
-.mediaTile > small {
+.fileEntry small {
   display: block;
   color: var(--muted);
   font-size: var(--type-caption);
   font-weight: 400;
 }
-.mediaTile .previewButton {
+.mediaTile .fileEntry {
   width: 100%;
   display: grid;
-  grid-row: 2;
+  grid-template-columns: minmax(0, 1fr);
   align-self: start;
+  padding: 0;
+  gap: 0.45rem;
 }
-.mediaTile .previewButton strong {
+.previewButton strong,
+.linkPath {
+  font-size: var(--type-control);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.fileEntry .previewButton strong {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
-.mediaTile .previewButton img {
+.mediaTile .fileEntry img {
   width: 100%;
   height: auto;
   aspect-ratio: 4/3;
 }
 .mediaTile {
   display: grid;
-  grid-template-rows: 1.2rem 1fr auto;
-}
-.mediaTile > small {
-  grid-row: 1;
+  grid-template-columns: minmax(0, 1fr);
+  margin-block-end: 0.6rem;
 }
 .mediaTile .rowActions {
-  grid-row: 3;
+  justify-content: space-between;
+}
+.mediaTile .remove span {
+  display: none;
 }
 :global(:root:is(:not([data-accent]), [data-accent="neutral"]))
   .rowActions
@@ -422,38 +441,131 @@
   color: var(--muted);
 }
 
-@media (max-width: 600px) {
+@container collection (max-width: 36rem) {
   .intake .dropHint {
     display: none;
   }
   .tabs {
-    margin-block: 0.65rem;
     gap: 0;
   }
   .collectionHeader {
-    gap: 0.3rem;
+    gap: 0.25rem;
   }
-  .collectionHeader .attach,
-  .collectionHeader .noteButton {
-    padding-inline: 0.65rem;
+  .collectionHeader > button {
+    padding-inline: 0.55rem;
+  }
+}
+@container collection (min-width: 14rem) and (max-width: 24rem) {
+  .collectionHeader {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .collectionHeader > button {
+    justify-content: center;
+    padding-inline: 0.15rem;
+    font-size: var(--type-caption);
+  }
+  .collectionHeader:not([data-personal]) {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr) minmax(0, 1.1fr);
+  }
+  .collectionHeader:not([data-personal]) > button {
+    flex-direction: column;
+    gap: 0.18rem;
+    padding-block: 0.35rem;
+  }
+  .noteForm,
+  .noteStatus,
+  .collectionHeader > p,
+  .createMenu[open] {
+    grid-column: 1 / -1;
+  }
+  .gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.6rem;
+  }
+}
+@container collection (max-width: 14rem) {
+  .collectionHeader > button {
+    padding-inline: 0.35rem;
+  }
+  .filters .filterToggle {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .filters .search {
+    grid-column: 1 / -1;
   }
 }
 
 .filters {
   margin-block-end: 0.7rem;
+  border-block-start: 1px solid var(--line);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: 0.35rem 0.65rem;
 }
-.filters > label > input {
-  margin-block-end: 0;
+.filters .search {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  position: relative;
 }
-.filterToggle {
+.search > svg {
+  position: absolute;
+  inset-inline-start: 0.8rem;
+  inline-size: 1.05rem;
+  block-size: 1.05rem;
+  pointer-events: none;
+}
+.filters .search input {
+  font-weight: 400;
+  margin: 0;
+  min-block-size: 44px;
+  padding: 0.45rem 0.6rem 0.45rem 2.25rem;
+  border: 1px solid var(--line);
+  background: var(--field);
+  border-radius: 0.75rem;
+}
+.filters .search input:focus {
+  border-color: var(--focus);
+}
+.filters .filterToggle {
   display: inline-flex;
   align-items: center;
-  align-self: end;
-  min-height: 46px;
+  gap: 0.4rem;
+  align-self: stretch;
+  min-height: 44px;
+  padding-inline: 0.6rem;
+  color: var(--navigation-ink);
+}
+@container collection (min-width: 55rem) {
+  .filters {
+    grid-template-columns: minmax(32rem, 1fr) minmax(14rem, 21rem) auto;
+    align-items: center;
+    padding-block-start: 0.6rem;
+  }
+  .filters .tabs {
+    grid-column: auto;
+    margin: 0;
+  }
+}
+.filterToggle svg {
+  width: 1.06rem;
+  height: 1.06rem;
+}
+.filterToggle[aria-expanded="true"] {
+  background: var(--soft);
+}
+.filterToggle > span {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  inline-size: 1.3rem;
+  block-size: 1.3rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--on-accent);
+  background: var(--navigation-ink);
 }
 .dateAndType {
   display: none;
@@ -464,10 +576,38 @@
   grid-column: 1/-1;
   align-items: end;
   gap: 0.5rem;
+  padding-block: 0.5rem;
 }
 .dateAndType > label {
   min-width: 0;
   flex: 1 1 9rem;
+}
+.dateAndType :is(select, input) {
+  margin-block-end: 0;
+  font-weight: 400;
+  max-inline-size: 100%;
+}
+/* The native WebKit menu can otherwise ignore a 44px minimum height. */
+@media (forced-colors: none) {
+  .dateAndType label:has(select) {
+    position: relative;
+  }
+  .dateAndType select {
+    appearance: none;
+    padding-inline-end: 2rem;
+  }
+  .dateAndType label:has(select)::after {
+    content: "";
+    position: absolute;
+    inset-inline-end: 0.9rem;
+    inset-block-end: calc(0.75rem + 10px);
+    inline-size: 0.42rem;
+    block-size: 0.42rem;
+    border-block-end: 1.5px solid currentColor;
+    border-inline-end: 1.5px solid currentColor;
+    transform: rotate(45deg);
+    pointer-events: none;
+  }
 }
 .list,
 .row,
@@ -499,8 +639,8 @@
   width: 2.45rem;
   height: 2.45rem;
   border-radius: 0.45rem;
-  background: var(--secondary-surface);
-  color: var(--muted);
+  background: color-mix(in srgb, var(--navigation-ink) 8%, transparent);
+  color: var(--navigation-ink);
 }
 .linkPath {
   display: block;
@@ -517,7 +657,39 @@
 }
 .rowActions button,
 .removeOptions button {
+  min-height: 44px;
   font-size: var(--type-caption);
+}
+.rowActions .remove,
+.rowActions .openMessage {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-width: 44px;
+  padding-inline: 0.45rem;
+  font-weight: 500;
+}
+.remove svg,
+.openMessage svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.remove[aria-expanded="true"] {
+  color: var(--danger);
+  background: var(--danger-surface);
+}
+@media (hover: hover) {
+  .rowActions .remove:hover {
+    color: var(--danger);
+  }
+  .fileEntry .previewButton:hover,
+  .item a:hover {
+    color: var(--navigation-ink);
+  }
+  .fileEntry .previewButton:hover::after {
+    background: color-mix(in srgb, currentColor 5%, transparent);
+  }
 }
 .rowActions button[aria-pressed] {
   font-size: 1.2rem;
@@ -530,8 +702,9 @@
   padding: 0.35rem 0;
   border-block-start: 1px solid var(--line);
 }
-.mediaTile .removeOptions {
-  grid-row: 4;
+.mediaTile .removeOptions > button {
+  max-inline-size: 100%;
+  padding-inline: 0.3rem;
 }
 .hiddenToggle,
 .notice {
@@ -540,27 +713,79 @@
 }
 .createMenu {
   position: relative;
+  margin: 0;
 }
 .createMenu summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  list-style: none;
+  border-radius: 0.4rem;
   cursor: pointer;
-  color: var(--ink);
+  color: var(--soft-ink);
   font-size: var(--type-caption);
   font-weight: 600;
-  padding: 0.65rem 0.35rem;
+  line-height: 1.3;
+  padding: 0.4rem 0.2rem;
+}
+.createMenu summary::-webkit-details-marker {
+  display: none;
+}
+.createMenu summary svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+.createMenu summary svg:last-child {
+  transform: rotate(90deg);
+  width: 0.85rem;
+}
+.createMenu[open] summary svg:last-child {
+  transform: rotate(-90deg);
 }
 .createMenu[open] {
   flex-basis: 100%;
+  border-block: 1px solid var(--line);
+  padding-block-end: 0.25rem;
 }
-@container library-list (max-width: 31rem) {
+.createMenu[open] summary {
+  width: fit-content;
+}
+@container collection (max-width: 33rem) {
+  .rowActions .remove span,
+  .rowActions .openMessage span {
+    display: none;
+  }
+  .rowActions .remove,
+  .rowActions .openMessage {
+    padding: 0;
+  }
+  .rowActions:has(button:last-child:not(.remove)) {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+@container collection (max-width: 19rem) {
+  .row .glyph,
+  .row .fileEntry img {
+    inline-size: 1.8rem;
+    block-size: 1.8rem;
+  }
+  .row .linkEntry,
+  .row .fileEntry {
+    gap: 0.4rem;
+    padding-inline: 0;
+  }
+}
+@container collection (max-width: 14rem) {
   .rowActions {
     grid-column: 1 / -1;
     justify-content: flex-start;
   }
 }
-.list {
-  container: library-list / inline-size;
-}
 
+.rowActions button.favorite,
 button.favorite {
   display: inline-grid;
   place-items: center;
@@ -577,6 +802,14 @@ button.favorite[aria-pressed="true"] {
 }
 button.favorite:hover {
   background: var(--secondary-surface);
+}
+@media (prefers-reduced-motion: no-preference) {
+  button.favorite svg {
+    transition: transform 160ms ease;
+  }
+  button.favorite[aria-pressed="true"] svg {
+    transform: scale(1.09);
+  }
 }
 
 .savedReceipt {

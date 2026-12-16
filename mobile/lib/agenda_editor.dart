@@ -1,4 +1,5 @@
 import 'ui_language.dart';
+import 'studio_theme.dart';
 
 import 'dart:async';
 
@@ -134,23 +135,33 @@ class _AgendaEditorState extends State<AgendaEditor> {
   }
 
   Widget instant(String label, DateTime d, ValueChanged<DateTime> change) =>
-      Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 4,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(label),
-          TextButton.icon(
-            icon: const Icon(Icons.event_outlined, size: 18),
-            label: Text(agendaDay(d)),
-            onPressed: () => changeDate(d, change),
+          Text(
+            uiText(context, label),
+            style: Theme.of(context).textTheme.labelLarge,
           ),
-          TextButton.icon(
-            icon: const Icon(Icons.schedule, size: 18),
-            label: Text(agendaTime(context, d)),
-            onPressed: () async {
-              final value = await agendaPickTime(context, d);
-              if (value != null && mounted) edit(() => change(value));
-            },
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              TextButton.icon(
+                icon: const Icon(Icons.event_outlined, size: 18),
+                label: Text(
+                  MaterialLocalizations.of(context).formatShortDate(d),
+                ),
+                onPressed: () => changeDate(d, change),
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.schedule, size: 18),
+                label: Text(agendaTime(context, d)),
+                onPressed: () async {
+                  final value = await agendaPickTime(context, d);
+                  if (value != null && mounted) edit(() => change(value));
+                },
+              ),
+            ],
           ),
         ],
       );
@@ -188,10 +199,26 @@ class _AgendaEditorState extends State<AgendaEditor> {
       absorbing: widget.busy,
       child: ListView(
         padding: const EdgeInsets.all(16),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         children: [
+          StudioSectionTitle(
+            f.item != null
+                ? uiText(context, 'Modifica')
+                : event
+                ? uiText(context, 'Nuovo appuntamento')
+                : uiText(context, 'Nuovo promemoria'),
+            icon: event
+                ? Icons.event_available_outlined
+                : Icons.add_alert_outlined,
+          ),
+          const SizedBox(height: 12),
           TextField(
             controller: _text,
             decoration: InputDecoration(
+              floatingLabelBehavior:
+                  MediaQuery.textScalerOf(context).scale(16) > 20
+                  ? FloatingLabelBehavior.always
+                  : null,
               labelText: event
                   ? uiText(context, 'Titolo appuntamento')
                   : uiText(context, 'Cosa vuoi ricordare?'),
@@ -296,21 +323,36 @@ class _AgendaEditorState extends State<AgendaEditor> {
                 ],
               ),
           ],
-          const SizedBox(height: 8),
-          instant(event ? 'Inizio' : 'Scadenza', f.start, (d) {
-            final duration = f.end.difference(f.start);
-            f.start = d;
-            if (!f.end.isAfter(d)) f.end = d.add(duration);
-          }),
-          if (event) instant('Fine', f.end, (d) => f.end = d),
-          Text(
-            uiText(context, 'Fuso orario · {0}', [widget.zone]),
-            style: Theme.of(context).textTheme.bodySmall,
+          const SizedBox(height: 16),
+          StudioGroup(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                instant(event ? 'Inizio' : 'Scadenza', f.start, (d) {
+                  final duration = f.end.difference(f.start);
+                  f.start = d;
+                  if (!f.end.isAfter(d)) f.end = d.add(duration);
+                }),
+                if (event) ...[
+                  const Divider(height: 16),
+                  instant('Fine', f.end, (d) => f.end = d),
+                ],
+                Text(
+                  uiText(context, 'Fuso orario · {0}', [widget.zone]),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
           ),
+          const SizedBox(height: 6),
           if (!event && f.item == null) ...[
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               initialValue: f.repeat,
+              isExpanded: true,
               decoration: InputDecoration(
                 labelText: uiText(context, 'Ripetizione'),
               ),
@@ -368,7 +410,8 @@ class _AgendaEditorState extends State<AgendaEditor> {
                       f.until == null
                           ? uiText(context, 'Aggiungi data di fine')
                           : uiText(context, 'Fino al {0}', [
-                              agendaDay(f.until!),
+                              MaterialLocalizations.of(context)
+                                  .formatShortDate(f.until!),
                             ]),
                     ),
                   ),
@@ -383,6 +426,7 @@ class _AgendaEditorState extends State<AgendaEditor> {
           if (!event && f.item?['recurring'] == true)
             DropdownButtonFormField<bool>(
               initialValue: f.following,
+              isExpanded: true,
               decoration: InputDecoration(
                 labelText: uiText(context, 'Applica la modifica'),
               ),
@@ -398,7 +442,17 @@ class _AgendaEditorState extends State<AgendaEditor> {
               ],
               onChanged: (v) => edit(() => f.following = v!),
             ),
-          if (_error != null) Text(uiText(context, _error!)),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  uiText(context, _error!),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            ),
           if (_directory == null && _error != null)
             TextButton(
               onPressed: _directoryFor,
@@ -406,6 +460,7 @@ class _AgendaEditorState extends State<AgendaEditor> {
             ),
           const SizedBox(height: 16),
           FilledButton(
+            style: studioPrimaryAction,
             onPressed: widget.busy || _directory == null ? null : submit,
             child: Text(
               f.item != null

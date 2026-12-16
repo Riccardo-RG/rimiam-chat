@@ -19,7 +19,9 @@ import {
 import { api, errorText } from "./api";
 import { IdentityImage } from "./identity-photos";
 import { initials } from "./conversation-presentation";
+import { WorkspaceIcon } from "./workspace-icon";
 import styles from "./participant-profile.module.css";
+import controls from "./settings-fields.module.css";
 import {
   phoneCountries,
   phoneEditCharacters,
@@ -52,7 +54,10 @@ export function ProfileLink(
         className={styles.trigger}
         aria-haspopup="dialog"
         aria-label={
-          props.label ?? uiText("Apri il profilo di {0}", String(props.name))
+          props.label ??
+          (props.editable
+            ? undefined
+            : uiText("Apri il profilo di {0}", String(props.name)))
         }
         onClick={(event) => {
           event.currentTarget.focus({ preventScroll: true });
@@ -226,7 +231,7 @@ function ProfileCard({
   return (
     <dialog
       ref={dialog}
-      className={styles.card}
+      className={`${styles.card} ${controls.fields}`}
       aria-labelledby={heading}
       onClose={(event) => {
         if (event.target === event.currentTarget) dismiss();
@@ -257,39 +262,28 @@ function ProfileCard({
           fallback={initials(name)}
           profileName={name}
         />
-        <h2 id={heading}>{profile?.name ?? name}</h2>
+        <div>
+          <h2 id={heading}>{profile?.name ?? name}</h2>
+          {profile && (
+            <a href={"mailto:" + profile.email} title={uiText("Email")}>
+              {profile.email}
+            </a>
+          )}
+        </div>
       </div>
       {profile ? (
         <>
           {editable && photoEditor}
-          {editable && onGuide && (
-            <button
-              type="button"
-              className="quiet"
-              onClick={() => {
-                dialog.current?.close();
-                onGuide();
-              }}
+          {!editable && profile.phone && (
+            <a
+              className={styles.call}
+              href={"tel:" + profile.phone.replace(/[^\d+]/g, "")}
+              title={uiText("Telefono")}
             >
-              {uiText("Guida a RIMIAM")}
-            </button>
+              <WorkspaceIcon name="phone" />
+              {profile.phone}
+            </a>
           )}
-          <dl>
-            <dt>{uiText("Email")}</dt>
-            <dd>
-              <a href={"mailto:" + profile.email}>{profile.email}</a>
-            </dd>
-            {!editable && profile.phone && (
-              <>
-                <dt>{uiText("Telefono")}</dt>
-                <dd>
-                  <a href={"tel:" + profile.phone.replace(/[^\d+]/g, "")}>
-                    {profile.phone}
-                  </a>
-                </dd>
-              </>
-            )}
-          </dl>
           {editable && (
             <form
               onSubmit={(e) => {
@@ -382,6 +376,7 @@ function ProfileCard({
               </small>
               <button
                 type="submit"
+                data-action="primary"
                 disabled={
                   busy ||
                   draft === null ||
@@ -393,6 +388,20 @@ function ProfileCard({
               </button>
               {notice && <p role="status">{notice}</p>}
             </form>
+          )}
+          {editable && onGuide && (
+            <button
+              type="button"
+              className={`quiet ${styles.guide}`}
+              onClick={() => {
+                dialog.current?.close();
+                onGuide();
+              }}
+            >
+              <WorkspaceIcon name="guide" />
+              {uiText("Guida a RIMIAM")}
+              <WorkspaceIcon name="chevron" />
+            </button>
           )}
         </>
       ) : error ? (

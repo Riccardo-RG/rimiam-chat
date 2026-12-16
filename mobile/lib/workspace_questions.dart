@@ -69,9 +69,10 @@ extension _Questions on _ActivityState {
     final rows = all.where((q) => historical == (q['status'] == 'answered'));
     return [
       if (group.canWrite)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilledButton.tonalIcon(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: FilledButton.icon(
+            style: studioPrimaryAction,
             onPressed: canEdit ? newQuestion : null,
             icon: const Icon(Icons.add),
             label: Text(uiText(context, 'Nuova domanda')),
@@ -82,7 +83,7 @@ extension _Questions on _ActivityState {
         children: [
           for (final entry in [(false, 'Da chiarire'), (true, 'Con risposta')])
             ChoiceChip(
-              label: Text(entry.$2),
+              label: Text(uiText(context, entry.$2)),
               selected: historical == entry.$1,
               onSelected: (_) => switchHistory(entry.$1),
             ),
@@ -100,6 +101,11 @@ extension _Questions on _ActivityState {
       for (final q in rows)
         ExpansionTile(
           key: ValueKey((q['id'], q['version'])),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+          leading: Icon(
+            historical ? Icons.task_alt_rounded : Icons.help_outline_rounded,
+            size: 21,
+          ),
           title: Text(q['content'] as String),
           children: [
             ListTile(

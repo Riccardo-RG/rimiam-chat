@@ -9,6 +9,9 @@ test("language changes persist without translating a space or dropping a draft",
     "locale-" + crypto.randomUUID() + "@example.test",
   );
   await fillWorkspaceName(page, "Aggiungi al messaggio");
+  await page
+    .getByLabel("Modello o agente dello spazio")
+    .selectOption("test-agent");
   await page.getByRole("button", { name: "Crea spazio", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Aggiungi al messaggio", exact: true }),
@@ -41,6 +44,23 @@ test("language changes persist without translating a space or dropping a draft",
   await expect(
     page.getByRole("button", { name: /^(Emme’s activity|Space activity)$/ }),
   ).toBeVisible();
+  const form = page.locator(".conversation-composer");
+  await expect(form.locator("[data-primary-send]")).toHaveAccessibleName(
+    "Send",
+  );
+  await form
+    .getByRole("button", { name: "Choose how to send", exact: true })
+    .click();
+  await expect(
+    page.getByRole("menuitemradio", { name: "Send", exact: true }),
+  ).toHaveAttribute("aria-checked", "true");
+  await page
+    .getByRole("menuitemradio", { name: "Involve Emme", exact: true })
+    .click();
+  await expect(form.locator("[data-primary-send]")).toHaveAccessibleName(
+    "Involve Emme",
+  );
+  await expect(page.locator("#message")).toHaveValue(draft);
   await page.goto("/account/access?error=access_denied");
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
     "Sign-in cancelled.",

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  composerDelivery,
   fillWorkspaceName,
   messageComposer,
   openWorkspacePanel,
@@ -18,17 +19,15 @@ test("editing a draft before moving it into or out of a topic keeps its text and
   const editor = messageComposer(page);
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  const group = button("Gruppo");
-  const assistant = button("Chiedi a Emme");
-  const send = button("Invia");
+  const { submit: send, choose } = composerDelivery(page);
 
   // The text alone would address Emme. Only an explicit group choice overrides it.
   await editor.click();
   await expect(editor).toBeFocused();
   await editor.pressSequentially("Emme è disponibile?");
   await expect(editor).toHaveValue("Emme è disponibile?");
-  await expect(assistant).toHaveAttribute("aria-pressed", "true");
-  await group.click();
+  await expect(send).toHaveAccessibleName("Coinvolgi Emme");
+  await choose("Invia");
   await openWorkspacePanel(page, "attention", { dock: false });
   await page
     .getByText("Argomenti della conversazione", { exact: true })
@@ -49,7 +48,7 @@ test("editing a draft before moving it into or out of a topic keeps its text and
   await expect(send).toBeDisabled();
   await useInTopic.click();
   await expect(editor).toHaveValue(note);
-  await expect(group).toHaveAttribute("aria-pressed", "true");
+  await expect(send).toHaveAccessibleName("Invia");
   const posted = page.waitForRequest(
     (request) =>
       request.method() === "POST" && request.url().endsWith("/commands"),
@@ -65,8 +64,8 @@ test("editing a draft before moving it into or out of a topic keeps its text and
 
   // In the other direction, the question has no automatic assistant prefix.
   await editor.fill("Puoi fare un riepilogo?");
-  await assistant.click();
-  await expect(assistant).toHaveAttribute("aria-pressed", "true");
+  await choose("Coinvolgi Emme");
+  await expect(send).toHaveAccessibleName("Coinvolgi Emme");
   await button("Tutta la conversazione").click();
   const useInChat = button("Usa la bozza nella conversazione completa");
   await expect(useInChat).toBeVisible();
@@ -76,6 +75,6 @@ test("editing a draft before moving it into or out of a topic keeps its text and
   await expect(send).toBeDisabled();
   await useInChat.click();
   await expect(editor).toHaveValue(question);
-  await expect(assistant).toHaveAttribute("aria-pressed", "true");
+  await expect(send).toHaveAccessibleName("Coinvolgi Emme");
   await expect(send).toBeEnabled();
 });

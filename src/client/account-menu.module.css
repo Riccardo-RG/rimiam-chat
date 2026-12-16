@@ -1,0 +1,96 @@
+.menu:global(.account-options) {
+  border-radius: 1.05rem;
+  padding: 0.45rem;
+  scrollbar-width: thin;
+  /* Keep the header, one full navigation row and the account switcher available. */
+  max-height: calc(
+    100dvh - 196px - env(safe-area-inset-top, 0px) -
+      env(safe-area-inset-bottom, 0px)
+  );
+}
+.menu :global(.account-identity) {
+  padding-block: 0.15rem 0.45rem;
+  margin-bottom: 0.35rem;
+}
+.menu :global(.account-identity) > button:first-child {
+  gap: 0.7rem;
+  padding: 0.35rem 0.55rem;
+  border-radius: 0.7rem;
+}
+.menu :global(.account-identity-text) strong {
+  font: 625 var(--type-control)/1.3 var(--display);
+}
+.menu :global(.account-identity-text) small {
+  color: var(--navigation-ink);
+  font-weight: 500;
+}
+.menu:global(.account-options) :global(.account-option) {
+  border-radius: 0.7rem;
+  gap: 0.72rem;
+  font-size: var(--type-control);
+}
+.menu :global(.account-option) > svg:first-child {
+  color: var(--soft-ink);
+}
+.menu :global(.account-option):is(:hover, :focus-visible) > svg:first-child {
+  color: var(--navigation-ink);
+}
+.menu :global(.account-secondary) {
+  margin-top: 0.35rem;
+  padding-top: 0.35rem;
+}
+.menu :global(.account-appearance)[open] {
+  border-radius: 0.75rem;
+  background: var(--soft);
+}
+.menu :global(.account-appearance) > summary > svg:last-child {
+  margin-inline-start: 0;
+}
+.swatch {
+  margin-inline-start: auto;
+  inline-size: 0.78rem;
+  block-size: 0.78rem;
+  border-radius: 50%;
+  background: var(--navigation-ink);
+  box-shadow:
+    0 0 0 2px var(--white),
+    0 0 0 3px var(--line);
+}
+.menu :global(.account-appearance) > div {
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline: 0.65rem;
+  gap: 0.6rem;
+}
+.menu :global(.appearance-control) {
+  color: var(--soft-ink);
+  min-width: 0;
+}
+.menu :global(.appearance-control) select {
+  display: block;
+  min-width: 0;
+  border-color: var(--line);
+  border-radius: 0.62rem;
+  text-overflow: ellipsis;
+}
+@media (max-height: 600px) {
+  .menu:global(.account-options) {
+    padding-block: 0.15rem;
+  }
+  .menu :global(.account-appearance) > div {
+    gap: 0.25rem;
+    padding-block: 0 0.4rem;
+  }
+  .menu :global(.account-identity),
+  .menu :global(.account-secondary) {
+    margin-block: 0;
+    padding-block: 0.1rem;
+  }
+}
+@media (max-width: 22rem) {
+  .menu :global(.account-appearance) > div {
+    padding-inline: 0.35rem;
+  }
+  .menu :global(.appearance-control) select {
+    font-size: 16px;
+  }
+}

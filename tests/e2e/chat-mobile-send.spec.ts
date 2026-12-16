@@ -6,6 +6,8 @@ import {
   type Request,
 } from "@playwright/test";
 import {
+  composerToolsButton,
+  expandComposerTools,
   fillWorkspaceName,
   joinTestWorkspace,
   openWithSession,
@@ -127,11 +129,13 @@ test("mobile Return writes a newline and tapping Send delivers once to both memb
     });
     await expect(attach).toBeHidden();
     await expect(send).toBeHidden();
+    await expect(composerToolsButton(page)).toBeHidden();
     await expect(editor).toBeInViewport({ ratio: 1 });
     const content = "Prova da telefono.\nSeconda riga.";
     await editor.tap();
     await expect(attach).toBeInViewport({ ratio: 1 });
     await expect(send).toBeInViewport({ ratio: 1 });
+    await expandComposerTools(page);
     await tapWhileKeyboardPans(
       page.getByRole("button", { name: "Voce", exact: true }),
     );
@@ -142,6 +146,7 @@ test("mobile Return writes a newline and tapping Send delivers once to both memb
     ).toBeDisabled();
     await voice.getByRole("button", { name: "Chiudi" }).tap();
     await editor.tap();
+    await expandComposerTools(page);
     await page
       .getByRole("button", { name: "Chiamata audio", exact: true })
       .tap();

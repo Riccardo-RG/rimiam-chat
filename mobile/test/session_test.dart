@@ -168,6 +168,59 @@ void main() {
     },
   );
 
+  test('biometric lock follows the saved session, survives restart and clears with logout', () async {
+    final api = open();
+    await expectLater(api.setBiometricLock(true), throwsStateError);
+    await api.login('tester@example.test', 'synthetic-password');
+    expect(api.biometricLock, isFalse);
+    await api.setBiometricLock(true);
+    expect(api.biometricLock, isTrue);
+    final restored = open();
+    expect(await restored.restoreSession(), isTrue);
+    expect(restored.biometricLock, isTrue);
+    expect(
+      await open(origin.replace(host: 'localhost')).restoreSession(),
+      isFalse,
+    );
+    await restored.setBiometricLock(false);
+    final unlocked = open();
+    expect(await unlocked.restoreSession(), isTrue);
+    expect(unlocked.biometricLock, isFalse);
+    await unlocked.setBiometricLock(true);
+    await unlocked.logout();
+    expect(unlocked.biometricLock, isFalse);
+    expect(await open().restoreSession(), isFalse);
+    await unlocked.login('tester@example.test', 'synthetic-password');
+    expect(unlocked.biometricLock, isFalse);
+  });
+
+  test(
+    'an unreadable biometric flag cannot silently disable the lock',
+    () async {
+      await open().login('tester@example.test', 'synthetic-password');
+      final stored = await deviceSecureStorage.readAll();
+      final record = jsonDecode(stored.values.single);
+      record['biometricLock'] = 'bad';
+      await deviceSecureStorage.write(
+        key: stored.keys.single,
+        value: jsonEncode(record),
+      );
+      final restored = open();
+      expect(await restored.restoreSession(), isTrue);
+      expect(restored.biometricLock, isTrue);
+    },
+  );
+
+  test('a late biometric change cannot overwrite logout in progress', () async {
+    final api = open();
+    await api.login('tester@example.test', 'synthetic-password');
+    await api.setBiometricLock(true);
+    final closing = api.logout();
+    await expectLater(api.setBiometricLock(false), throwsStateError);
+    await closing;
+    expect(await open().restoreSession(), isFalse);
+  });
+
   test(
     'a temporary lookup failure keeps the credential; revocation clears it',
     () async {

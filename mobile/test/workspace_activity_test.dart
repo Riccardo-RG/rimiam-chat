@@ -7,6 +7,7 @@ import '../lib/workspace_activity.dart';
 import '../lib/workspace_governance.dart';
 import '../lib/topic_conversation.dart';
 import '../lib/api.dart';
+import 'chat_send_helper.dart';
 import 'assistant_settings_test.dart' show config;
 import 'workspace_governance_test.dart' show Api, Vault;
 
@@ -170,24 +171,20 @@ void main() {
       addTearDown(t.view.reset);
       await topic(t, api, vault);
       await t.enterText(find.byType(TextField), 'Quali date?');
-      await t.tap(find.text('Chiedi a Emme'));
-      await t.pumpAndSettle();
+      await chooseSendMode(t, involve: true);
       expect(api.posts, isEmpty);
-      expect(
-        find.textContaining('saranno visibili al gruppo.'),
-        findsOneWidget,
-      );
+      expect(find.text('Coinvolgi Emme'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
       await topic(t, api, vault);
-      expect(find.text('Emme in chat'), findsOneWidget);
-      await t.tap(find.text('Invia'));
+      expect(find.text('Coinvolgi Emme'), findsOneWidget);
+      await t.tap(sendButton);
       await t.pumpAndSettle();
       expect(api.posts.single['command'], {
         'type': 'message.send',
         'content': '@Emme Quali date?',
         'workstreamFocus': {'workstreamId': 't', 'version': 2},
       });
-      expect(find.text('Chiedi a Emme'), findsOneWidget);
+      expect(find.text('Invia'), findsOneWidget);
       expect(vault.entries, isEmpty);
       expect(t.takeException(), isNull);
     },
@@ -200,24 +197,18 @@ void main() {
       addTearDown(api.close);
       final vault = Vault();
       await topic(t, api, vault);
-      await t.tap(find.text('Chiedi a Luna'));
-      await t.pumpAndSettle();
+      await chooseSendMode(t, involve: true);
       const text = 'Ciao @Luna, nuova data?';
       await t.enterText(find.byType(TextField), text);
       await t.pumpAndSettle();
       await t.pumpWidget(const SizedBox());
       api.version = 3;
       await topic(t, api, vault);
-      expect(
-        t
-            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Invia'))
-            .onPressed,
-        isNull,
-      );
+      expect(t.widget<TextButton>(sendButton).onPressed, isNull);
       expect(api.posts, isEmpty);
       await t.tap(find.text('Usa la versione 3 dell’argomento'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Invia'));
+      await t.tap(sendButton);
       await t.pumpAndSettle();
       expect(api.posts.single['command'], {
         'type': 'message.send',
@@ -235,12 +226,12 @@ void main() {
       await topic(t, api, Vault());
       await t.enterText(find.byType(TextField), 'Ciao Emme');
       await t.pumpAndSettle();
-      await t.tap(find.text('Invia'));
+      await t.tap(sendButton);
       await t.pumpAndSettle();
       await t.tap(find.text('Scrivi al gruppo'));
       await t.pumpAndSettle();
       expect(api.posts, isEmpty);
-      await t.tap(find.text('Invia'));
+      await t.tap(sendButton);
       await t.pumpAndSettle();
       expect(api.posts.single['command']['type'], 'message.sendGroup');
     },
@@ -257,9 +248,8 @@ void main() {
         const text = 'Ciao @Luna, mi aiuti?';
         await t.enterText(find.byType(TextField), text);
         await t.pumpAndSettle();
-        expect(find.text('Luna in chat'), findsOneWidget);
-        await t.tap(find.text('Gruppo'));
-        await t.pumpAndSettle();
+        expect(find.text('Coinvolgi Luna'), findsOneWidget);
+        await chooseSendMode(t, involve: false);
         expect(api.posts, isEmpty);
         await t.pumpWidget(const SizedBox());
         await topic(t, api, vault);
@@ -269,7 +259,7 @@ void main() {
         );
         api.loseResponse = lostReceipt;
         api.loseRequest = !lostReceipt;
-        await t.tap(find.text('Invia'));
+        await t.tap(sendButton);
         await t.pumpAndSettle();
         expect(api.posts.single['command'], {
           'type': 'message.sendGroup',

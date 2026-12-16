@@ -1,4 +1,5 @@
 "use client";
+import { ToolSummary } from "./tool-summary";
 import { useUiLanguage } from "./ui-language";
 
 import { ProductHelp } from "./product-help";
@@ -142,7 +143,8 @@ export function WorkspaceEmail({
             open={showEditor}
             onToggle={(event) => setShowEditor(event.currentTarget.open)}
           >
-            <summary
+            <ToolSummary
+              icon="mail"
               onClick={() => {
                 if (showEditor || editing || connection) return;
                 const available = view.connections.filter(
@@ -157,7 +159,7 @@ export function WorkspaceEmail({
               {editing
                 ? uiText("Modifica bozza · v{0}", String(editing.version))
                 : uiText("Scrivi una bozza")}
-            </summary>
+            </ToolSummary>
             <form
               onSubmit={(e) => {
                 e.preventDefault();

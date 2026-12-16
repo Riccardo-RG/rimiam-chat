@@ -317,4 +317,68 @@ void main() {
       expect(pending, null);
     },
   );
+
+  testWidgets(
+    'apre promemoria e ricerche risolti dal server, ignora payload ambigui e doppi tocchi',
+    (t) async {
+      await PushRegistration.forApi(api).enable(workspace);
+      final opened = <PushDestination>[];
+      Future<void> tap(Map<String, dynamic> target, String id) async {
+        api.target = target;
+        pending = {
+          'id': id,
+          'deviceId': deviceId,
+          'workspaceId': 'inatteso',
+          'messageId': 'inatteso',
+        };
+        if (find.byType(NativePushNavigation).evaluate().isEmpty) {
+          await t.pumpWidget(
+            MaterialApp(
+              home: NativePushNavigation(
+                api: api,
+                onOpen: opened.add,
+                child: const SizedBox(),
+              ),
+            ),
+          );
+        } else {
+          await messenger.handlePlatformMessage(
+            channel.name,
+            const StandardMethodCodec().encodeMethodCall(
+              const MethodCall('notice'),
+            ),
+            (_) {},
+          );
+        }
+        await t.pumpAndSettle();
+        expect(pending, isNull);
+      }
+
+      final reminder = {
+        'id': message,
+        'version': 1,
+        'at': '2026-12-10T09:30:00Z',
+      };
+      final response = {'workspaceId': workspace, 'reminder': reminder};
+      await tap(response, delivery);
+      expect(opened.single.reminder, (
+        workspaceId: workspace,
+        id: message,
+        version: 1,
+        at: DateTime.utc(2026, 12, 10, 9, 30),
+      ));
+      await tap(response, delivery);
+      expect(opened, hasLength(1));
+      await tap({'workspaceId': workspace, 'workId': delivery}, message);
+      expect(opened.last.workId, delivery);
+      await tap({...response, 'workId': delivery}, workspace);
+      await tap({...response, 'messageId': message}, workspace);
+      await tap({
+        'workspaceId': workspace,
+        'workId': delivery,
+        'messageId': message,
+      }, workspace);
+      expect(opened, hasLength(2));
+    },
+  );
 }

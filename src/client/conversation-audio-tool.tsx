@@ -46,6 +46,7 @@ export function ConversationAudioTool({
         }}
       >
         <WorkspaceIcon name={icon} />
+        <span className="tool-name">{title}</span>
         {status && <span role="status">{status}</span>}
       </button>
       {host &&

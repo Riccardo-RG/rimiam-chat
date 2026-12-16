@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type { ConversationDirectoryEntry } from "@/contracts/conversation-reading";
 import type { DirectEntry } from "@/contracts/direct-chat";
 import type { PhotoDirectory } from "@/contracts/identity-photos";
@@ -53,6 +53,7 @@ export function ConversationDirectory({
   const drafts = useConversationDrafts(rooms, actor, session);
   const [query, setQuery] = useState<string | null>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  const filterId = useId();
   const term = foldChatSearch(query?.trim() ?? "");
   function closeSearch() {
     setQuery(null);
@@ -62,14 +63,14 @@ export function ConversationDirectory({
     yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
   const groups = new Map<string, Entry[]>();
+  const counts = { unread: 0, mentions: 0 };
   for (const room of rooms) {
     if (term && !foldChatSearch(room.name).includes(term)) continue;
+    const mentioned = room.kind === "space" && room.firstMentionId;
+    if (room.unreadCount) counts.unread++;
+    if (mentioned) counts.mentions++;
     if (filter === "unread" && !room.unreadCount) continue;
-    if (
-      filter === "mentions" &&
-      (room.kind !== "space" || !room.firstMentionId)
-    )
-      continue;
+    if (filter === "mentions" && !mentioned) continue;
     const stamp = room.lastActivityAt;
     let day = t("In precedenza");
     if (stamp && Number.isFinite(Date.parse(stamp))) {
@@ -106,9 +107,20 @@ export function ConversationDirectory({
                 type="button"
                 key={id}
                 aria-pressed={filter === id}
+                aria-describedby={id === "all" ? undefined : filterId + id}
                 onClick={() => setFilter(id)}
               >
                 {label}
+                {id !== "all" && (
+                  <span hidden id={filterId + id}>
+                    {t("Conversazioni")} · {counts[id]}
+                  </span>
+                )}
+                {id !== "all" && counts[id] > 0 && (
+                  <span className={styles.filterCount} aria-hidden="true">
+                    {counts[id] > 99 ? "99+" : counts[id]}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -274,9 +286,11 @@ export function ConversationDirectory({
                         {chatClock(room.lastActivityAt, locale)}
                       </time>
                     )}
-                  {draft && <span className={styles.draft}>{t("Bozza")}</span>}
-                  {(preview || custom) && (
+                  {(draft || preview || custom) && (
                     <div className={styles.snippet}>
+                      {draft && (
+                        <span className={styles.draft}>{t("Bozza")}</span>
+                      )}
                       {preview && <span>{preview}</span>}
                       {custom && <small>{custom}</small>}
                     </div>
@@ -302,6 +316,9 @@ export function ConversationDirectory({
       ))}
       {groups.size === 0 && (rooms.length > 0 || !pendingInvite) ? (
         <p className={styles.empty} role="status">
+          <WorkspaceIcon
+            name={term ? "search" : !rooms.length ? "space" : "check"}
+          />
           {term
             ? t("Nessuna conversazione trovata.")
             : !rooms.length

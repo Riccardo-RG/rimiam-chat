@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
   openWithSession,
+  composerDelivery,
   fillWorkspaceName,
   register,
   joinTestWorkspace,
@@ -72,25 +73,25 @@ test("document requests follow personal and space aliases without capturing a hu
     await preview.getByRole("button", { name: "Chiudi", exact: true }).click();
     await openWithSession(page, "/?workspace=" + space);
     const input = await openMessageComposer(page);
-    await expect(
-      page.getByRole("button", { name: "Chiedi a Luna", exact: true }),
-    ).toBeEnabled();
+    const { submit, toggle, option } = composerDelivery(page);
+    await toggle.click();
+    await expect(option("Coinvolgi Luna")).toBeEnabled();
+    await page.keyboard.press("Escape");
     const hint = page.getByText(
       "Il documento si aprirà in anteprima privata. Potrai condividerlo dopo.",
     );
     await input.fill("@Miriam crea un documento");
-    await expect(
-      page.getByRole("button", { name: "Gruppo", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
+    await expect(submit).toHaveAccessibleName("Invia");
     await expect(hint).toHaveCount(0);
     for (const prefix of ["@Emme;", "@RIMIAM:", "Ciao, @Luna,"]) {
       await input.fill(prefix + " crea un documento per il lancio");
       await expect(hint).toBeVisible();
+      await expect(submit).toHaveAccessibleName("Coinvolgi Luna");
     }
     const request = page.waitForRequest(
       (req) => req.method() === "POST" && req.url().endsWith("/consultation"),
     );
-    await page.getByRole("button", { name: "Invia", exact: true }).click();
+    await submit.click();
     await expect(saved).toBeVisible();
     expect((await request).postDataJSON()).toMatchObject({
       action: "document",
@@ -143,7 +144,9 @@ test("attiva la generazione personale e pubblica il documento nello spazio solo 
         "Il documento si aprirà in anteprima privata. Potrai condividerlo dopo.",
       ),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Invia", exact: true }).click();
+    await page
+      .getByRole("button", { name: "Coinvolgi Emme", exact: true })
+      .click();
     const preview = page.getByRole("dialog", {
       name: "Documento personale di Emme",
     });

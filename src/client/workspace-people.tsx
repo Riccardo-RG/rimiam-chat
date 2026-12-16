@@ -50,10 +50,13 @@ export function WorkspacePeople({
           <button
             className="quiet"
             type="button"
+            title={t("Invita una persona")}
+            aria-label={t("Invita una persona")}
             aria-haspopup="dialog"
             onClick={invite}
           >
-            <WorkspaceIcon name="invite" /> {t("Invita una persona")}
+            <WorkspaceIcon name="invite" />
+            <span>{t("Invita una persona")}</span>
           </button>
         )}
       </div>

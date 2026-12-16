@@ -30,6 +30,20 @@ test("a single tap opens each workspace header control and returns to a usable c
   const drawer = page.getByRole("dialog", { name: "Menu di navigazione" });
   await navigation.tap();
   await expect(drawer).toBeVisible();
+  const pin = drawer.getByRole("button", { name: "Fissa spazio", exact: true });
+  await expect(pin).toHaveAccessibleDescription(name);
+  // Measure the settled target after the drawer's entrance transition.
+  await expect
+    .poll(async () => {
+      const hit = await pin.boundingBox();
+      return hit ? Math.min(hit.width, hit.height) : 0;
+    })
+    .toBeGreaterThanOrEqual(44);
+  await pin.tap();
+  await drawer
+    .getByRole("button", { name: "Rimuovi dai fissati", exact: true })
+    .tap();
+  await expect(pin).toBeVisible();
   await drawer.getByRole("button", { name: "Chiudi navigazione" }).tap();
   await expect(drawer).toBeHidden();
 

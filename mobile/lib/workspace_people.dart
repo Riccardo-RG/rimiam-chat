@@ -419,48 +419,6 @@ class _PeopleState extends State<WorkspacePeoplePage>
                 ),
                 children: [
                   if (snapshot != null) ...[
-                    Text(
-                      snapshot!['workspace']['name'] as String,
-                      style: Theme.of(c).textTheme.titleMedium,
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.logout),
-                      title: Text(uiText(c, 'Lascia lo spazio')),
-                      onTap: locked
-                          ? null
-                          : () => confirm(
-                              {'type': 'member.leave', 'confirmed': true},
-                              uiText(c, 'Lasciare «{0}»?', [
-                                snapshot!['workspace']['name'],
-                              ]),
-                              uiText(
-                                c,
-                                'Perderai l’accesso. La cronologia e gli impegni resteranno nello spazio.',
-                              ),
-                              uiText(c, 'Lascia lo spazio'),
-                            ),
-                    ),
-                    if (snapshot?['workspace']?['can_delete'] == true)
-                      ListTile(
-                        leading: Icon(
-                          Icons.delete_outline,
-                          color: Theme.of(c).colorScheme.error,
-                        ),
-                        title: Text(uiText(c, 'Elimina spazio')),
-                        onTap: locked
-                            ? null
-                            : () => confirm(
-                                {'type': 'workspace.delete', 'confirmed': true},
-                                uiText(c, 'Elimina spazio'),
-                                uiText(
-                                  c,
-                                  'Eliminare «{0}» per tutti? I partecipanti perderanno l’accesso a chat, file e diario. Gli inviti aperti scadranno.',
-                                  [snapshot!['workspace']['name']],
-                                ),
-                                uiText(c, 'Elimina per tutti'),
-                              ),
-                      ),
-                    const Divider(),
                     IdentityPhotoControls(
                       api: api,
                       name: snapshot!['workspace']['name'],
@@ -470,15 +428,17 @@ class _PeopleState extends State<WorkspacePeoplePage>
                       changeWorkspacePhoto: true,
                       onChanged: read,
                     ),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        uiText(c, 'Partecipanti · {0}', [members.length]),
-                      ),
+                    const SizedBox(height: 12),
+                    const Divider(height: 1),
+                    StudioSectionTitle(
+                      uiText(c, 'Partecipanti · {0}', [members.length]),
                       trailing: invites
-                          ? IconButton(
+                          ? IconButton.filledTonal(
                               tooltip: uiText(c, 'Invita una persona'),
-                              icon: const Icon(Icons.person_add_alt),
+                              icon: const Icon(
+                                Icons.person_add_alt_1_outlined,
+                                size: 21,
+                              ),
                               onPressed: locked ? null : invite,
                             )
                           : null,
@@ -533,8 +493,14 @@ class _PeopleState extends State<WorkspacePeoplePage>
                               )
                             : null,
                       ),
+                    const SizedBox(height: 12),
                     if (invites && pending.isNotEmpty)
                       ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        leading: const Icon(
+                          Icons.mail_outline_rounded,
+                          size: 21,
+                        ),
                         initiallyExpanded: link != null,
                         title: Text(
                           uiText(c, 'Inviti · {0}', [pending.length]),
@@ -542,6 +508,9 @@ class _PeopleState extends State<WorkspacePeoplePage>
                         children: [
                           for (final row in pending)
                             ListTile(
+                              contentPadding: const EdgeInsetsDirectional.only(
+                                start: 12,
+                              ),
                               title: Text(
                                 row['recipient_name'] ??
                                     row['recipient_email'] ??
@@ -610,6 +579,8 @@ class _PeopleState extends State<WorkspacePeoplePage>
                       ),
                     if (ownRoles.isNotEmpty)
                       ExpansionTile(
+                        tilePadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.badge_outlined, size: 21),
                         title: Text(uiText(c, 'La mia partecipazione')),
                         children: [
                           ListTile(
@@ -632,6 +603,47 @@ class _PeopleState extends State<WorkspacePeoplePage>
                                   ),
                           ),
                         ],
+                      ),
+                    const Divider(height: 24),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.logout_rounded, size: 21),
+                      title: Text(uiText(c, 'Lascia lo spazio')),
+                      onTap: locked
+                          ? null
+                          : () => confirm(
+                              {'type': 'member.leave', 'confirmed': true},
+                              uiText(c, 'Lasciare «{0}»?', [
+                                snapshot!['workspace']['name'],
+                              ]),
+                              uiText(
+                                c,
+                                'Perderai l’accesso. La cronologia e gli impegni resteranno nello spazio.',
+                              ),
+                              uiText(c, 'Lascia lo spazio'),
+                            ),
+                    ),
+                    if (snapshot?['workspace']?['can_delete'] == true)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        textColor: Theme.of(c).colorScheme.error,
+                        leading: Icon(
+                          Icons.delete_outline,
+                          color: Theme.of(c).colorScheme.error,
+                        ),
+                        title: Text(uiText(c, 'Elimina spazio')),
+                        onTap: locked
+                            ? null
+                            : () => confirm(
+                                {'type': 'workspace.delete', 'confirmed': true},
+                                uiText(c, 'Elimina spazio'),
+                                uiText(
+                                  c,
+                                  'Eliminare «{0}» per tutti? I partecipanti perderanno l’accesso a chat, file e diario. Gli inviti aperti scadranno.',
+                                  [snapshot!['workspace']['name']],
+                                ),
+                                uiText(c, 'Elimina per tutti'),
+                              ),
                       ),
                     if (notice != null)
                       Semantics(
@@ -770,6 +782,10 @@ class _InviteState extends State<_InvitePerson> {
                 keyboardType: TextInputType.emailAddress,
                 autocorrect: false,
                 decoration: InputDecoration(
+                  prefixIcon: const Icon(
+                    Icons.alternate_email_rounded,
+                    size: 21,
+                  ),
                   labelText: uiText(c, 'Indirizzo email'),
                 ),
                 onChanged: (_) => setState(() {
@@ -789,27 +805,41 @@ class _InviteState extends State<_InvitePerson> {
                   icon: const Icon(Icons.close),
                 ),
               ),
-            TextButton(
-              onPressed: choose,
-              child: Text(uiText(c, 'Scegli dai contatti')),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: choose,
+                icon: const Icon(Icons.contacts_outlined, size: 20),
+                label: Text(uiText(c, 'Scegli dai contatti')),
+              ),
             ),
             if (warning != null) Text(warning!),
-            SwitchListTile(
-              title: Text(uiText(c, 'Invia anche via email')),
-              value: mail,
-              onChanged: (v) => setState(() => mail = v),
-            ),
-            CheckboxListTile(
-              title: Text(
-                uiText(
-                  c,
-                  'Chi accetta potrà leggere tutta la cronologia condivisa.',
-                ),
+            const SizedBox(height: 8),
+            StudioGroup(
+              child: Column(
+                children: [
+                  SwitchListTile(
+                    title: Text(uiText(c, 'Invia anche via email')),
+                    value: mail,
+                    onChanged: (v) => setState(() => mail = v),
+                  ),
+                  const Divider(height: 1, indent: 16, endIndent: 16),
+                  CheckboxListTile(
+                    title: Text(
+                      uiText(
+                        c,
+                        'Chi accetta potrà leggere tutta la cronologia condivisa.',
+                      ),
+                    ),
+                    value: history,
+                    onChanged: (v) => setState(() => history = v ?? false),
+                  ),
+                ],
               ),
-              value: history,
-              onChanged: (v) => setState(() => history = v ?? false),
             ),
+            const SizedBox(height: 20),
             FilledButton(
+              style: studioPrimaryAction,
               onPressed: !eligible
                   ? null
                   : () => Navigator.pop(c, {

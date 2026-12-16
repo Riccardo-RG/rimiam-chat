@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { fillWorkspaceName, register } from "./helpers";
+import { composerDelivery, fillWorkspaceName, register } from "./helpers";
 
 test("workspace activity keeps tablet controls reachable and mobile conversation height stable", async ({
   page,
@@ -79,13 +79,11 @@ test("workspace activity keeps tablet controls reachable and mobile conversation
         parseFloat(getComputedStyle(el).lineHeight),
     ),
   ).toBeLessThanOrEqual(2.05);
-  const connectionAction = page.getByRole("button", {
-    name: "AI da collegare",
-    exact: true,
-  });
-  await expect(connectionAction).toBeEnabled();
+  const { toggle, setup } = composerDelivery(page);
+  await toggle.click();
+  await expect(setup).toBeEnabled();
   expect(
-    await connectionAction.locator("span").evaluate((element) => {
+    await setup.locator("span").evaluate((element) => {
       const text = document.createRange();
       text.selectNodeContents(element);
       return new Set(
@@ -94,6 +92,7 @@ test("workspace activity keeps tablet controls reachable and mobile conversation
     }),
   ).toBe(1);
 
+  await page.keyboard.press("Escape");
   const url = new URL(page.url());
   async function command(command: Record<string, unknown>) {
     const response = await page.request.post(
@@ -138,7 +137,7 @@ test("workspace activity keeps tablet controls reachable and mobile conversation
   await expect(trigger).toHaveAccessibleDescription(/Emme non disponibile/);
   const editor = page.getByRole("textbox", { name: "Messaggio", exact: true });
   await editor.focus();
-  await expectControl(connectionAction);
+  await expectControl(toggle);
   await expectControl(page.getByRole("button", { name: "Invia", exact: true }));
   await trigger.click();
   await expect(
@@ -192,8 +191,25 @@ test("workspace activity keeps tablet controls reachable and mobile conversation
   await trigger.click();
   await expectControl(popover.getByRole("button", { name: "Chiudi attività" }));
   await popover.getByRole("button", { name: "Chiudi attività" }).click();
-  await page.setViewportSize({ width: 320, height: 568 });
+  for (const width of [375, 365, 320]) {
+    await page.setViewportSize({ width, height: 568 });
+    const tabs = header.locator(".workspace-tabs");
+    const buttons = await tabs.getByRole("button").all();
+    const lastTab = (await buttons.at(-1)!.boundingBox())!;
+    expect(lastTab.x + lastTab.width).toBeLessThanOrEqual(
+      (await trigger.boundingBox())!.x + 1,
+    );
+    await expectControl(trigger);
+  }
   await expectControl(trigger);
+  const nameLine = heading.locator(".space-settings-link > span");
+  await expect(nameLine).toHaveCSS("white-space", "nowrap");
+  await expect(nameLine).toHaveCSS("text-overflow", "ellipsis");
+  expect((await nameLine.boundingBox())!.width).toBeGreaterThan(128);
+  await expectControl(heading.getByRole("button"));
+  await expectControl(
+    header.getByRole("button", { name: "Invita", exact: true }),
+  );
   await expect(trigger).toHaveAccessibleDescription(/Emme non disponibile/);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),

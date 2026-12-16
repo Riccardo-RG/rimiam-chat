@@ -54,6 +54,7 @@ function resultStatus(work: ActiveWorkPresence["results"][number]) {
 
 export function EmmePresence({
   workspace,
+  reading,
   assistantName = "Emme",
   actor,
   revision,
@@ -62,6 +63,7 @@ export function EmmePresence({
   overview,
 }: {
   workspace: string;
+  reading: boolean;
   assistantName?: string;
   actor: string;
   revision: number;
@@ -180,6 +182,7 @@ export function EmmePresence({
       <button
         ref={avatar}
         className={styles.avatar}
+        data-working={reading || running?.phase === "working" || undefined}
         type="button"
         aria-label={title}
         title={
@@ -195,7 +198,9 @@ export function EmmePresence({
           setOpen(!open);
         }}
       >
-        <EmmeMessageMark />
+        <span className={styles.mark}>
+          <EmmeMessageMark />
+        </span>
         {overview && (
           <span className={styles.buttonText}>{uiText("Attività")}</span>
         )}

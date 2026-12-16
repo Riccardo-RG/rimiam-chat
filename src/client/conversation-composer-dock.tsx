@@ -9,7 +9,11 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { useComposerInteraction } from "./chat-composer-interaction";
+import { WorkspaceIcon } from "./workspace-icon";
+import {
+  useComposerInteraction,
+  useComposerPopup,
+} from "./chat-composer-interaction";
 import { useChatViewport } from "./chat-viewport";
 import { onChatKeyDown } from "./chat-enter-to-send";
 import { flushSync } from "react-dom";
@@ -31,6 +35,45 @@ export interface ComposerDockHandle {
 }
 export interface ComposerInputHandle {
   showActions: () => void;
+}
+
+export function ComposerTools({ children }: { children: ReactNode }) {
+  const { t } = useUiLanguage();
+  const { menuId, trigger, menu, open, setOpen } = useComposerPopup();
+  return (
+    <>
+      <button
+        ref={trigger}
+        className="quiet composer-more"
+        type="button"
+        aria-label={t("Altri strumenti")}
+        title={t("Altri strumenti")}
+        aria-controls={menuId}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <WorkspaceIcon name="more" />
+      </button>
+      <div
+        ref={menu}
+        className="composer-tools"
+        id={menuId}
+        data-open={open || undefined}
+        role="group"
+        aria-label={t("Altri strumenti")}
+        onClick={(event) => {
+          if (
+            open &&
+            event.target instanceof Element &&
+            event.target.closest("button:enabled")
+          )
+            setOpen(false);
+        }}
+      >
+        {children}
+      </div>
+    </>
+  );
 }
 
 export function ComposerActionShortcut({ open }: { open: () => void }) {

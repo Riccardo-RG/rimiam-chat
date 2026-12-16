@@ -296,13 +296,18 @@ test("distinguishes a local notification preview from the push service result fo
       if (url.origin !== location.origin || url.pathname !== "/api/web-push")
         return response;
       const device = url.searchParams.get("device");
+      if (document.body?.dataset.preference === "busy") {
+        return Response.json({ message: "rate limited" }, { status: 429 });
+      }
+      const active =
+        !!device && document.body?.dataset.preference !== "revoked";
       return Response.json({
         ...(await response.json()),
         configured: true,
         publicKey: "test-only",
         deviceId: device,
-        enabled: !!device,
-        optedIn: !!device,
+        enabled: active,
+        optedIn: active,
         lastDelivery: device
           ? { status: "queued", at: new Date().toISOString() }
           : null,
@@ -376,4 +381,24 @@ test("distinguishes a local notification preview from the push service result fo
   await expect(english.getByText(/Last space notification/)).toContainText(
     "queued for sending",
   );
+  // A stale local binding alone cannot authorise the preview.
+  await page.evaluate(() => {
+    delete document.body.dataset.preview;
+    document.body.dataset.preference = "busy";
+  });
+  const preview = english.getByRole("button", {
+    name: "Test alert on this device",
+  });
+  await preview.click();
+  await expect(english.getByText(/Too many requests/)).toBeVisible();
+  await expect(page.locator("body")).not.toHaveAttribute("data-preview", /.+/);
+  await page.evaluate(() => {
+    document.body.dataset.preference = "revoked";
+  });
+  await preview.click();
+  await expect(english.getByRole("alert")).toContainText(
+    "Notification settings for this space have changed",
+  );
+  await expect(preview).toHaveCount(0);
+  await expect(page.locator("body")).not.toHaveAttribute("data-preview", /.+/);
 });

@@ -275,8 +275,9 @@ class _ChoiceListState extends State<_ChoiceList> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: TextField(
-                decoration: InputDecoration(
-                  labelText: uiText(context, 'Cerca'),
+                decoration: studioSearchField(
+                  context,
+                  uiText(context, 'Cerca'),
                 ),
                 onChanged: (v) =>
                     setState(() => search = v.trim().toLowerCase()),

@@ -482,9 +482,9 @@ class _ConversationsHomeState extends State<ConversationsHome>
                       enableSuggestions: false,
                       autocorrect: false,
                       onChanged: (value) => setState(() => _query = value),
-                      decoration: InputDecoration(
-                        hintText: uiText(context, 'Cerca persone e spazi'),
-                        prefixIcon: const Icon(Icons.search),
+                      decoration: studioSearchField(
+                        context,
+                        uiText(context, 'Cerca persone e spazi'),
                         suffixIcon: IconButton(
                           tooltip: uiText(context, 'Chiudi la ricerca'),
                           onPressed: () => setState(() => _query = null),
@@ -576,11 +576,23 @@ class _ConversationsHomeState extends State<ConversationsHome>
                               ),
                               selectedColor: theme.colorScheme.onSurface,
                               backgroundColor: theme.colorScheme.surface,
-                              labelStyle: theme.textTheme.labelLarge?.copyWith(
-                                color: _filter == item
-                                    ? theme.colorScheme.surface
-                                    : theme.colorScheme.onSurfaceVariant,
+                              labelPadding: EdgeInsets.symmetric(
+                                horizontal:
+                                    MediaQuery.sizeOf(context).width < 370
+                                    ? 2
+                                    : 5,
                               ),
+                              labelStyle:
+                                  (MediaQuery.sizeOf(context).width < 370
+                                          ? theme.textTheme.labelMedium
+                                          : theme.textTheme.labelLarge)
+                                      ?.copyWith(
+                                        color: _filter == item
+                                            ? theme.colorScheme.surface
+                                            : theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                      ),
                               visualDensity: VisualDensity.compact,
                               label: Text(
                                 [
@@ -604,8 +616,11 @@ class _ConversationsHomeState extends State<ConversationsHome>
                       padding: const EdgeInsets.symmetric(vertical: 18),
                       child: Semantics(
                         liveRegion: true,
-                        child: Text(
-                          uiText(
+                        child: StudioEmpty(
+                          icon: query.isNotEmpty
+                              ? Icons.search_off
+                              : Icons.forum_outlined,
+                          label: uiText(
                             context,
                             query.isNotEmpty
                                 ? 'Nessuna conversazione trovata.'
@@ -637,14 +652,8 @@ class _ConversationsHomeState extends State<ConversationsHome>
                     for (final room in day.value)
                       _conversationRow(context, room),
                   ],
-                  const Divider(),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const ImageIcon(emmeIcon),
-                    title: Text(uiText(context, 'Tu ed Emme')),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _visit(widget.personal),
-                  ),
+                  const SizedBox(height: 18),
+                  _personalActions(context),
                   if (_readyResearch case final ready?)
                     ListTile(
                       dense: true,
@@ -667,60 +676,7 @@ class _ConversationsHomeState extends State<ConversationsHome>
                         ),
                       ),
                     ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.folder_outlined),
-                    title: Text(uiText(context, 'Documenti personali')),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _visit(() async {
-                      await Navigator.push<void>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => PersonalNavigation.page(
-                            context,
-                            PersonalSection.documents,
-                            FileLibrary(api: widget.api),
-                          ),
-                        ),
-                      );
-                    }),
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.menu_book_outlined),
-                    title: Text(uiText(context, 'Diario personale')),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _visit(() async {
-                      await Navigator.push<void>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => PersonalNavigation.page(
-                            context,
-                            PersonalSection.diary,
-                            DiaryPage(api: widget.api),
-                          ),
-                        ),
-                      );
-                    }),
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.tune),
-                    title: Text(uiText(context, 'Configura Emme')),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _visit(() async {
-                      await Navigator.push<void>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => PersonalNavigation.page(
-                            context,
-                            PersonalSection.settings,
-                            AssistantSettingsScreen(api: widget.api),
-                          ),
-                        ),
-                      );
-                    }),
-                  ),
+                  const SizedBox(height: 16),
                   widget.agenda,
                 ],
               ),
@@ -728,6 +684,94 @@ class _ConversationsHomeState extends State<ConversationsHome>
           ),
         ),
       ),
+    );
+  }
+
+  Widget _personalActions(BuildContext context) {
+    final theme = Theme.of(context), colors = theme.colorScheme;
+    Widget item(PersonalSection section, Widget? page) {
+      final label = uiText(context, section.label);
+      return Expanded(
+        child: Material(
+          color: colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => _visit(
+              page == null
+                  ? widget.personal
+                  : () async {
+                      await Navigator.push<void>(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              PersonalNavigation.page(context, section, page),
+                        ),
+                      );
+                    },
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (section == PersonalSection.emme)
+                    const ImageIcon(emmeIcon, size: 21)
+                  else
+                    Icon(
+                      section.icon,
+                      size: 21,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  const SizedBox(height: 7),
+                  Text(
+                    label,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (_, bounds) {
+        final width =
+            bounds.maxWidth / (MediaQuery.textScalerOf(context).scale(14) / 14);
+        final columns = width >= 650
+            ? 4
+            : width >= 250
+            ? 2
+            : 1;
+        final links = [
+          item(PersonalSection.emme, null),
+          item(PersonalSection.documents, FileLibrary(api: widget.api)),
+          item(PersonalSection.diary, DiaryPage(api: widget.api)),
+          item(
+            PersonalSection.settings,
+            AssistantSettingsScreen(api: widget.api),
+          ),
+        ];
+        return Column(
+          children: [
+            for (var start = 0; start < links.length; start += columns) ...[
+              if (start > 0) const SizedBox(height: 8),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 8,
+                  children: links.sublist(start, start + columns),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 
@@ -790,15 +834,24 @@ class _ConversationsHomeState extends State<ConversationsHome>
             minimumSize: const Size(44, 44),
             padding: EdgeInsets.zero,
           ),
-          child: Text(
-            '@ ${room.mentions}',
-            semanticsLabel: uiText(
-              context,
-              'Vai alla prima menzione non letta',
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: .09),
+              borderRadius: BorderRadius.circular(12),
             ),
-            style: theme.textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: colors.primary,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              child: Text(
+                '@ ${room.mentions}',
+                semanticsLabel: uiText(
+                  context,
+                  'Vai alla prima menzione non letta',
+                ),
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: colors.primary,
+                ),
+              ),
             ),
           ),
         ),
@@ -812,7 +865,7 @@ class _ConversationsHomeState extends State<ConversationsHome>
         ? null
         : Text(
             TimeOfDay.fromDateTime(room.at!).format(context),
-            style: theme.textTheme.labelSmall?.copyWith(color: summaryColor),
+            style: theme.textTheme.labelMedium?.copyWith(color: summaryColor),
           );
     final snippet = Text(
       preview,
@@ -846,7 +899,7 @@ class _ConversationsHomeState extends State<ConversationsHome>
       child: InkWell(
         onTap: () => _visit(() => widget.open(room, null)),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
+          padding: const EdgeInsets.symmetric(vertical: 12),
           child: Row(
             children: [
               ExcludeSemantics(
@@ -873,26 +926,46 @@ class _ConversationsHomeState extends State<ConversationsHome>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 0,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [name, ...details],
-                    ),
-                    if (MediaQuery.textScalerOf(context).scale(14) > 16) ...[
-                      snippet,
+                    if (MediaQuery.textScalerOf(context).scale(14) > 18 ||
+                        room.unread > 999 ||
+                        room.mentions > 99) ...[
+                      name,
                       Wrap(
                         spacing: 8,
-                        children: [if (time != null) time, draft],
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [if (time != null) time, ...details],
                       ),
-                    ] else
+                      draft,
+                      snippet,
+                    ] else ...[
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(child: snippet),
-                          draft,
-                          if (time != null) ...[const SizedBox(width: 8), time],
+                          Expanded(child: name),
+                          if (time != null) ...[
+                            const SizedBox(width: 8),
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: time,
+                            ),
+                          ],
                         ],
                       ),
+                      Row(
+                        children: [
+                          draft,
+                          Expanded(child: snippet),
+                          if (details.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            Row(
+                              spacing: 6,
+                              mainAxisSize: MainAxisSize.min,
+                              children: details,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
                     if (room.firstRequest != null)
                       TextButton(
                         onPressed: () =>
@@ -945,7 +1018,7 @@ class _DraftLabelState extends State<_DraftLabel> {
     future: _present,
     builder: (context, snapshot) => snapshot.data == true
         ? Padding(
-            padding: const EdgeInsets.only(left: 6),
+            padding: const EdgeInsetsDirectional.only(end: 6),
             child: Text(
               uiText(context, 'Bozza'),
               style: Theme.of(context).textTheme.labelMedium?.copyWith(

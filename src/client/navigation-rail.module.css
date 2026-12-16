@@ -13,13 +13,88 @@
   min-inline-size: 0;
 }
 .spaces .spacesList {
-  margin-inline-start: 0.8rem;
-  padding-inline-start: 0.4rem;
-  border-inline-start: 1px solid var(--line);
-  margin-block-start: 0.25rem;
+  grid-template-columns: minmax(0, 1fr);
+  margin-block-start: 0.35rem;
+  padding-inline-start: 0.45rem;
 }
 .spacesList:empty {
   display: none;
+}
+.spaceRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 2px;
+}
+.spaceRow[data-last-pin] {
+  padding-bottom: 0.35rem;
+  margin-bottom: 0.25rem;
+  border-bottom: 1px solid var(--line);
+}
+.spaceRow :global(.rail-link) {
+  min-width: 0;
+  gap: 0.5rem;
+  padding-inline-end: 0.25rem;
+}
+.spaceRow :global(.rail-space-name) {
+  font-size: 0.865rem;
+  line-height: 1.32;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+}
+.spacesList .pin {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  padding: 0;
+  min-height: 32px;
+  border: none;
+  color: var(--muted);
+  border-radius: 0.5rem;
+}
+.spaceRow .pin svg {
+  width: 16px;
+  height: 16px;
+}
+.spaceRow[data-pinned] .pin {
+  color: var(--navigation-ink);
+}
+.spaceRow[data-pinned] .pin svg {
+  transform: rotate(-32deg);
+}
+.spaceRow[data-pinned] .pin svg path:last-child {
+  opacity: 1;
+}
+.spacesList small {
+  color: var(--danger);
+  font-size: var(--type-caption);
+}
+@media (hover: hover) and (pointer: fine) {
+  .spaceRow:not([data-pinned], :hover, :focus-within) .pin {
+    opacity: 0;
+  }
+  .spacesList .pin:hover {
+    color: var(--navigation-ink);
+    background: var(--selected);
+  }
+}
+@media (max-width: 760px), (any-pointer: coarse) {
+  .spaceRow {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+  .spacesList .pin {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spacesList .pin {
+    transition:
+      opacity 130ms ease,
+      background-color 140ms ease;
+  }
+  .pin svg {
+    transition: transform 165ms ease-out;
+  }
 }
 .toggleGlyph {
   flex: none;

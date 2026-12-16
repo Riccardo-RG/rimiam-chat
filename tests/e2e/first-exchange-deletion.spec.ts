@@ -81,6 +81,9 @@ test("two new members skip the guide, exchange a photo, return to its message an
     const id = await guestOriginal.getAttribute("id");
     await guestOriginal.getByLabel(/Opzioni del messaggio/).click();
     await expect(
+      guestOriginal.locator(".message-details [popover]"),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(
       guestOriginal.getByRole("button", { name: "Elimina per tutti" }),
     ).toHaveCount(0);
     await guestOriginal
@@ -108,6 +111,9 @@ test("two new members skip the guide, exchange a photo, return to its message an
     const original = owner.locator("#" + id);
     await original.getByLabel(/Opzioni del messaggio/).click();
     const remove = original.getByRole("button", { name: "Elimina per tutti" });
+    await expect(
+      original.locator(".message-details [popover]").getByRole("button").last(),
+    ).toHaveAccessibleName("Elimina per tutti");
     await remove.click();
     const dialog = owner.getByRole("dialog", {
       name: "Eliminare questo messaggio?",

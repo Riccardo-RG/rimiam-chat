@@ -210,6 +210,7 @@ class LanguagePicker extends StatelessWidget {
         DropdownButtonFormField<String>(
           key: ValueKey(state.preference),
           initialValue: state.preference,
+          isExpanded: true,
           decoration: InputDecoration(labelText: uiText(context, 'Lingua')),
           items: [
             DropdownMenuItem(

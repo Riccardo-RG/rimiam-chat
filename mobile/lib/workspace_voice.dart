@@ -19,6 +19,7 @@ class WorkspaceVoicePage extends StatefulWidget {
     this.vault = const DeviceDraftVault(),
     this.canWrite = true,
     this.capture,
+    this.player,
     this.staging,
     this.messageId,
   });
@@ -28,6 +29,7 @@ class WorkspaceVoicePage extends StatefulWidget {
   final DraftVault vault;
   final bool canWrite;
   final VoiceCapture? capture;
+  final ManualAudioPlayer? player;
   final AttachmentStaging? staging;
   @override
   State<WorkspaceVoicePage> createState() => _VoiceState();
@@ -43,7 +45,8 @@ class _VoiceState extends State<WorkspaceVoicePage>
   );
   late final stage = widget.staging ?? AttachmentStaging(scope: journal.scope);
   late final capture = widget.capture ?? DeviceVoiceCapture();
-  final player = ManualAudioPlayer();
+  late final player = widget.player ?? ManualAudioPlayer();
+  static const _draftPreview = "local-draft";
   String get base =>
       '/api/v1/workspaces/${Uri.encodeComponent(widget.workspace)}';
   Map<String, dynamic>? view;
@@ -242,6 +245,7 @@ class _VoiceState extends State<WorkspaceVoicePage>
   Future<void> discard() => run(() async {
     final f = clip;
     if (f == null || journal.pending != null) return;
+    await silence();
     final old = journal.draft;
     journal.draft = null;
     try {
@@ -257,6 +261,8 @@ class _VoiceState extends State<WorkspaceVoicePage>
     final f = clip;
     if (f == null || !writable || !consent) return;
     final token = generation;
+    await silence();
+    if (!writable || token != generation) return;
     final command = {
       'type': 'voice.send',
       'mode': mode,
@@ -285,7 +291,8 @@ class _VoiceState extends State<WorkspaceVoicePage>
       await load();
     }
   });
-  Future<void> listen(String source) async {
+  Future<void> listen(String source, {StagedAttachment? draft}) async {
+    if (!current || recording || busy) return;
     final previous = playing;
     final change = ++playback;
     await player.stop();
@@ -294,10 +301,16 @@ class _VoiceState extends State<WorkspaceVoicePage>
     refresh();
     if (playing == null) return;
     try {
-      final audio = await widget.api.getBytes(
-        '$base/source-file?id=${Uri.encodeQueryComponent(source)}',
-      );
-      if (current && change == playback) await player.play(audio);
+      final audio = draft == null
+          ? await widget.api.getBytes(
+              '$base/source-file?id=${Uri.encodeQueryComponent(source)}',
+            )
+          : await stage.readBytes(draft);
+      if (current &&
+          change == playback &&
+          (draft == null || clip?.id == draft.id)) {
+        await player.play(audio);
+      }
     } catch (e) {
       if (current && change == playback)
         error = 'Impossibile riprodurre l’audio.';
@@ -372,10 +385,26 @@ class _VoiceState extends State<WorkspaceVoicePage>
                   : (v) => setState(() => consent = v),
             ),
             if (f != null) ...[
-              Text(
-                uiText(context, 'Vocale pronto · {0} KB', [
-                  (f.size / 1024).ceil(),
-                ]),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  uiText(context, 'Vocale pronto · {0} KB', [
+                    (f.size / 1024).ceil(),
+                  ]),
+                ),
+                trailing: IconButton(
+                  tooltip: playing == _draftPreview
+                      ? uiText(context, 'Ferma ascolto')
+                      : uiText(context, 'Ascolta la bozza'),
+                  icon: Icon(
+                    playing == _draftPreview
+                        ? Icons.stop_rounded
+                        : Icons.play_arrow_rounded,
+                  ),
+                  onPressed: busy
+                      ? null
+                      : () => listen(_draftPreview, draft: f),
+                ),
               ),
               FilledButton(
                 onPressed: busy || !consent ? null : send,
@@ -389,13 +418,22 @@ class _VoiceState extends State<WorkspaceVoicePage>
                 onPressed: busy || journal.pending != null ? null : discard,
                 child: Text(uiText(context, 'Scarta registrazione')),
               ),
-            ] else if (recording)
+            ] else if (recording) ...[
               FilledButton.icon(
                 onPressed: busy ? null : stop,
                 icon: const Icon(Icons.stop),
                 label: Text(uiText(context, 'Termina registrazione')),
-              )
-            else
+              ),
+              TextButton(
+                onPressed: busy
+                    ? null
+                    : () => run(() async {
+                        await silence();
+                        consent = false;
+                      }),
+                child: Text(uiText(context, 'Annulla registrazione')),
+              ),
+            ] else
               FilledButton.icon(
                 onPressed:
                     busy ||

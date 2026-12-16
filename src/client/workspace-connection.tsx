@@ -15,16 +15,10 @@ export function WorkspaceConnectionNotice({
     <div className="connection-notice" data-state={state}>
       <p role="status">
         {state === "offline"
-          ? uiText(
-              "Sei offline. I contenuti potrebbero non essere aggiornati; la bozza resta in questa pagina.",
-            )
+          ? uiText("Sei offline. La bozza resta qui.")
           : state === "reconnecting"
-            ? uiText(
-                "Riconnessione agli aggiornamenti… Puoi continuare a leggere e preparare la tua bozza.",
-              )
-            : uiText(
-                "Non riesco ad aggiornare lo spazio. I contenuti mostrati potrebbero non essere aggiornati.",
-              )}
+            ? uiText("Riconnessione agli aggiornamenti…")
+            : uiText("Non riesco ad aggiornare lo spazio.")}
       </p>
       {state !== "offline" && (
         <button type="button" className="quiet" onClick={retry}>

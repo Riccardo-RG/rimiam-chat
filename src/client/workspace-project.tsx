@@ -167,6 +167,20 @@ export function WorkspaceProject({
   }, [url, workspace, actor, revision, handoff]);
   const view = loaded?.workspace === workspace ? loaded.view : null;
   const root = useRef<HTMLElement>(null);
+  const savedGoal = useRef(false);
+  useEffect(() => {
+    if (!savedGoal.current) return;
+    savedGoal.current = false;
+    const active = document.activeElement;
+    // Saving removes the editor. Restore its keyboard position only if the
+    // user hasn't moved to a different control while the request was pending.
+    if (
+      active === document.body ||
+      active === root.current?.closest("dialog")
+    ) {
+      root.current?.querySelector<HTMLElement>("[data-current-goal]")?.focus();
+    }
+  }, [view]);
   function revealAct(id: string) {
     const target = root.current?.querySelector<HTMLElement>(
       `[data-prepared-id="${CSS.escape(id)}"]`,
@@ -238,7 +252,10 @@ export function WorkspaceProject({
       await command({ ...c, ...origin });
       if (c.type === "goal.editShared") setGoalEdit(null);
       try {
-        setLoaded({ workspace, view: await api<ProjectView>(url) });
+        const next = await api<ProjectView>(url);
+        savedGoal.current =
+          c.type === "goal.establish" || c.type === "goal.editShared";
+        setLoaded({ workspace, view: next });
       } catch {
         setError(
           uiText(
@@ -450,7 +467,10 @@ export function WorkspaceProject({
                   });
                 }}
               >
-                <h3>{uiText("Qual è l’obiettivo dello spazio?")}</h3>
+                <h3 className={styles.setup}>
+                  <WorkspaceIcon name="goal" />
+                  {uiText("Qual è l’obiettivo dello spazio?")}
+                </h3>
                 <p className="hint">
                   {uiText(
                     "Chi contribuisce potrà aggiornarlo. Le modifiche compariranno in chat.",

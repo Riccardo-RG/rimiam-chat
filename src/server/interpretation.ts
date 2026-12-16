@@ -176,14 +176,35 @@ export function configuredInterpreter(
     },
   };
 }
+// A deliberately disconnected default is different from a named service
+// temporarily absent during a rollout. Keep recovery for the latter.
+function needsManualRetry(code: string | null, connection: string | null) {
+  return (
+    code === "AI_USAGE_LIMIT_REACHED" ||
+    (code === "AI_CONFIGURATION_REQUIRED" &&
+      connection === "default" &&
+      process.env.AI_MODE === "unconfigured")
+  );
+}
+
 export async function claimInterpretation(interpretationId: string) {
   return transaction(async (tx) => {
     const lookup = await tx.query(
-      "SELECT workspace_id FROM interpretation WHERE id=$1",
+      `SELECT workspace_id,status,error_code,generation,
+        CASE WHEN status='failed' AND error_code='AI_CONFIGURATION_REQUIRED' THEN
+          (SELECT connection_id FROM assistant_turn_binding b
+           WHERE b.interpretation_id=i.id AND b.routing_epoch=i.routing_epoch)
+        END AS connection_id FROM interpretation i WHERE id=$1`,
       [interpretationId],
     );
     if (!lookup.rowCount) return null;
-    const w = lookup.rows[0].workspace_id;
+    const turn = lookup.rows[0];
+    if (
+      turn.status === "failed" &&
+      needsManualRetry(turn.error_code, turn.connection_id)
+    )
+      return null;
+    const w = turn.workspace_id;
     const ws = await lockWorkspace(tx, w);
     // One short claim serializes conversational continuity, not Active Work computation.
     if (
@@ -206,11 +227,21 @@ export async function claimInterpretation(interpretationId: string) {
       await enqueue(tx, earlier.id);
       return null;
     }
+    // While waiting for the workspace lock another delivery may have failed
+    // or a person may have queued a fresh retry. Only claim the state checked above.
     const r = await tx.query(
       `UPDATE interpretation SET status='running',generation=generation+1,context_revision=$2,access_revision=$3,
-        lease_until=now()+$4*interval '1 second',error_code=NULL,failed_explicit_request=NULL WHERE id=$1 AND
+        lease_until=now()+$4*interval '1 second',error_code=NULL,failed_explicit_request=NULL
+        WHERE id=$1 AND generation=$5 AND status=$6 AND
         (status='queued' OR (status='failed' AND failed_explicit_request IS NOT TRUE) OR (status='running' AND lease_until<now())) RETURNING *`,
-      [interpretationId, ws.context_revision, ws.access_revision, leaseSeconds],
+      [
+        interpretationId,
+        ws.context_revision,
+        ws.access_revision,
+        leaseSeconds,
+        turn.generation,
+        turn.status,
+      ],
     );
     if (!r.rowCount) return null;
     const attempt = r.rows[0];
@@ -785,6 +816,21 @@ export async function publishInterpretation(
     return true;
   });
 }
+class ManualRetryRequired extends Error {}
+
+export async function processInterpretationJob(
+  interpretationId: string,
+  interpreter?: Interpreter,
+) {
+  try {
+    await processInterpretation(interpretationId, interpreter);
+  } catch (error) {
+    // Acknowledge only a failure already recorded by this generation. Queue
+    // and database errors, including failing to persist the result, propagate.
+    if (!(error instanceof ManualRetryRequired)) throw error;
+  }
+}
+
 export async function processInterpretation(
   interpretationId: string,
   interpreter?: Interpreter,
@@ -1017,7 +1063,7 @@ export async function processInterpretation(
   } catch (error) {
     const code =
       error instanceof DomainError ? error.code : "INTERPRETATION_FAILED";
-    await transaction(async (tx) => {
+    const recorded = await transaction(async (tx) => {
       await lockWorkspace(tx, claim.attempt.workspace_id);
       const failed = await tx.query(
         "UPDATE interpretation SET status='failed',error_code=$3,failed_explicit_request=$4,lease_until=NULL WHERE id=$1 AND generation=$2 AND status='running'",
@@ -1030,8 +1076,11 @@ export async function processInterpretation(
       );
       if (failed.rowCount)
         await changed(tx, claim.attempt.workspace_id, "interpretation.failed");
+      return Boolean(failed.rowCount);
     });
     // Delivery logs must not serialize provider responses or raw model output.
+    if (recorded && needsManualRetry(code, claim.routing.setting.connectionId))
+      throw new ManualRetryRequired(code);
     throw new Error(code);
   }
 }

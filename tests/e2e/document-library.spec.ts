@@ -16,6 +16,7 @@ test.use({
 
 test("collection categories stay flat and keyboard-accessible on a wide or narrow screen", async ({
   page,
+  browserName,
 }, info) => {
   await register(
     page,
@@ -38,6 +39,9 @@ test("collection categories stay flat and keyboard-accessible on a wide or narro
       await page.emulateMedia({ colorScheme });
       await media.click();
       await expect(media).toHaveAttribute("aria-pressed", "true");
+      await expect(
+        page.getByText("Le tue foto appariranno qui."),
+      ).toBeVisible();
       await expect(categories.locator("[aria-pressed=true]")).toHaveCount(1);
       await expect(media).toHaveCSS("border-bottom-width", "0px");
       await expect(media).toHaveCSS("border-radius", "0px");
@@ -63,12 +67,20 @@ test("collection categories stay flat and keyboard-accessible on a wide or narro
       await categories.screenshot({
         path: info.outputPath(`categories-${width}-${colorScheme}.png`),
       });
-      await media.press("Tab");
+      // On macOS, WebKit includes buttons in the tab sequence with Option+Tab.
+      await media.press(
+        browserName === "webkit" && process.platform === "darwin"
+          ? "Alt+Tab"
+          : "Tab",
+      );
       await expect(links).toBeFocused();
       await expect(links).toHaveCSS("outline-style", "solid");
       await links.press("Enter");
       await expect(links).toHaveAttribute("aria-pressed", "true");
       await expect(media).toHaveAttribute("aria-pressed", "false");
+      await expect(
+        page.getByText("Nessun link in questa raccolta."),
+      ).toBeVisible();
     }
   }
 });
@@ -138,6 +150,15 @@ test("the document library shares files and pages and keeps unsent input when ex
     library.getByRole("button", { name: "Apri " + filename }),
   ).toBeVisible();
   const file = library.getByRole("button", { name: "Apri " + filename });
+  const search = library.getByRole("searchbox", { name: "Cerca" });
+  await expect(file).toHaveAccessibleDescription(/\d{1,2} \S+ \d{4}/);
+  await expect(saved).toHaveAccessibleDescription(/\d{1,2} \S+ \d{4}/);
+  await search.fill("inesistente-" + suffix);
+  await expect(library.getByText("Nessun risultato.")).toBeVisible();
+  await library.getByRole("button", { name: "Azzera filtri" }).click();
+  await expect(search).toHaveValue("");
+  await expect(file).toBeVisible();
+  await expect(saved).toBeVisible();
   await library.getByRole("button", { name: "Link", exact: true }).click();
   await expect(saved).toBeVisible();
   await expect(file).toHaveCount(0);
@@ -450,7 +471,9 @@ test("the preview cites the selected quote version only after the reader sends a
       res.request().postDataJSON()?.command?.reference?.id === v2,
   );
   if (browserName === "webkit")
-    await page.getByRole("button", { name: "Invia", exact: true }).tap();
+    await page
+      .getByRole("button", { name: "Coinvolgi Emme", exact: true })
+      .tap();
   else await editor.press("Enter");
   const receipt = await received;
   expect(receipt.ok()).toBe(true);

@@ -1,5 +1,11 @@
 # RIMIAM · registro della fase 2
 
+## Prova locale del 16 dicembre 2026
+
+**F2-18 e F2-20.** [Condivisione e blocco biometrico](../../mobile/README.md#protezione-e-condivisione) sono nel ramo locale. Su Android 15 emulato, la condivisione di un link apre la scelta della chat. La bozza resta dopo l’aggiornamento dell’app. L’estensione iOS è compilata per simulatore. Restano da provare il passaggio fra app su iPhone, la biometria e la consegna push su hardware.
+
+**F2-26 e F2-27.** Due [prove MCP locali](MCP_LOCAL.md) coprono la lettura revocabile della direzione di un solo spazio e l’importazione esplicita di una nota personale. L’integrazione nell’interfaccia e il collaudo con un agente esterno reale restano aperti. F2-07 resta rinviato.
+
 ## Prova locale del 15 dicembre 2026
 
 **F2-29 · Posizione dei comandi dello spazio.** Su Web e Flutter, toccando il titolo della chat si apre «Persone e accesso». I partecipanti trovano «Lascia lo spazio». Solo il creatore attivo vede anche «Elimina spazio», con conferma separata che esplicita l’effetto per tutti. Il ticket resta da valutare. [Percorso di prova](WEB_WORKFLOWS.md#find-a-conversation-return-to-a-message-and-save-a-note)
@@ -31,7 +37,7 @@ Il riferimento iniziale di questo elenco è il commit Web `54ff5e1`. Il 30 novem
 | F2-29 · Dove trovare «Elimina spazio» | Da valutare con Riccardo su Web e Flutter. | Oggi il creatore trova il comando in «Persone e accesso». Provare se si scopre più facilmente anche dalla barra in alto nella chat, vicino al conteggio dei partecipanti e all’invito. La posizione finale è aperta. Verificare che un invitato trovi «Lascia lo spazio» e che il creatore riconosca quale gruppo sta eliminando prima di confermare. |
 | F2-30 · Elimina per tutti | Web e API pubblicati con le migrazioni 081–082. Flutter su GitHub e verificato in simulazione. | L’autore ritira il proprio messaggio ordinario in un gruppo o in una chat privata. Safari iOS simulato ha verificato il ritiro anche con l’anteprima già aperta. Restano i telefoni fisici. [Percorso con due account](WEB_WORKFLOWS.md#prova-con-due-persone-che-saltano-la-guida) |
 
-F2-26 e F2-27 sono indipendenti. Il pannello attuale permette al creatore di scegliere un modello o un agente HTTP già registrato dal gestore. L’agente riceve il contesto autorizzato e restituisce un contributo secondo `rimiam.contribution.v1`. L’implementazione attuale non espone né consuma strumenti MCP. [Connessioni disponibili](ASSISTANT_CONNECTIONS.md#independent-agent-protocol) · [Architettura MCP](https://modelcontextprotocol.io/docs/learn/architecture)
+F2-26 e F2-27 sono indipendenti. Il pannello permette al creatore di scegliere un modello o un agente HTTP già registrato dal gestore. L’agente riceve il contesto autorizzato e restituisce un contributo secondo `rimiam.contribution.v1`. Le prove MCP del 16 dicembre si avviano separatamente dal terminale. [Connessioni disponibili](ASSISTANT_CONNECTIONS.md#independent-agent-protocol) · [Architettura MCP](https://modelcontextprotocol.io/docs/learn/architecture)
 
 Per F2-24 e F2-25 sono passati 11 scenari browser nella verifica conclusiva, su PostgreSQL locale con account di prova e connessioni AI e OAuth di test. Nell’anteprima in italiano a 390 × 844 e in inglese a 1440 × 900 la frase era visibile senza scorrimento orizzontale o errori JavaScript. La configurazione pubblica della beta indica Google abilitato, quella locale lo indica disabilitato.
 

@@ -42,10 +42,12 @@ export async function admitAIInvocation(
     const {
       rows: [counts],
     } = await tx.query<{ minute: number; day: number; workspace_day: number }>(
-      `SELECT count(*) FILTER(WHERE admitted_at>clock_timestamp()-interval '1 minute')::integer AS minute,
+      // Take one cutoff after waiting for the admission lock. A volatile
+      // per-row clock would also prevent a range scan of ai_admission_time.
+      `SELECT count(*) FILTER(WHERE admitted_at>statement_timestamp()-interval '1 minute')::integer AS minute,
        count(*)::integer AS day,
        count(*) FILTER(WHERE coalesce(w.personal_archive_id,a.workspace_id)=(SELECT coalesce(x.personal_archive_id,x.id) FROM workspace x WHERE x.id=$1) OR direct_chat_id=$2)::integer AS workspace_day
-       FROM ai_invocation_admission a LEFT JOIN workspace w ON w.id=a.workspace_id WHERE admitted_at>clock_timestamp()-interval '24 hours'`,
+       FROM ai_invocation_admission a LEFT JOIN workspace w ON w.id=a.workspace_id WHERE admitted_at>statement_timestamp()-interval '24 hours'`,
       [workspace ?? null, directChat ?? null],
     );
     requireThat(

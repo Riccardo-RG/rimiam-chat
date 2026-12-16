@@ -1,8 +1,8 @@
 import 'ui_language.dart';
+import 'studio_theme.dart';
 
 import 'package:material_ui/material_ui.dart';
 
-import 'agenda_commands.dart' show agendaDay;
 import 'agenda_editor.dart' show agendaPickTime, agendaTime;
 
 typedef TaskRow = Map<String, dynamic>;
@@ -151,15 +151,8 @@ class _TaskEditorState extends State<WorkspaceTaskEditor> {
     final ids = widget.members.map((m) => m['id']).toSet();
     return ListView(
       padding: const EdgeInsets.all(16),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: [
-        Text(
-          original == null
-              ? uiText(context, 'Nuova attività')
-              : original['responsible'] == null
-              ? uiText(context, 'Modifica attività')
-              : uiText(context, 'Proponi una modifica'),
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
         TextField(
           controller: title,
           enabled: !readonly,
@@ -168,6 +161,7 @@ class _TaskEditorState extends State<WorkspaceTaskEditor> {
             labelText: uiText(context, 'Titolo attività'),
           ),
         ),
+        const SizedBox(height: 12),
         TextField(
           controller: details,
           enabled: !readonly,
@@ -175,13 +169,21 @@ class _TaskEditorState extends State<WorkspaceTaskEditor> {
           minLines: 1,
           maxLines: 4,
           decoration: InputDecoration(
+            floatingLabelBehavior:
+                MediaQuery.textScalerOf(context).scale(16) > 20
+                ? FloatingLabelBehavior.always
+                : null,
             labelText: uiText(context, 'Descrizione facoltativa'),
           ),
         ),
+        const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           initialValue: person ?? '',
           isExpanded: true,
-          decoration: InputDecoration(labelText: uiText(context, 'Proponi a')),
+          decoration: InputDecoration(
+            labelText: uiText(context, 'Proponi a'),
+            prefixIcon: const Icon(Icons.person_outline_rounded, size: 21),
+          ),
           items: [
             DropdownMenuItem(
               value: '',
@@ -220,7 +222,7 @@ class _TaskEditorState extends State<WorkspaceTaskEditor> {
               label: Text(
                 due == null
                     ? uiText(context, 'Aggiungi scadenza')
-                    : '${agendaDay(due!)} · ${agendaTime(context, due!)}',
+                    : '${MaterialLocalizations.of(context).formatShortDate(due!)} · ${agendaTime(context, due!)}',
               ),
             ),
             if (due != null)
@@ -240,11 +242,20 @@ class _TaskEditorState extends State<WorkspaceTaskEditor> {
               labelText: uiText(context, 'Motivo della modifica'),
             ),
           ),
-        if (error != null) Text(uiText(context, error!)),
+        if (error != null)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              uiText(context, error!),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        const SizedBox(height: 8),
         Wrap(
           spacing: 8,
           children: [
             FilledButton(
+              style: studioPrimaryAction,
               onPressed: readonly ? null : save,
               child: Text(
                 original == null

@@ -1,4 +1,5 @@
 "use client";
+import { ToolSummary } from "./tool-summary";
 import { useUiLanguage } from "./ui-language";
 
 import { CalendarAudienceFields, audienceFromForm } from "./calendar-audience";
@@ -133,7 +134,7 @@ export function WorkspaceCalendar({
           )}
         </p>
       )}
-      <label>
+      <label className="calendar-window">
         {uiText("Mostra 30 giorni dal")}
         <input
           type="date"
@@ -153,11 +154,11 @@ export function WorkspaceCalendar({
                 key={`${editing?.id ?? "new"}:${sourceObservation ?? "manual"}`}
                 open={editing ? true : undefined}
               >
-                <summary>
+                <ToolSummary icon="plus">
                   {editing
                     ? uiText("Modifica appuntamento personale")
                     : uiText("Aggiungi appuntamento personale")}
-                </summary>
+                </ToolSummary>
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -271,7 +272,7 @@ export function WorkspaceCalendar({
                 </form>
               </details>
               {!current.temporal.length && (
-                <p>
+                <p className="hint">
                   {uiText("Nessun appuntamento interno in questo periodo.")}
                 </p>
               )}

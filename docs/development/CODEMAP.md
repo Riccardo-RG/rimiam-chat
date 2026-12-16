@@ -1,15 +1,19 @@
 # RIMIAM — CODEMAP
 
-Updated 2026-11-20 (Web entry points); navigation only. Current scope, verification and limits: [STATUS](STATUS.md). Follow imports/references from these entry points. Update affected links when boundaries move; do not expand this into an inventory.
+Updated 2026-12-16. Current scope, verification and limits are in [STATUS](STATUS.md). Follow imports from these entry points and update affected links when boundaries move.
 
 ## Entry points
+
+- [Local MCP trials](MCP_LOCAL.md) run through [the development CLI](../../scripts/mcp/cli.ts). [Mobile device behavior](../../mobile/README.md#protezione-e-condivisione) and [TestFlight preparation](../../mobile/TESTFLIGHT.md) cover the generated hosts.
 
 `domain/persistence → commands → API/contracts → worker → responsive web → tests`
 
 For a user journey, start with the [Web workflow map](WEB_WORKFLOWS.md). The [verification checkpoint](WEB_REDESIGN.md) distinguishes the local redesign from the deployed beta.
 
+- **Settings and tools** · [Web panel and focus return](../../src/client/workspace-layer.tsx), [space index](../../src/client/workspace-lens.tsx), [disclosures](../../src/client/tool-summary.tsx), [account menu](../../src/client/account-menu.tsx), [Flutter groups and headings](../../mobile/lib/studio_theme.dart), [Flutter appearance](../../mobile/lib/studio_appearance.dart). [Local panel checks](../../tests/e2e/studio-panels.spec.ts) and [account checks](../../tests/e2e/account-layout.spec.ts).
 - **Interface language and input:** [IT/EN behavior and adapters](INTERFACE_LANGUAGES.md), [shared command palette](../../src/shared/composer-actions.ts), [drawing/attachment flow](RICH_INPUTS.md#draw-in-a-workspace-conversation).
-- **Conversation continuity** · [Web draft badges](../../src/client/conversation-drafts.ts), [rendering index](../../src/client/conversation-index.ts) and [chat search](../../src/client/message-search.tsx). Flutter [local drafts](../../mobile/lib/chat_journal.dart), [recipient controls](../../mobile/lib/chat_recipient.dart) and [chat search](../../mobile/lib/message_search.dart).
+- **Home, chat and journals** · [Web pins](../../src/client/rail-spaces.tsx), [Flutter pins](../../mobile/lib/personal_navigation.dart), [Web conversation list](../../src/client/conversation-directory.tsx), [message actions](../../src/client/message-options.tsx), [Flutter reply gesture](../../mobile/lib/chat_reply.dart), [archive elements](../../src/client/archive.tsx). Pins sort only authorized groups on the device.
+- **Conversation continuity** · [Web send menu](../../src/client/composer-delivery.tsx), [composer interactions](../../src/client/chat-composer-interaction.ts), [Web draft badges](../../src/client/conversation-drafts.ts), [rendering index](../../src/client/conversation-index.ts) and [chat search](../../src/client/message-search.tsx). Flutter [local drafts](../../mobile/lib/chat_journal.dart), [send menu](../../mobile/lib/chat_recipient.dart) and [chat search](../../mobile/lib/message_search.dart).
 - **Diario di spazio e personale** · [contratto](../../src/contracts/diary.ts), [persistenza e selezione del contesto](../../src/server/diary.ts), [Web](../../src/client/workspace-diary.tsx), [Flutter](../../mobile/lib/diary.dart), [isolamento e revoca](../../tests/diary.test.ts). «Salva nel Diario» su [Web](../../src/client/message-diary-dialog.tsx) e [Flutter](../../mobile/lib/message_diary.dart) collega la nota personale o dello stesso gruppo al messaggio tramite [riferimento](../../migrations/083_diary_message_reference.sql). Il testo originale resta in chat. La lettura ricontrolla l’accesso e la disponibilità del messaggio. Solo il testo della nota può entrare nel contesto tramite il Diario.
 - **Home and private tools:** [Web Home](../../src/app/page.tsx) / [native Home](../../mobile/lib/conversations_home.dart) / [interface copy and ordering](../design/INTERFACE_COPY.md); [daily agenda](../../src/client/home-today.tsx) → [visibility and scheduling](../../src/server/agenda.ts); [personal conversations, archive and private research](PERSONAL_CHAT.md).
 - **Shared files and private readings:** [file library](../../src/client/shared-file-library-view.tsx), [composer attachments](../../src/client/message-attachments.tsx), [private reading and explicitly generated documents](../../src/server/private-consultation.ts).

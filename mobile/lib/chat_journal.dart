@@ -111,6 +111,33 @@ class ChatJournal extends ChangeNotifier {
            ),
        key = _key(origin, actor, workspace, direct);
 
+  // One live editor per API/actor/conversation. A system share must observe
+  // pending writes and quotes even if the corresponding chat is offstage.
+  static final _sessions = Expando<Map<String, ChatJournal>>();
+
+  static ChatJournal? cached(RimiamApi api, String actor, String workspace) =>
+      _sessions[api]?[_key(api.origin, actor, workspace, false)];
+
+  static ChatJournal forSession(
+    RimiamApi api, {
+    required String actor,
+    required String workspace,
+    required DraftVault vault,
+    bool direct = false,
+  }) {
+    final cache = _sessions[api] ??= {};
+    return cache.putIfAbsent(
+      _key(api.origin, actor, workspace, direct),
+      () => ChatJournal(
+        vault: vault,
+        origin: api.origin,
+        actor: actor,
+        workspace: workspace,
+        direct: direct,
+      ),
+    );
+  }
+
   static String _key(Uri origin, String actor, String workspace, bool direct) =>
       'rimiam.${direct ? 'direct' : 'chat'}.v1.${sha256.convert(utf8.encode(jsonEncode([origin.origin, actor, workspace])))}';
 
@@ -152,6 +179,7 @@ class ChatJournal extends ChangeNotifier {
   bool askAssistant = false, quoteSource = false;
   bool groupOnly = false;
   bool get requiresSource => fileReference != null || quoteSource;
+  bool get hasReplyTarget => quoteId != null || requiresSource;
   final String actor, workspace, key;
   Future<void> _writes = Future.value();
   int _ticket = 0, _revision = 0;
@@ -271,6 +299,14 @@ class ChatJournal extends ChangeNotifier {
     unawaited(_persist().catchError((Object _) {}));
   }
 
+  // A swipe only adds an ordinary quote. It must not replace a source, change
+  // the recipient or turn the quoted message into a source for the assistant.
+  bool quoteFromSwipe(String id) {
+    if (!ready || sending || pending != null || hasReplyTarget) return false;
+    quote(id, ask: askAssistant);
+    return true;
+  }
+
   void quote(String? id, {bool ask = false, bool source = false}) {
     if (!ready) return;
     final nextAsk = !direct && ask;
@@ -319,7 +355,9 @@ class ChatJournal extends ChangeNotifier {
     unawaited(_persist().catchError((Object _) {}));
   }
 
-  bool get acceptsLegacyDraft =>
+  bool get acceptsLegacyDraft => acceptsImportedDraft;
+
+  bool get acceptsImportedDraft =>
       ready &&
       !sending &&
       !storageError &&
@@ -331,10 +369,11 @@ class ChatJournal extends ChangeNotifier {
       !askAssistant &&
       !groupOnly;
 
-  // The one vault write binds the recovered content to its old ID, including
-  // after the user sends or clears it. Never create an outgoing operation here.
-  Future<void> importLegacyDraft({
-    required String id,
+  // A share has no legacy ID. Preserve any previous recovery marker and
+  // treat externally supplied text (including /commands or @Emme) as literal.
+  // Importing can only populate a draft, never create an outgoing operation.
+  Future<void> importDraft({
+    String? legacyId,
     required String content,
     required List<StagedAttachment> attachments,
     required bool Function() stillAllowed,
@@ -344,7 +383,9 @@ class ChatJournal extends ChangeNotifier {
     ({String sourceId, String filename})? source,
     Map<String, String> people = const {},
   }) async {
-    if (!acceptsLegacyDraft || importedLegacyId == id || !stillAllowed()) {
+    if (!acceptsImportedDraft ||
+        (legacyId != null && importedLegacyId == legacyId) ||
+        !stillAllowed()) {
       await _disposeFiles(attachments);
       throw const FormatException(
         'Il campo contiene già una bozza o il recupero è già avvenuto.',
@@ -353,7 +394,8 @@ class ChatJournal extends ChangeNotifier {
     final previousImport = importedLegacyId;
     final revision = ++_revision;
     text = content;
-    importedLegacyId = id;
+    importedLegacyId = legacyId ?? previousImport;
+    groupOnly = !direct && legacyId == null;
     files = List.unmodifiable(attachments);
     quoteId = quote;
     askAssistant = !direct && ask;
@@ -366,6 +408,7 @@ class ChatJournal extends ChangeNotifier {
       if (_revision == revision) {
         text = '';
         importedLegacyId = previousImport;
+        groupOnly = false;
         files = const [];
         quoteId = null;
         askAssistant = false;
@@ -385,13 +428,18 @@ class ChatJournal extends ChangeNotifier {
     if (!ready || sending || pending != null)
       throw const AttachmentProblem('Attendi la conferma del messaggio.');
     final previous = files;
+    final previousGroup = groupOnly;
     files = List.unmodifiable(next);
+    // Removing the final attachment of an otherwise empty share must free
+    // the editor for the next one. Keep group-only delivery for real text.
+    if (files.isEmpty && previous.isNotEmpty && text.isEmpty) groupOnly = false;
     _revision++;
     attachmentProblem = null;
     try {
       await _persist();
     } catch (_) {
       files = previous;
+      groupOnly = previousGroup;
       _revision++;
       notifyListeners();
       rethrow;

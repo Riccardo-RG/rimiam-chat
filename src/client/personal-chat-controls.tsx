@@ -1,5 +1,6 @@
 "use client";
 import { useUiLanguage } from "./ui-language";
+import { WorkspaceIcon } from "./workspace-icon";
 
 import { useEffect, useRef, useState } from "react";
 import type {
@@ -10,6 +11,7 @@ import type {
 import type { Command } from "../contracts/commands";
 import { newCommand, type PendingCommand } from "./command-journal";
 import { api, errorText } from "./api";
+import { observeVisibleReads } from "./visible-reads";
 import styles from "./personal-utilities.module.css";
 
 const endpoint = "/api/v1/personal-chats";
@@ -26,39 +28,24 @@ export function useChatState(
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     if (!enabled) return;
-    const controller = new AbortController();
-    let generation = 0;
-    async function load() {
-      const request = ++generation;
+    return observeVisibleReads(async (signal) => {
       try {
         const value = await api<ChatState>(
           endpoint + "?thread=" + thread,
           undefined,
-          controller.signal,
+          signal,
         );
-        if (!controller.signal.aborted && generation === request) {
+        if (!signal.aborted) {
           setState(value);
           setError("");
         }
       } catch (cause) {
-        if (!controller.signal.aborted && generation === request) {
+        if (!signal.aborted) {
           setState(null);
           setError(errorText(cause));
         }
       }
-    }
-    void load();
-    const timer = setInterval(() => {
-      if (!document.hidden) void load();
-    }, 15000);
-    window.addEventListener("focus", load);
-    document.addEventListener("visibilitychange", load);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-      window.removeEventListener("focus", load);
-      document.removeEventListener("visibilitychange", load);
-    };
+    }, 15_000);
   }, [thread, revision, refresh, enabled]);
   return { state, error, reload: () => setRefresh((n) => n + 1) };
 }
@@ -213,6 +200,7 @@ export function PersonalChatControls({
             })
           }
         >
+          <WorkspaceIcon name="plus" />
           {uiText("Nuova conversazione")}
         </button>
         <button
@@ -225,6 +213,7 @@ export function PersonalChatControls({
             changeSearch(search === null ? "" : null);
           }}
         >
+          <WorkspaceIcon name="history" />
           {uiText("Conversazioni precedenti")}
         </button>
         {state.targets.length > 0 && (
@@ -234,6 +223,7 @@ export function PersonalChatControls({
             aria-expanded={mode === "select"}
             onClick={() => pickMode("select")}
           >
+            <WorkspaceIcon name="space" />
             {state.selection.id
               ? uiText("Cambia spazio")
               : uiText("Consulta uno spazio")}
@@ -245,6 +235,7 @@ export function PersonalChatControls({
           aria-expanded={mode === "research"}
           onClick={() => pickMode("research")}
         >
+          <WorkspaceIcon name="search" />
           {uiText("Ricerca approfondita")}
         </button>
       </div>

@@ -258,7 +258,7 @@ class _AssistantSettingsState extends State<AssistantSettingsScreen>
             uiText(
               context,
               'Per rispondere in «{0}», il servizio riceverà il contesto necessario.\n\n{1}\n{2}\n\n{3}',
-              [title, c.label, c.destination, c.usage],
+              [title, c.label, c.destination, uiText(context, c.usage)],
             ),
             uiText(context, 'Conferma'),
           ) ||
@@ -399,6 +399,11 @@ class _AssistantSettingsState extends State<AssistantSettingsScreen>
   Widget build(BuildContext context) {
     final s = saved, c = s?.connection(selected ?? '');
     final canEdit = s?.canManage == true && !busy && !verify;
+    final theme = Theme.of(context);
+    final detail = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+      height: 1.4,
+    );
     return PopScope(
       canPop: allowPop || !dirty,
       onPopInvokedWithResult: (didPop, _) async {
@@ -417,17 +422,36 @@ class _AssistantSettingsState extends State<AssistantSettingsScreen>
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
             children: [
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(title),
-                subtitle: Text(uiText(context, 'Conversazione da configurare')),
-                trailing: const Icon(Icons.unfold_more),
-                onTap: busy ? null : _scopePicker,
+              StudioGroup(
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 3,
+                  ),
+                  leading: scope == null
+                      ? Image.asset(
+                          'assets/brand.png',
+                          width: 27,
+                          height: 27,
+                          excludeFromSemantics: true,
+                        )
+                      : const ImageIcon(spaceIcon),
+                  title: Text(
+                    scope == null ? uiText(context, title) : title,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: Text(
+                    uiText(context, 'Conversazione da configurare'),
+                  ),
+                  trailing: const Icon(Icons.unfold_more),
+                  onTap: busy ? null : _scopePicker,
+                ),
               ),
               if (busy && s == null) const LinearProgressIndicator(),
               if (s != null) ...[
-                const Divider(),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 if (!s.canManage)
                   Text(
                     uiText(
@@ -437,18 +461,19 @@ class _AssistantSettingsState extends State<AssistantSettingsScreen>
                   ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.hub_outlined, size: 22),
                   title: Text(
                     c?.label ?? uiText(context, 'Connessione non disponibile'),
                   ),
                   subtitle: Text(
                     c == null
                         ? uiText(context, 'Modello o agente')
-                        : "${c.agent ? 'Agente' : 'Modello'} · ${c.destination}",
+                        : "${uiText(context, c.agent ? 'Agente' : 'Modello')} · ${c.destination}",
                   ),
                   trailing: s.canManage ? const Icon(Icons.expand_more) : null,
                   onTap: canEdit ? _connectionPicker : null,
                 ),
-                if (c != null) Text(c.usage),
+                if (c != null) Text(uiText(context, c.usage), style: detail),
                 if (s.reconfirm)
                   Text(
                     uiText(
@@ -462,6 +487,15 @@ class _AssistantSettingsState extends State<AssistantSettingsScreen>
                   readOnly: !canEdit,
                   maxLength: 48,
                   decoration: InputDecoration(
+                    prefixIcon: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Image.asset(
+                        'assets/brand.png',
+                        width: 21,
+                        height: 21,
+                        excludeFromSemantics: true,
+                      ),
+                    ),
                     labelText: uiText(context, 'Nome dell’assistente'),
                   ),
                   onChanged: (_) => setState(() => notice = null),
@@ -495,6 +529,7 @@ class _AssistantSettingsState extends State<AssistantSettingsScreen>
                           context,
                           'Valgono per questo spazio. Se lasci vuoto, si applicano le istruzioni predefinite di RIMIAM.',
                         ),
+                  style: detail,
                 ),
                 if (s.canManage && instructions.text.trim().isNotEmpty)
                   Align(
@@ -515,6 +550,7 @@ class _AssistantSettingsState extends State<AssistantSettingsScreen>
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: FilledButton(
+                      style: studioPrimaryAction,
                       onPressed:
                           canEdit &&
                               (dirty || s.reconfirm) &&
@@ -546,14 +582,29 @@ class _AssistantSettingsState extends State<AssistantSettingsScreen>
               if (s != null) ...[
                 const Divider(),
                 for (final section in [
-                  ('Istruzioni predefinite di RIMIAM', s.defaults),
-                  ('Regole fisse di RIMIAM', s.rules),
+                  (
+                    'Istruzioni predefinite di RIMIAM',
+                    s.defaults,
+                    Icons.description_outlined,
+                  ),
+                  ('Regole fisse di RIMIAM', s.rules, Icons.shield_outlined),
                 ])
                   ExpansionTile(
                     key: ValueKey((scope, section.$1)),
                     tilePadding: EdgeInsets.zero,
+                    leading: Icon(section.$3, size: 21),
                     title: Text(uiText(context, section.$1)),
-                    children: [SelectableText(section.$2)],
+                    children: [
+                      StudioGroup(
+                        padding: const EdgeInsets.all(14),
+                        child: SelectableText(
+                          section.$2,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            height: 1.5,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 Align(
                   alignment: Alignment.centerLeft,
@@ -613,7 +664,10 @@ Future<String?> _choose(
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        StudioSheetHeader(title: title, onClose: () => Navigator.pop(sheet)),
+        StudioSheetHeader(
+          title: uiText(sheet, title),
+          onClose: () => Navigator.pop(sheet),
+        ),
         Flexible(
           child: ListView(
             shrinkWrap: true,
@@ -623,9 +677,12 @@ Future<String?> _choose(
                   title: Text(item.value.$1),
                   subtitle: Text(item.value.$2),
                   selected: item.key == selected,
+                  selectedTileColor: Theme.of(sheet)
+                      .colorScheme
+                      .surfaceContainerLow,
                   enabled: !disabled.contains(item.key),
                   trailing: item.key == selected
-                      ? const Icon(Icons.check)
+                      ? const Icon(Icons.check_circle_rounded)
                       : null,
                   onTap: () => Navigator.pop(sheet, item.key),
                 ),

@@ -12,8 +12,21 @@ type Row = Snapshot["messages"][number] | DirectView["messages"][number];
 const pageSize = 30;
 export function focusChatMessage(id: string) {
   const element = document.getElementById("source-" + id);
-  element?.scrollIntoView({ block: "center" });
-  element?.focus({ preventScroll: true });
+  if (!element) return false;
+  element.scrollIntoView({ block: "center" });
+  element.focus({ preventScroll: true });
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  element.animate(
+    [
+      {
+        backgroundColor:
+          "color-mix(in srgb, var(--navigation-ink) 13%, transparent)",
+      },
+      { backgroundColor: "transparent" },
+    ],
+    { duration: 1250, easing: reduced ? "step-end" : "ease-in" },
+  );
+  return true;
 }
 
 export function MessageSearch({

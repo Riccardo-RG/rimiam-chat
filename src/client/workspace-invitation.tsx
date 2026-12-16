@@ -357,14 +357,14 @@ export function WorkspaceInvitation({
       </label>
       <p className="hint">
         {uiText(
-          "Chi accetta può scrivere in chat. Per invitare altre persone o gestire gli accessi servono permessi separati.",
+          "Chi accetta può scrivere in chat. Per invitare o gestire gli accessi servono altri permessi.",
         )}
       </p>
       <fieldset className="invitation-history">
         <legend>{uiText("Cosa potrà vedere")}</legend>
         <p>
           {uiText(
-            "Dal momento in cui accetta, la persona può leggere tutta la storia condivisa conservata, anche conversazioni, fonti e versioni precedenti al suo ingresso. Questa visibilità vale anche per i futuri membri.",
+            "Chi entra, ora o in futuro, vede tutta la cronologia condivisa, incluse chat, fonti e versioni precedenti.",
           )}
         </p>
         <label className="check">

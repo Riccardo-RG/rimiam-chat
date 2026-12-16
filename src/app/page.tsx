@@ -8,14 +8,21 @@ import {
 import { localizedDate } from "../shared/i18n/date";
 import type { UiLocale } from "../shared/i18n/locale";
 import { useConversationIndex } from "@/client/conversation-index";
-import { MessageSearch } from "@/client/message-search";
+import { focusChatMessage, MessageSearch } from "@/client/message-search";
+import {
+  MessageOptions,
+  MessageProvenance,
+  RemoveMark,
+  ReplyMark,
+} from "@/client/message-options";
+import timeline from "@/client/message-timeline.module.css";
 import { WorkspaceMembership } from "@/client/workspace-membership";
 import { ChatSketch } from "@/client/chat-sketch";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { WorkspaceIcon } from "@/client/workspace-icon";
-import { WorkspaceAssistantAction } from "@/client/workspace-assistant-action";
+import { ComposerDelivery } from "@/client/composer-delivery";
 import { LoadingStatus } from "@/client/loading-status";
 import { SessionUnavailable } from "@/client/session-unavailable";
 import {
@@ -43,7 +50,14 @@ import {
   type PersonalInvitation,
   type InboxAvailability,
 } from "@/client/workspace-invitation";
-import { useTabDraft } from "@/client/tab-draft";
+import {
+  useTabDraft,
+  mentionsDraftSchema,
+  messageDraftSchema,
+  readSubmittedDraft,
+  referenceDraftSchema,
+  type SubmittedDraft,
+} from "@/client/tab-draft";
 import { spaceDraftKey } from "@/client/conversation-drafts";
 import { generatedDocumentPrompt } from "@/client/document-request";
 import {
@@ -111,6 +125,7 @@ import {
   ConversationComposerDock,
   ConversationMessageInput,
   ComposerActionShortcut,
+  ComposerTools,
   type ComposerInputHandle,
   type ComposerDockHandle,
 } from "@/client/conversation-composer-dock";
@@ -166,6 +181,7 @@ import {
   useWorkspaceRail,
 } from "@/client/workspace-rail";
 import railStyles from "@/client/navigation-rail.module.css";
+import { RailSpaces } from "@/client/rail-spaces";
 import {
   AssistantSettingsDialog,
   useAssistantSettings,
@@ -572,11 +588,11 @@ function WorkspaceApp({
   );
   const [selectedReference, setSelectedReference] =
     useState<ConversationReference | null>(null);
-  const [composerReference, setComposerReference] = useTabDraft<{
-    reference: ConversationReference;
-    title: string;
-    displayVersion?: number;
-  } | null>(draftKey + ":reference", null);
+  const [composerReference, setComposerReference] = useTabDraft(
+    draftKey + ":reference",
+    null,
+    referenceDraftSchema,
+  );
   const composerDock = useRef<ComposerDockHandle>(null);
   const documentExitGuard = useRef<DocumentExitGuard>(null);
   const composerInput = useRef<ComposerInputHandle>(null);
@@ -594,18 +610,6 @@ function WorkspaceApp({
   } | null>(null);
   const [sendingCommandId, setSendingCommandId] = useState<string | null>(null);
   const [sendError, setSendError] = useState("");
-  type MessageDraft = {
-    text: string;
-    scope: string;
-    ask?: boolean;
-    groupOnly?: boolean;
-  };
-  type SubmittedDraft = MessageDraft & {
-    files: string[];
-    quoteId: string | null;
-    reference: ConversationReference | null;
-    mentions: string[];
-  };
   function confirmComposerReceipt(commandId: string) {
     const pending = pendingComposerReceipt.current;
     let restored = false;
@@ -613,8 +617,8 @@ function WorkspaceApp({
       if (sessionStorage.getItem(draftKey + ":receipt") === commandId) {
         const saved = sessionStorage.getItem(draftKey + ":submitted");
         if (saved) {
-          const submitted = JSON.parse(saved) as SubmittedDraft;
-          if (!pending && submitted.scope === messageScope) {
+          const submitted = readSubmittedDraft(saved);
+          if (!pending && submitted?.scope === messageScope) {
             const quoteId =
               replyTarget?.scope === messageScope ? replyTarget.id : null;
             if (
@@ -650,16 +654,18 @@ function WorkspaceApp({
     setSendError("");
     pending.apply();
   }
-  const [messageDraft, setMessageDraft] = useTabDraft<MessageDraft>(
+  const [messageDraft, setMessageDraft] = useTabDraft(
     draftKey + ":message",
     {
       text: "",
       scope: "",
     },
+    messageDraftSchema,
   );
   const [chosenMentions, setChosenMentions] = useTabDraft<string[]>(
     draftKey + ":mentions",
     [],
+    mentionsDraftSchema,
   );
   const [composerAssistance, setComposerAssistance] =
     useState<ProductHelpDraft | null>(null);
@@ -958,12 +964,8 @@ function WorkspaceApp({
       revealedSource.current === requestedSource
     )
       return;
-    const element = document.getElementById(`source-${requestedSource.id}`);
-    if (element) {
-      element.scrollIntoView({ block: "center" });
-      element.focus({ preventScroll: true });
+    if (focusChatMessage(requestedSource.id))
       revealedSource.current = requestedSource;
-    }
   }, [requestedSource, focusedStream, snapshot]);
   const [mode, setMode] = useState("");
   const [localMail, setLocalMail] = useState(false);
@@ -1080,16 +1082,22 @@ function WorkspaceApp({
   useEffect(() => {
     if (!actor || workspaceId || inviteToken) return;
     const refresh = () => {
-      if (document.visibilityState === "visible" && !spacesRead.current)
+      if (
+        document.visibilityState === "visible" &&
+        navigator.onLine &&
+        !spacesRead.current
+      )
         void refreshSpaces();
     };
     refresh();
     const timer = window.setInterval(refresh, 12000);
     window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       clearInterval(timer);
       window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [actor, workspaceId, inviteToken, refreshSpaces]);
@@ -1145,10 +1153,11 @@ function WorkspaceApp({
   }
   useEffect(() => {
     if (!actor) return;
-    void refreshSpaces();
+    if (!spacesRead.current && navigator.onLine) void refreshSpaces();
     if (entry.invitation) void refreshInvitation(entry.invitation);
     return () => {
       spacesRead.current?.abort();
+      spacesRead.current = null;
       invitationRead.current?.abort();
     };
   }, [actor, entry.invitation, refreshSpaces, refreshInvitation]);
@@ -1156,7 +1165,7 @@ function WorkspaceApp({
     selected.current = workspaceId;
     revision.current = -1;
   }, [workspaceId, actor]);
-  const workspaceSync = useWorkspaceSync(actor, workspaceId, load);
+  const workspaceSync = useWorkspaceSync(actor, workspaceId, load, revision);
   async function command(
     c: Command,
     onReceipt?: () => void,
@@ -1605,12 +1614,15 @@ function WorkspaceApp({
   const emmeUnconfigured = currentAssistant
     ? !activeConnection?.configured || currentAssistant.needsReconfirmation
     : mode === "unconfigured";
+  const isReading =
+    !emmeUnconfigured &&
+    !!snapshot?.interpretations.some((i) => i.status === "running");
   const readingStatus = emmeUnconfigured
     ? null
-    : snapshot?.interpretations.some((i) => i.status === "running")
-      ? `${assistantName} sta leggendo…`
+    : isReading
+      ? uiText("{0} sta leggendo…", assistantName)
       : snapshot?.interpretations.some((i) => i.status === "queued")
-        ? `Lettura di ${assistantName} in attesa.`
+        ? uiText("Lettura di {0} in attesa.", assistantName)
         : null;
   const canContribute = snapshot?.members.some(
     (m) => m.user_id === actor && m.active && m.contributes,
@@ -1967,6 +1979,7 @@ function WorkspaceApp({
     return (
       <EmmePresence
         assistantName={assistantName}
+        reading={isReading}
         connectionUsage={
           activeConnection?.configured
             ? connectionUsage(activeConnection, uiText)
@@ -2065,35 +2078,14 @@ function WorkspaceApp({
                 </button>
               )}
             </div>
-            <nav
-              className={railStyles.spacesList}
-              aria-label={uiText("I tuoi spazi")}
-            >
-              {spaces.map((w) => {
-                const photo = photoUrl(photos?.rooms[w.id], w.id);
-                return (
-                  <button
-                    type="button"
-                    className="rail-link"
-                    key={w.id}
-                    title={w.name}
-                    aria-current={w.id === workspaceId ? "location" : undefined}
-                    onClick={() => chooseFromRail(w.id)}
-                  >
-                    {photo ? (
-                      <IdentityImage
-                        className="rail-space-photo"
-                        url={photo}
-                        fallback={<WorkspaceIcon name="space" />}
-                      />
-                    ) : (
-                      <WorkspaceIcon name="space" />
-                    )}
-                    <span className="rail-space-name">{w.name}</span>
-                  </button>
-                );
-              })}
-            </nav>
+            <RailSpaces
+              key={session.user.id}
+              actor={session.user.id}
+              spaces={spaces}
+              photos={photos?.rooms}
+              current={workspaceId}
+              choose={chooseFromRail}
+            />
             {(workspaceId || inviteToken) && (
               <WorkspaceListAvailability
                 status={spacesStatus}
@@ -2393,9 +2385,6 @@ function WorkspaceApp({
               )}
               {access?.invitations && (
                 <WorkspaceInviteButton open={() => openHeaderPanel("invite")} />
-              )}
-              {snapshot && !inviteToken && (
-                <AppearanceToggle className="workspace-mobile-theme" />
               )}
             </div>
           </header>
@@ -2785,7 +2774,7 @@ function WorkspaceApp({
                         </div>
                       )}
                     <div
-                      className="messages"
+                      className={`messages ${timeline.transcript}`}
                       ref={messagesElement}
                       data-message-timeline
                       onDragOver={(event) => {
@@ -3054,6 +3043,12 @@ function WorkspaceApp({
                         const continuation =
                           !newDay &&
                           !newInterval &&
+                          !previous.deleted &&
+                          !previous.taskOffer &&
+                          previous.purpose !== "goal_event" &&
+                          previous.purpose !== "workstream_event" &&
+                          (focusedStream ||
+                            personalReading.firstUnreadAtEntry !== m.id) &&
                           m.purpose !== "followup_reminder" &&
                           previous.purpose !== "followup_reminder" &&
                           previous.actor_kind === m.actor_kind &&
@@ -3128,15 +3123,20 @@ function WorkspaceApp({
                                   m.quoteMessageId && (
                                     <button
                                       type="button"
-                                      className="message-quote quiet"
+                                      className={`message-quote quiet ${timeline.quote}`}
                                       onClick={() =>
                                         revealSource(m.quoteMessageId!)
                                       }
                                     >
-                                      {quoted && <>{quoted.author_name} · </>}
-                                      {quoted?.deleted || m.quoteDeleted
-                                        ? uiText("Messaggio eliminato")
-                                        : quoted?.content.slice(0, 120)}
+                                      <ReplyMark />
+                                      <span>
+                                        {quoted && (
+                                          <bdi>{quoted.author_name} · </bdi>
+                                        )}
+                                        {quoted?.deleted || m.quoteDeleted
+                                          ? uiText("Messaggio eliminato")
+                                          : quoted?.content.slice(0, 120)}
+                                      </span>
                                     </button>
                                   )}
                                 {snapshot.reading?.requestIds.includes(
@@ -3260,106 +3260,107 @@ function WorkspaceApp({
                                   open={openHandoff}
                                 />
                                 <VoiceMessage id={m.id} />
-                                <details className="message-details">
-                                  <summary
-                                    aria-label={uiText(
-                                      "Opzioni del messaggio {0}",
-                                      String(m.sequence),
-                                    )}
-                                    title={uiText("Opzioni del messaggio")}
-                                  >
-                                    <WorkspaceIcon name="more" />
-                                  </summary>
-                                  <div className="message-inspector">
-                                    {!snapshot.workspace.personal && (
-                                      <button
-                                        type="button"
-                                        className="quiet"
-                                        aria-haspopup="dialog"
-                                        disabled={
-                                          busy ||
-                                          workspaceSync.connection === "offline"
-                                        }
-                                        onClick={(event) => {
-                                          event.currentTarget.focus({
-                                            preventScroll: true,
-                                          });
-                                          setDiaryMessage(m.id);
-                                        }}
-                                      >
-                                        {uiText("Salva nel Diario")}
-                                      </button>
-                                    )}
-                                    {!snapshot.workspace.personal &&
-                                      m.purpose === "conversation" &&
-                                      m.actor_kind === "human" &&
-                                      m.author_id === actor && (
-                                        <button
-                                          type="button"
-                                          className="quiet danger"
-                                          aria-haspopup="dialog"
-                                          disabled={
-                                            busy ||
-                                            workspaceSync.connection ===
-                                              "offline"
-                                          }
-                                          onClick={(event) => {
-                                            event.currentTarget.focus({
-                                              preventScroll: true,
-                                            });
-                                            setDeleteTarget({
-                                              messageId: m.id,
-                                              hasFiles:
-                                                attachedFiles.length > 0,
-                                            });
-                                          }}
-                                        >
-                                          {uiText("Elimina per tutti")}
-                                        </button>
+                                <MessageOptions sequence={m.sequence}>
+                                  {canContribute && (
+                                    <button
+                                      type="button"
+                                      className="quiet"
+                                      data-leave-message=""
+                                      disabled={busy || !focusWritable}
+                                      onClick={() => quoteMessage(m)}
+                                    >
+                                      <ReplyMark />
+                                      {uiText("Rispondi")}
+                                    </button>
+                                  )}
+                                  {questionProps && (
+                                    <MessageQuestion
+                                      assistantName={assistantName}
+                                      {...questionProps}
+                                      onAsk={(resolve) =>
+                                        quoteMessage(
+                                          m,
+                                          filenameOnly &&
+                                            attachedFiles.length === 1
+                                            ? async () => attachedFiles[0].id
+                                            : resolve,
+                                        )
+                                      }
+                                    />
+                                  )}
+                                  {!snapshot.workspace.personal && (
+                                    <button
+                                      type="button"
+                                      className="quiet"
+                                      aria-haspopup="dialog"
+                                      disabled={
+                                        busy ||
+                                        workspaceSync.connection === "offline"
+                                      }
+                                      onClick={(event) => {
+                                        event.currentTarget.focus({
+                                          preventScroll: true,
+                                        });
+                                        setDiaryMessage(m.id);
+                                      }}
+                                    >
+                                      <WorkspaceIcon name="diary" />
+                                      {uiText("Salva nel Diario")}
+                                    </button>
+                                  )}
+                                  {(canContribute ||
+                                    snapshot.reading?.requestIds.includes(
+                                      m.id,
+                                    )) && (
+                                    <MessageAddressActions
+                                      id={m.id}
+                                      canPost={!!canContribute}
+                                      members={snapshot.members.filter(
+                                        (p) => p.active && p.user_id !== actor,
                                       )}
-                                    {(canContribute ||
-                                      snapshot.reading?.requestIds.includes(
-                                        m.id,
-                                      )) && (
-                                      <MessageAddressActions
-                                        id={m.id}
-                                        canPost={!!canContribute}
-                                        members={snapshot.members.filter(
-                                          (p) =>
-                                            p.active && p.user_id !== actor,
-                                        )}
-                                        pending={
-                                          !!snapshot.reading?.requestIds.includes(
-                                            m.id,
-                                          )
+                                      pending={
+                                        !!snapshot.reading?.requestIds.includes(
+                                          m.id,
+                                        )
+                                      }
+                                      disabled={busy || !focusWritable}
+                                      run={async (c) => {
+                                        try {
+                                          return await command(c);
+                                        } catch (e) {
+                                          report(e);
+                                          throw e;
                                         }
-                                        disabled={busy || !focusWritable}
-                                        onReply={() => quoteMessage(m)}
-                                        run={async (c) => {
-                                          try {
-                                            return await command(c);
-                                          } catch (e) {
-                                            report(e);
-                                            throw e;
-                                          }
-                                        }}
-                                      />
-                                    )}
-                                    {questionProps && (
-                                      <MessageQuestion
-                                        assistantName={assistantName}
-                                        {...questionProps}
-                                        onAsk={(resolve) =>
-                                          quoteMessage(
-                                            m,
-                                            filenameOnly &&
-                                              attachedFiles.length === 1
-                                              ? async () => attachedFiles[0].id
-                                              : resolve,
-                                          )
-                                        }
-                                      />
-                                    )}
+                                      }}
+                                    />
+                                  )}
+                                  {m.actor_kind === "miriam" && (
+                                    <SpokenReply
+                                      id={`${actor}:${snapshot.workspace.id}:${m.id}`}
+                                      text={m.content}
+                                    />
+                                  )}
+                                  {canContribute && (
+                                    <button
+                                      className="quiet"
+                                      data-leave-message=""
+                                      aria-label={uiText(
+                                        "Feedback sul messaggio {0}",
+                                        String(m.sequence),
+                                      )}
+                                      onClick={() => {
+                                        openPanel("feedback");
+                                        setFeedbackMessage({
+                                          id: m.id,
+                                          content: m.content,
+                                        });
+                                      }}
+                                    >
+                                      <WorkspaceIcon name="chat" />
+                                      {uiText("Feedback")}
+                                    </button>
+                                  )}
+                                  <MessageProvenance>
                                     <small>
                                       <time dateTime={m.created_at}>
                                         {time(m.created_at, uiLocale)}
@@ -3390,6 +3391,7 @@ function WorkspaceApp({
                                     {m.reference && (
                                       <button
                                         className="message-reference quiet"
+                                        data-leave-message=""
                                         onClick={() =>
                                           inspectReference(m.reference!)
                                         }
@@ -3399,13 +3401,6 @@ function WorkspaceApp({
                                         )}
                                       </button>
                                     )}
-                                    {m.actor_kind === "miriam" && (
-                                      <SpokenReply
-                                        id={`${actor}:${snapshot.workspace.id}:${m.id}`}
-                                        text={m.content}
-                                      />
-                                    )}
-
                                     {m.assistanceContext && (
                                       <AssistanceReference
                                         context={m.assistanceContext}
@@ -3419,24 +3414,6 @@ function WorkspaceApp({
                                         )}{" "}
                                         {m.operationResult.workstreamVersion}
                                       </span>
-                                    )}
-                                    {canContribute && (
-                                      <button
-                                        className="quiet"
-                                        aria-label={uiText(
-                                          "Feedback sul messaggio {0}",
-                                          String(m.sequence),
-                                        )}
-                                        onClick={() => {
-                                          openPanel("feedback");
-                                          setFeedbackMessage({
-                                            id: m.id,
-                                            content: m.content,
-                                          });
-                                        }}
-                                      >
-                                        {uiText("Feedback")}
-                                      </button>
                                     )}
                                     <button
                                       type="button"
@@ -3515,8 +3492,34 @@ function WorkspaceApp({
                                         </span>
                                       );
                                     })}
-                                  </div>
-                                </details>
+                                  </MessageProvenance>
+                                  {!snapshot.workspace.personal &&
+                                    m.purpose === "conversation" &&
+                                    m.actor_kind === "human" &&
+                                    m.author_id === actor && (
+                                      <button
+                                        type="button"
+                                        className="quiet danger"
+                                        aria-haspopup="dialog"
+                                        disabled={
+                                          busy ||
+                                          workspaceSync.connection === "offline"
+                                        }
+                                        onClick={(event) => {
+                                          event.currentTarget.focus({
+                                            preventScroll: true,
+                                          });
+                                          setDeleteTarget({
+                                            messageId: m.id,
+                                            hasFiles: attachedFiles.length > 0,
+                                          });
+                                        }}
+                                      >
+                                        <RemoveMark />
+                                        {uiText("Elimina per tutti")}
+                                      </button>
+                                    )}
+                                </MessageOptions>
                               </div>
                             </article>
                             {milestoneRows(m.id)}
@@ -3551,49 +3554,64 @@ function WorkspaceApp({
                               <WorkspaceIcon name="chat" />
                             </span>
                             <h3>{uiText("Di cosa volete parlare?")}</h3>
-                            {composerAssistantConfigured && (
+                            {composerAssistantConfigured ? (
+                              <>
+                                <p>
+                                  {uiText(
+                                    "Dal menu accanto a «Invia» puoi scegliere «Coinvolgi {0}».",
+                                    assistantName,
+                                  )}
+                                </p>
+                                <div className="conversation-prompts">
+                                  {[
+                                    [
+                                      uiText("Facciamo il punto"),
+                                      uiText(
+                                        "Aiutaci a fare il punto su ciò che abbiamo condiviso.",
+                                      ),
+                                    ],
+                                    [
+                                      uiText("Scegliamo il primo passo"),
+                                      uiText(
+                                        "Quale primo passo ci consigli per iniziare?",
+                                      ),
+                                    ],
+                                  ].map(([label, text]) => (
+                                    <button
+                                      type="button"
+                                      key={label}
+                                      className="prompt-button"
+                                      disabled={
+                                        selectionDisabled ||
+                                        !!messageDraft.text.trim() ||
+                                        !!replyTarget ||
+                                        attachedQuestion ||
+                                        attachments.items.length > 0
+                                      }
+                                      onClick={() => {
+                                        setMessageDraft({
+                                          text,
+                                          scope: messageScope,
+                                          ask: true,
+                                        });
+                                        requestAnimationFrame(() =>
+                                          composerDock.current?.write(),
+                                        );
+                                      }}
+                                    >
+                                      {label}
+                                      <WorkspaceIcon name="arrow" />
+                                    </button>
+                                  ))}
+                                </div>
+                              </>
+                            ) : (
                               <p>
                                 {uiText(
-                                  "Per coinvolgere l’assistente, scegli «Chiedi a {0}» prima di inviare.",
-                                  assistantName,
+                                  "Scrivi il primo messaggio o condividi un file.",
                                 )}
                               </p>
                             )}
-                            <div className="conversation-prompts">
-                              {[
-                                [
-                                  "Facciamo il punto",
-                                  "@Emme aiutaci a fare il punto su ciò che abbiamo condiviso.",
-                                ],
-                                [
-                                  "Troviamo il prossimo passo",
-                                  "@Emme quali aspetti dovremmo chiarire per trovare il prossimo passo?",
-                                ],
-                              ].map(([label, text]) => (
-                                <button
-                                  type="button"
-                                  key={label}
-                                  className="prompt-button"
-                                  disabled={
-                                    busy ||
-                                    !!messageDraft.text.trim() ||
-                                    !focusWritable
-                                  }
-                                  onClick={() => {
-                                    setMessageDraft({
-                                      text,
-                                      scope: messageScope,
-                                    });
-                                    requestAnimationFrame(() =>
-                                      composerDock.current?.write(),
-                                    );
-                                  }}
-                                >
-                                  {label}
-                                  <WorkspaceIcon name="arrow" />
-                                </button>
-                              ))}
-                            </div>
                           </div>
                         )}
                     </div>
@@ -3634,7 +3652,9 @@ function WorkspaceApp({
                         onSubmit={(e) => {
                           e.preventDefault();
                           if (
-                            e.currentTarget.querySelector("dialog[open]") ||
+                            e.currentTarget.querySelector(
+                              'dialog[open], .composer-delivery [role="menu"]',
+                            ) ||
                             explicitAskUnavailable
                           )
                             return;
@@ -3852,7 +3872,7 @@ function WorkspaceApp({
                                 <span>
                                   {replyTarget.ask
                                     ? uiText(
-                                        "Chiedi a {0}",
+                                        "Coinvolgi {0}",
                                         String(assistantName),
                                       )
                                     : uiText("Risposta a")}{" "}
@@ -3947,7 +3967,7 @@ function WorkspaceApp({
                         <span
                           id="message-audience"
                           className={
-                            assistantSelected ||
+                            personalDocument ||
                             (explicitGroup && typedAssistant)
                               ? "composer-audience-hint"
                               : "sr-only"
@@ -4059,86 +4079,61 @@ function WorkspaceApp({
                               <WorkspaceIcon name="attach" />
                             </button>
                           )}
-                          {canContribute && (
-                            <button
-                              type="button"
-                              className="quiet composer-camera"
-                              aria-label={uiText("Scatta una foto")}
-                              title={uiText("Scatta una foto")}
-                              disabled={
-                                busy ||
-                                !focusWritable ||
-                                !attachments.ready ||
-                                attachments.preparing
-                              }
-                              onClick={() => attachments.openPicker(true)}
-                            >
-                              <WorkspaceIcon name="camera" />
-                            </button>
-                          )}
-                          <ComposerActionShortcut
-                            open={() => composerInput.current?.showActions()}
-                          />
-                          <ConversationAudioActions />
-                          <div className="composer-delivery">
-                            <div
-                              className="composer-recipients"
-                              role="group"
-                              aria-label={uiText("Destinatario")}
-                            >
+                          <ComposerTools>
+                            {canContribute && (
                               <button
                                 type="button"
-                                className="quiet composer-group"
-                                aria-pressed={!assistantSelected}
-                                disabled={selectionDisabled || attachedQuestion}
-                                onClick={() => selectRecipient(false)}
-                              >
-                                {uiText("Gruppo")}
-                              </button>
-                              <WorkspaceAssistantAction
-                                key={workspaceId}
-                                settings={currentAssistant}
-                                readFailed={Boolean(assistantSettings.error)}
-                                busy={busy}
-                                selected={assistantSelected}
-                                selectionDisabled={selectionDisabled}
-                                select={() => selectRecipient(true)}
-                                configure={() =>
-                                  setAssistantScope({
-                                    workspaceId,
-                                    name: snapshot.workspace.name,
-                                  })
+                                className="quiet composer-camera"
+                                aria-label={uiText("Scatta una foto")}
+                                title={uiText("Scatta una foto")}
+                                disabled={
+                                  busy ||
+                                  !focusWritable ||
+                                  !attachments.ready ||
+                                  attachments.preparing
                                 }
-                              />
-                            </div>
-                            <button
-                              type="submit"
-                              data-primary-send
-                              className="composer-send"
-                              disabled={
-                                explicitAskUnavailable ||
-                                busy ||
-                                attachments.preparing ||
-                                !canContribute ||
-                                !focusWritable ||
-                                draftNeedsScope ||
-                                (!messageDraft.text.trim() &&
-                                  !attachments.items.length) ||
-                                (feedbackDraft !== null &&
-                                  (!feedbackDraft ||
-                                    feedbackDraft.length > 6000))
-                              }
-                            >
-                              <span className="composer-send-label">
-                                {sendingCommandId
-                                  ? uiText("Invio…")
-                                  : feedbackDraft === null
-                                    ? uiText("Invia")
-                                    : uiText("Salva feedback")}
-                              </span>
-                              <WorkspaceIcon name="send" />
-                            </button>
-                          </div>
+                                onClick={() => attachments.openPicker(true)}
+                              >
+                                <WorkspaceIcon name="camera" />
+                                <span className="tool-name">
+                                  {uiText("Scatta una foto")}
+                                </span>
+                              </button>
+                            )}
+                            <ComposerActionShortcut
+                              open={() => composerInput.current?.showActions()}
+                            />
+                            <ConversationAudioActions />
+                          </ComposerTools>
+                          <ComposerDelivery
+                            key={messageScope}
+                            settings={currentAssistant}
+                            readFailed={Boolean(assistantSettings.error)}
+                            selected={assistantSelected}
+                            selectionDisabled={selectionDisabled}
+                            groupDisabled={attachedQuestion}
+                            select={selectRecipient}
+                            configure={() =>
+                              setAssistantScope({
+                                workspaceId,
+                                name: snapshot.workspace.name,
+                              })
+                            }
+                            sending={!!sendingCommandId}
+                            feedback={feedbackDraft !== null}
+                            disabled={
+                              explicitAskUnavailable ||
+                              busy ||
+                              attachments.preparing ||
+                              !canContribute ||
+                              !focusWritable ||
+                              draftNeedsScope ||
+                              (!messageDraft.text.trim() &&
+                                !attachments.items.length) ||
+                              (feedbackDraft !== null &&
+                                (!feedbackDraft || feedbackDraft.length > 6000))
+                            }
+                          />
                         </div>
                       </form>
                     </ConversationComposerDock>
@@ -4166,11 +4161,8 @@ function WorkspaceApp({
                       panel === "artifacts" ? documentExitGuard : undefined
                     }
                     title={uiText(panelTitles[panel] ?? "Dettagli")}
-                    contextName={
-                      panel === "artifacts"
-                        ? snapshot.workspace.name
-                        : undefined
-                    }
+                    contextName={snapshot.workspace.name}
+                    view={panel}
                     back={
                       previousPanel
                         ? {
@@ -4588,19 +4580,6 @@ function WorkspaceApp({
                     )}
                     {panel === "people" && (
                       <>
-                        {!snapshot.workspace.personal && (
-                          <WorkspaceMembership
-                            workspace={snapshot.workspace}
-                            busy={busy}
-                            submit={(c) =>
-                              void action(async () => {
-                                await command(c);
-                                choose("");
-                                void retrySpaces();
-                              })
-                            }
-                          />
-                        )}
                         <WorkspacePeople
                           state={snapshot}
                           actor={session.user.id}
@@ -4684,6 +4663,19 @@ function WorkspaceApp({
                             }}
                           />
                         </details>
+                        {!snapshot.workspace.personal && (
+                          <WorkspaceMembership
+                            workspace={snapshot.workspace}
+                            busy={busy}
+                            submit={(c) =>
+                              void action(async () => {
+                                await command(c);
+                                choose("");
+                                void retrySpaces();
+                              })
+                            }
+                          />
+                        )}
                       </>
                     )}
                   </WorkspaceLayer>

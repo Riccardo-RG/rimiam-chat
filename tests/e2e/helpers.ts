@@ -260,6 +260,41 @@ export function messageComposer(page: Page) {
   return page.getByRole("textbox", { name: "Messaggio", exact: true });
 }
 
+export function composerToolsButton(page: Page) {
+  return page.locator(".conversation-composer").getByRole("button", {
+    name: "Altri strumenti",
+    exact: true,
+  });
+}
+
+export async function expandComposerTools(page: Page) {
+  const tools = composerToolsButton(page);
+  await expect(tools).toHaveAttribute("aria-expanded", "false");
+  await tools.tap();
+  await expect(tools).toHaveAttribute("aria-expanded", "true");
+}
+
+export function composerDelivery(page: Page) {
+  const form = page.locator(".conversation-composer");
+  const submit = form.locator("[data-primary-send]");
+  const toggle = form.getByRole("button", {
+    name: "Scegli come inviare",
+    exact: true,
+  });
+  const menu = page.getByRole("menu");
+  const option = (name: string) =>
+    menu.getByRole("menuitemradio", { name, exact: true });
+  const setup = menu.getByRole("menuitem", {
+    name: "AI da collegare",
+    exact: true,
+  });
+  async function choose(name: string, method: "click" | "tap" = "click") {
+    await toggle[method]();
+    await option(name)[method]();
+  }
+  return { submit, toggle, option, choose, setup };
+}
+
 export async function openMessageComposer(page: Page) {
   const editor = messageComposer(page);
   await expect(editor).toBeVisible();

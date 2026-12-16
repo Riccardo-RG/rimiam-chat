@@ -164,7 +164,7 @@ export function AccountGuide({
     ],
     chat: [
       "La chat del tuo spazio",
-      "Invia scrive al gruppo. Con «Chiedi a Emme» anche la domanda e la risposta sono visibili ai partecipanti.",
+      "Apri il menu accanto a «Invia» e scegli «Coinvolgi Emme». Quando invii, domanda e risposta restano nella chat.",
     ],
     commands: [
       "I comandi della chat",

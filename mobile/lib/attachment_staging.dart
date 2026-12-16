@@ -127,7 +127,11 @@ class AttachmentStaging {
     return null;
   }
 
-  static void _checkBytes(String name, Uint8List bytes) {
+  static void validateFile(String name, Uint8List bytes) {
+    if (!validName(name) || !_types.hasMatch(name))
+      throw const AttachmentProblem(
+        'Formato non supportato. Scegli una foto, un PDF, un DOCX, un file di testo o audio.',
+      );
     final ext = name.toLowerCase().split('.').last;
     if (_text.hasMatch(name)) {
       if (bytes.length > 1048576)
@@ -205,11 +209,7 @@ class AttachmentStaging {
           if (current != ext && !(ext == 'jpg' && current == 'jpeg'))
             name = '${base.isEmpty ? 'Foto' : base}.$ext';
         }
-        if (!validName(name) || !_types.hasMatch(name))
-          throw const AttachmentProblem(
-            'Formato non supportato. Scegli una foto, un PDF, un DOCX, un file di testo o audio.',
-          );
-        _checkBytes(name, bytes);
+        validateFile(name, bytes);
         final id = List.generate(
           16,
           (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0'),

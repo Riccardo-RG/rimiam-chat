@@ -1,0 +1,132 @@
+.actions {
+  margin: 0;
+  padding: 5px;
+  inset: auto;
+  inline-size: min(16rem, 100%);
+  background: var(--white);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  box-shadow: var(--shadow-panel);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  font: 500 var(--type-control)/1.4 var(--display);
+}
+.actions > button,
+.actions .provenance > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.4rem 0.6rem;
+  margin: 0;
+  border-radius: 0.58rem;
+  text-align: start;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  list-style: none;
+}
+.actions > button > :is(svg, img),
+.actions summary > svg {
+  width: 1.08rem;
+  height: 1.08rem;
+  flex: none;
+  color: var(--navigation-ink);
+}
+.actions > button > img {
+  transform: scale(1.16);
+}
+.actions > button:is(:hover, :focus-visible):enabled,
+.provenance > summary:is(:hover, :focus-visible) {
+  background: var(--soft);
+  box-shadow: none;
+}
+.actions > button[disabled] {
+  cursor: default;
+}
+.actions > button:global(.danger) {
+  position: relative;
+  margin-top: 9px;
+  color: var(--danger);
+}
+.actions > button:global(.danger)::before {
+  position: absolute;
+  content: "";
+  inset: -5px 0.45rem auto;
+  border-top: 1px solid var(--line);
+}
+.actions > button:global(.danger) > svg {
+  color: inherit;
+}
+.actions > button:global(.danger):is(:hover, :focus-visible):enabled {
+  background: var(--danger-surface);
+}
+.actions .provenance {
+  margin: 0;
+}
+.provenance > summary::-webkit-details-marker {
+  display: none;
+}
+.provenance > summary > svg:last-child {
+  margin-inline-start: auto;
+  width: 0.9rem;
+  height: 0.9rem;
+}
+.provenance[open] > summary > svg:last-child {
+  transform: rotate(90deg);
+}
+.provenance > div,
+.actions fieldset {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.6rem;
+  margin: 0.25rem;
+  background: var(--soft);
+  color: var(--soft-ink);
+  border-radius: 0.5rem;
+  font-size: var(--type-caption);
+}
+.provenance > div > small {
+  font: inherit;
+  color: var(--soft-ink);
+}
+.provenance > div > button {
+  white-space: normal;
+  text-align: start;
+  padding-inline: 0;
+  color: var(--navigation-ink);
+}
+.actions fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  cursor: pointer;
+}
+.actions > :is(small, [role="status"]) {
+  display: block;
+  padding: 0.25rem 0.65rem;
+}
+@media (pointer: coarse) {
+  .actions > button,
+  .actions .provenance > summary,
+  .actions fieldset label {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .actions:popover-open {
+    animation: unfold 115ms ease-out;
+    transform-origin: right center;
+  }
+  @keyframes unfold {
+    from {
+      opacity: 0.4;
+      transform: scale(0.98);
+    }
+  }
+}

@@ -1,0 +1,38 @@
+details > .summary.summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: center;
+  min-height: 3.35rem;
+  padding: 0.65rem 0.15rem;
+  color: var(--ink);
+  font: 560 var(--type-control)/1.4 var(--display);
+  overflow-wrap: anywhere;
+  list-style: none;
+  cursor: pointer;
+  text-wrap: pretty;
+}
+.summary::-webkit-details-marker {
+  display: none;
+}
+.mark {
+  width: 1.24rem;
+  height: 1.24rem;
+  color: var(--accent);
+}
+.chevron {
+  color: var(--muted);
+  width: 1rem;
+  height: 1rem;
+}
+details[open] > .summary .chevron {
+  transform: rotate(90deg);
+  color: var(--accent);
+}
+.summary:is(:hover, :focus-visible) .chevron {
+  color: var(--accent);
+}
+details[open] > .summary {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 0.75rem;
+}

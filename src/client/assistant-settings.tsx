@@ -2,6 +2,8 @@
 import { connectionName, connectionUsage } from "../shared/connection-name";
 import { useUiLanguage } from "./ui-language";
 import { DismissButton } from "./dismiss-button";
+import { EmmeMessageMark } from "./brand-signature";
+import { WorkspaceIcon } from "./workspace-icon";
 
 import {
   useEffect,
@@ -18,6 +20,7 @@ import {
 } from "../contracts/assistant-settings";
 import { api, errorText } from "./api";
 import styles from "./assistant-settings.module.css";
+import controls from "./settings-fields.module.css";
 
 const endpoint = "/api/v1/assistant-settings";
 export type SettingsScope = { workspaceId?: string; name: string };
@@ -186,7 +189,7 @@ export function AssistantSettingsDialog({
   }, []);
   return (
     <dialog
-      className={styles.dialog}
+      className={`${styles.dialog} ${controls.fields}`}
       ref={dialog}
       aria-labelledby={title}
       onCancel={(e) => {
@@ -206,7 +209,10 @@ export function AssistantSettingsDialog({
       }}
     >
       <header className={styles.header}>
-        <h2 id={title}>{uiText("Configura Emme")}</h2>
+        <h2 id={title}>
+          <EmmeMessageMark />
+          {uiText("Configura Emme")}
+        </h2>
         <DismissButton onClick={close} />
       </header>
       <div className={styles.body}>
@@ -329,7 +335,10 @@ function SettingsForm({
     <>
       {overview?.managedSpaces.length ? (
         <label className={styles.scope}>
-          {uiText("Conversazione da configurare")}
+          <span>
+            <WorkspaceIcon name="chat" />
+            {uiText("Conversazione da configurare")}
+          </span>
           <select
             value={scope.workspaceId ?? ""}
             disabled={busy}
@@ -365,6 +374,7 @@ function SettingsForm({
         </label>
       ) : (
         <p className={styles.scope}>
+          <WorkspaceIcon name={isShared ? "space" : "chat"} />
           {isShared ? uiText("Spazio") : uiText("Chat personale")} ·{" "}
           <strong>{scope.name}</strong>
         </p>
@@ -377,20 +387,37 @@ function SettingsForm({
         }}
         onChange={() => setNotice("")}
       >
-        <label htmlFor={field + "conn"}>{uiText("Modello o agente")}</label>
-        <select
-          id={field + "conn"}
-          value={connectionId}
-          disabled={!editable || busy}
-          onChange={(e) => setConnection(e.target.value)}
-        >
-          {!selected && (
-            <option value={connectionId} disabled>
-              {uiText("Connessione non disponibile")}
-            </option>
-          )}
-          <ConnectionOptions connections={saved.connections} />
-        </select>
+        <div className={styles.fields}>
+          <div>
+            <label htmlFor={field + "conn"}>{uiText("Modello o agente")}</label>
+            <select
+              id={field + "conn"}
+              value={connectionId}
+              disabled={!editable || busy}
+              onChange={(e) => setConnection(e.target.value)}
+            >
+              {!selected && (
+                <option value={connectionId} disabled>
+                  {uiText("Connessione non disponibile")}
+                </option>
+              )}
+              <ConnectionOptions connections={saved.connections} />
+            </select>
+          </div>
+          <div>
+            <label htmlFor={field + "name"}>
+              {uiText("Nome dell’assistente")}
+            </label>
+            <input
+              id={field + "name"}
+              value={displayName}
+              required
+              maxLength={48}
+              readOnly={!editable || busy}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </div>
+        </div>
         {selected && (
           <p className={styles.hint}>
             {selected.configured
@@ -403,7 +430,7 @@ function SettingsForm({
         )}
         {(connectionId !== saved.connectionId || saved.needsReconfirmation) &&
           selected?.configured && (
-            <p className={styles.hint}>
+            <p className={styles.confirm}>
               {uiText(
                 "Salvando, le nuove richieste e il contesto necessario saranno inviati a ",
               )}
@@ -487,71 +514,79 @@ function SettingsForm({
             )}
           </>
         )}
-        <details className={styles.details}>
-          <summary>{uiText("Istruzioni predefinite di RIMIAM")}</summary>
-          <p className={styles.guidanceText} lang="en">
-            {saved.defaultInstructions}
-          </p>
-        </details>
-        <details className={styles.details}>
-          <summary>{uiText("Regole fisse di RIMIAM")}</summary>
-          <pre lang="en">{saved.baseInstructions}</pre>
-        </details>
-        {editable &&
-          !saved.connections.some(
-            (c) => c.kind === "agent" && c.configured,
-          ) && (
-            <p className={styles.hint}>
-              {uiText(
-                "Nessun agente collegato. Chi gestisce RIMIAM può collegarne uno locale o esterno.",
-              )}
-            </p>
-          )}
-        {editable && (
+        <div className={styles.support}>
           <details className={styles.details}>
-            <summary>{uiText("Come collegare un modello o un agente")}</summary>
-            <p>
-              {uiText(
-                "Chi gestisce l’installazione registra le connessioni sul server, nella variabile ",
-              )}
-              <code>RIMIAM_ASSISTANT_CONNECTIONS</code>
-              {uiText(
-                ", e riavvia Web e worker. Le chiavi restano sul server.",
-              )}
-            </p>
-            <p>
-              {uiText(
-                "Puoi usare modelli OpenAI, Anthropic e Ollama o un agente HTTP compatibile. Gli esempi e il formato richiesto sono nel file",
-              )}{" "}
-              <code>{uiText("docs/development/ASSISTANT_CONNECTIONS.md")}</code>
-              {uiText(" del progetto.")}
-            </p>
-            <p>
-              {uiText(
-                "La scelta riguarda le risposte in chat. Ricerca, trascrizioni e posta usano le rispettive integrazioni.",
-              )}
+            <summary>
+              <WorkspaceIcon name="files" />
+              {uiText("Istruzioni predefinite di RIMIAM")}
+              <WorkspaceIcon name="chevron" />
+            </summary>
+            <p className={styles.guidanceText} lang="en">
+              {saved.defaultInstructions}
             </p>
           </details>
-        )}
-        <label htmlFor={field + "name"}>{uiText("Nome dell’assistente")}</label>
-        <input
-          id={field + "name"}
-          value={displayName}
-          required
-          maxLength={48}
-          readOnly={!editable || busy}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <a
-          className={styles.download}
-          href={
-            "data:text/markdown;charset=utf-8," +
-            encodeURIComponent(saved.effectiveInstructions)
-          }
-          download="assistant-instructions.md"
-        >
-          {uiText("Scarica le istruzioni salvate (.md)")}
-        </a>
+          <details className={styles.details}>
+            <summary>
+              <WorkspaceIcon name="key" />
+              {uiText("Regole fisse di RIMIAM")}
+              <WorkspaceIcon name="chevron" />
+            </summary>
+            <pre lang="en">{saved.baseInstructions}</pre>
+          </details>
+          {editable &&
+            !saved.connections.some(
+              (c) => c.kind === "agent" && c.configured,
+            ) && (
+              <p className={styles.hint}>
+                {uiText(
+                  "Nessun agente collegato. Chi gestisce RIMIAM può collegarne uno locale o esterno.",
+                )}
+              </p>
+            )}
+          {editable && (
+            <details className={styles.details}>
+              <summary>
+                <WorkspaceIcon name="link" />
+                {uiText("Come collegare un modello o un agente")}
+                <WorkspaceIcon name="chevron" />
+              </summary>
+              <p>
+                {uiText(
+                  "Chi gestisce l’installazione registra le connessioni sul server, nella variabile ",
+                )}
+                <code>RIMIAM_ASSISTANT_CONNECTIONS</code>
+                {uiText(
+                  ", e riavvia Web e worker. Le chiavi restano sul server.",
+                )}
+              </p>
+              <p>
+                {uiText(
+                  "Puoi usare modelli OpenAI, Anthropic e Ollama o un agente HTTP compatibile. Gli esempi e il formato richiesto sono nel file",
+                )}{" "}
+                <code>
+                  {uiText("docs/development/ASSISTANT_CONNECTIONS.md")}
+                </code>
+                {uiText(" del progetto.")}
+              </p>
+              <p>
+                {uiText(
+                  "La scelta riguarda le risposte in chat. Ricerca, trascrizioni e posta usano le rispettive integrazioni.",
+                )}
+              </p>
+            </details>
+          )}
+          <a
+            className={styles.download}
+            href={
+              "data:text/markdown;charset=utf-8," +
+              encodeURIComponent(saved.effectiveInstructions)
+            }
+            download="assistant-instructions.md"
+          >
+            <WorkspaceIcon name="arrow" />
+            {uiText("Scarica le istruzioni salvate (.md)")}
+          </a>
+        </div>
         {error && (
           <div role="alert">
             {error}{" "}

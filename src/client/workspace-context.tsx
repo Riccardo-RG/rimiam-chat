@@ -204,14 +204,16 @@ export function WorkspaceContext({
         canShare={!disabled}
       />
       <button
-        className="quiet"
+        className={`quiet ${styles.inspect}`}
         aria-expanded={inspect}
         type="button"
         onClick={() => setInspect((v) => !v)}
       >
+        <WorkspaceIcon name="context" />
         {inspect
           ? uiText("Chiudi riferimenti e proposte")
           : uiText("Consulta riferimenti e proposte")}
+        <WorkspaceIcon name="chevron" />
       </button>
       {inspect && (
         <>

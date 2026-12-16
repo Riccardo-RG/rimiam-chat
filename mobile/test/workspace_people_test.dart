@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'dart:typed_data';
 
 import '../lib/api.dart';
+import '../lib/studio_theme.dart';
 import '../lib/chat_journal.dart';
 import '../lib/profile_photo_codec.dart';
 import '../lib/workspace_people.dart';
@@ -174,6 +175,47 @@ void main() {
       throwsFormatException,
     );
   });
+  testWidgets(
+    'a 320 px il creatore raggiunge le azioni dopo i partecipanti senza modificare gli accessi',
+    (t) async {
+      final api = Fixture(creator: true);
+      addTearDown(api.close);
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 568);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: studioTheme(Brightness.dark),
+          home: WorkspacePeoplePage(api: api, workspace: 'w', vault: Vault()),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(
+        find.byTooltip('Invita una persona').hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.text('Matteo Blu').hitTestable(), findsOneWidget);
+      final remove = find.text('Elimina spazio');
+      await t.scrollUntilVisible(
+        remove,
+        160,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.pumpAndSettle();
+      expect(remove.hitTestable(), findsOneWidget);
+      expect(
+        t.getTopLeft(remove).dy,
+        greaterThan(t.getTopLeft(find.text('Lascia lo spazio')).dy),
+      );
+      await t.tap(remove);
+      await t.pumpAndSettle();
+      expect(find.text('Elimina per tutti'), findsOneWidget);
+      await t.tap(find.text('Annulla'));
+      await t.pumpAndSettle();
+      expect(api.commands, isEmpty);
+      expect(t.takeException(), isNull);
+    },
+  );
   for (final creator in [true, false]) {
     testWidgets(
       'member actions are visible and deletion follows creator permission $creator',

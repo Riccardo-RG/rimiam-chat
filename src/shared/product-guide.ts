@@ -61,7 +61,7 @@ export const productScreens = {
     purpose:
       "Converse with the workspace and ask Emme for explanation or preparation.",
     instructions:
-      "By default, group messages stay between people unless someone calls Emme. On the Web, use Chiedi a Emme while composing or on a particular human message to request a shared reply. Open the Emme avatar for ongoing work and recent results. A shared message is retained history, not agreement or authority. A selected workstream focuses the conversation without moving history.",
+      "By default, group messages stay between people unless someone calls Emme. For a shared reply, choose Coinvolgi Emme from the menu next to Invia and then send, or use Chiedi a Emme on an existing human message. Open the Emme avatar for ongoing work and recent results. A shared message is retained history, not agreement or authority. A selected workstream focuses the conversation without moving history.",
     fields: [
       field(
         "content",

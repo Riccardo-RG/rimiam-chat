@@ -2,6 +2,7 @@
 import { useUiLanguage } from "./ui-language";
 import { DismissButton } from "./dismiss-button";
 import { WorkspaceIcon } from "./workspace-icon";
+import { LoadingStatus } from "./loading-status";
 
 import Image from "next/image";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -103,7 +104,7 @@ export function FilePreviewBody({
         </button>
       </p>
     );
-  if (!file) return <p role="status">{uiText("Apertura anteprima…")}</p>;
+  if (!file) return <LoadingStatus label={uiText("Apertura anteprima…")} />;
   const { preview } = file;
   return (
     <div className={styles.body}>

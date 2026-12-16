@@ -1,4 +1,5 @@
 import 'ui_language.dart';
+import 'studio_theme.dart';
 
 import 'dart:async';
 
@@ -301,20 +302,20 @@ class _WorkspaceTasksState extends State<WorkspaceTasksPage>
 
   String name(Object? id) =>
       members.where((m) => m['id'] == id).firstOrNull?['name'] as String? ??
-      'Membro non disponibile';
+      uiText(context, 'Membro non disponibile');
   String assignment(TaskRow t) {
     if (t['responsible'] != null)
       return t['responsibleAvailable'] != true
           ? '${name(t['responsible'])} · accesso cessato'
           : t['responsible'] == actor
-          ? 'Te ne occupi tu'
+          ? uiText(context, 'Te ne occupi tu')
           : name(t['responsible']);
-    if (t['declinedBy'] != null) return 'Proposta rifiutata';
+    if (t['declinedBy'] != null) return uiText(context, 'Proposta rifiutata');
     if (_offered(t))
       return t['suggestedPerson'] == actor
-          ? 'In attesa di te'
-          : 'In attesa di ${name(t['suggestedPerson'])}';
-    return 'Non assegnata';
+          ? uiText(context, 'In attesa di te')
+          : uiText(context, 'In attesa di {0}', [name(t['suggestedPerson'])]);
+    return uiText(context, 'Non assegnata');
   }
 
   void edit({TaskRow? task, TaskRow? idea}) {
@@ -354,6 +355,22 @@ class _WorkspaceTasksState extends State<WorkspaceTasksPage>
         ),
       )) ??
       false;
+  Widget _statusIcon(TaskRow task) {
+    final colors = Theme.of(context).colorScheme;
+    final icon = switch (task['status']) {
+      'completed' => Icons.check_circle_rounded,
+      'cancelled' => Icons.cancel_outlined,
+      'standby' => Icons.pause_circle_outline_rounded,
+      'in_progress' => Icons.donut_large_rounded,
+      _ => Icons.radio_button_unchecked_rounded,
+    };
+    return Icon(
+      icon,
+      size: 22,
+      color: _closed(task) ? colors.onSurfaceVariant : colors.primary,
+    );
+  }
+
   Widget controls(TaskRow t) {
     final closed = _closed(t),
         assigned = t['responsible'] != null,
@@ -384,6 +401,7 @@ class _WorkspaceTasksState extends State<WorkspaceTasksPage>
           ),
         if (widget.canWrite)
           Wrap(
+            spacing: 6,
             children: [
               if (!closed &&
                   !assigned &&
@@ -511,6 +529,7 @@ class _WorkspaceTasksState extends State<WorkspaceTasksPage>
                 ),
             ],
           ),
+        const SizedBox(height: 8),
         WorkspaceTaskComments(
           key: ValueKey((
             t['id'],
@@ -560,7 +579,11 @@ class _WorkspaceTasksState extends State<WorkspaceTasksPage>
           leading: subpage ? BackButton(onPressed: back) : null,
           title: Text(
             editor
-                ? uiText(context, 'Dettagli attività')
+                ? editing == null
+                      ? uiText(context, 'Nuova attività')
+                      : editing!['responsible'] == null
+                      ? uiText(context, 'Modifica attività')
+                      : uiText(context, 'Proponi una modifica')
                 : selected != null
                 ? uiText(context, 'Attività')
                 : uiText(context, 'In programma'),
@@ -673,18 +696,27 @@ class _WorkspaceTasksState extends State<WorkspaceTasksPage>
                         child: ListView(
                           padding: const EdgeInsets.all(16),
                           children: [
-                            Text(
-                              selected['title'] as String,
-                              style: Theme.of(context).textTheme.titleLarge,
+                            StudioGroup(
+                              child: ListTile(
+                                leading: _statusIcon(selected),
+                                title: Text(
+                                  selected['title'] as String,
+                                  style: Theme.of(context).textTheme.titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                                subtitle: Text(
+                                  [
+                                    if (_states[selected['status']]
+                                        case final status?)
+                                      uiText(context, status),
+                                    assignment(selected),
+                                    if (selected['dueAt'] != null)
+                                      _time(context, selected['dueAt']),
+                                  ].join(' · '),
+                                ),
+                              ),
                             ),
-                            Text(
-                              [
-                                _states[selected['status']],
-                                assignment(selected),
-                                if (selected['dueAt'] != null)
-                                  _time(context, selected['dueAt']),
-                              ].join(' · '),
-                            ),
+                            const SizedBox(height: 6),
                             controls(selected),
                           ],
                         ),
@@ -698,6 +730,9 @@ class _WorkspaceTasksState extends State<WorkspaceTasksPage>
                           ),
                           children: [
                             Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               spacing: 8,
                               children: [
                                 FilterChip(
@@ -710,6 +745,7 @@ class _WorkspaceTasksState extends State<WorkspaceTasksPage>
                                 ),
                                 if (widget.canWrite)
                                   FilledButton.icon(
+                                    style: studioPrimaryAction,
                                     onPressed: writable ? () => edit() : null,
                                     icon: const Icon(Icons.add),
                                     label: Text(
@@ -718,8 +754,10 @@ class _WorkspaceTasksState extends State<WorkspaceTasksPage>
                                   ),
                               ],
                             ),
-                            ListTile(
-                              title: Text(uiText(context, 'Prossime scadenze')),
+                            const SizedBox(height: 12),
+                            StudioSectionTitle(
+                              uiText(context, 'Prossime scadenze'),
+                              icon: Icons.calendar_month_outlined,
                             ),
                             if (due.isEmpty)
                               Text(
@@ -727,9 +765,18 @@ class _WorkspaceTasksState extends State<WorkspaceTasksPage>
                                   context,
                                   'Nessuna scadenza in programma.',
                                 ),
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
                               ),
                             for (final d in due)
                               ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
                                 leading: Icon(
                                   d['kind'] == 'task'
                                       ? Icons.checklist
@@ -756,8 +803,11 @@ class _WorkspaceTasksState extends State<WorkspaceTasksPage>
                                 },
                                 child: Text(uiText(context, 'Altre scadenze')),
                               ),
-                            const Divider(),
-                            ListTile(title: Text(uiText(context, 'Attività'))),
+                            const Divider(height: 28),
+                            StudioSectionTitle(
+                              uiText(context, 'Attività'),
+                              icon: Icons.checklist_rounded,
+                            ),
                             if (visible.isEmpty)
                               Text(
                                 mine
@@ -772,15 +822,17 @@ class _WorkspaceTasksState extends State<WorkspaceTasksPage>
                               ),
                             for (final t in visible)
                               ListTile(
-                                leading: Icon(
-                                  _closed(t)
-                                      ? Icons.check_circle_outline
-                                      : Icons.radio_button_unchecked,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
                                 ),
+                                leading: _statusIcon(t),
                                 title: Text(t['title'] as String),
                                 subtitle: Text(
                                   [
-                                    _states[t['status']] ?? t['status'],
+                                    if (_states[t['status']] case final status?)
+                                      uiText(context, status)
+                                    else
+                                      t['status'],
                                     assignment(t),
                                     if (t['dueAt'] != null)
                                       _time(context, t['dueAt'] as String),
@@ -802,6 +854,13 @@ class _WorkspaceTasksState extends State<WorkspaceTasksPage>
                               ),
                             if (ideas.isNotEmpty)
                               ExpansionTile(
+                                tilePadding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                                leading: const Icon(
+                                  Icons.lightbulb_outline_rounded,
+                                  size: 21,
+                                ),
                                 title: Text(
                                   uiText(context, 'Suggerimenti · {0}', [
                                     ideas.length,

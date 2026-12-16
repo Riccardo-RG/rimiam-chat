@@ -5,6 +5,7 @@ import { workspaceConsultation } from "../../src/server/private-consultation";
 import type { StructuredModel } from "../../src/server/structured-llm";
 import {
   joinTestWorkspace,
+  navigateWithSession,
   openWorkspacePanel,
   openWithSession,
   register,
@@ -56,10 +57,12 @@ async function applyWebUpdate(page: Page, whileBlocked?: () => Promise<void>) {
   await expect(update).toBeVisible();
   await whileBlocked?.();
   next = false;
-  await Promise.all([
-    page.waitForEvent("domcontentloaded"),
-    update.getByRole("button", { name: "Aggiorna ora" }).click(),
-  ]);
+  await navigateWithSession(page, () =>
+    Promise.all([
+      page.waitForEvent("domcontentloaded"),
+      update.getByRole("button", { name: "Aggiorna ora" }).click(),
+    ]),
+  );
   await page.unroute(match);
 }
 
@@ -135,6 +138,9 @@ for (const personal of [false, true]) {
     await diary.getByRole("button", { name: "Aggiungi nota" }).click();
     await note.fill(body);
     await applyWebUpdate(page);
+    // The session may be rate-limited during reload. Measure restoration
+    // from the time the journal is available to this account again.
+    await expect(diary).toBeVisible();
     await expect(note).toHaveValue(body, { timeout: 5000 });
     await expect(
       diary.getByRole("button", { name: "Aggiungi nota" }),
@@ -147,7 +153,7 @@ for (const personal of [false, true]) {
     await expect(
       diary.getByRole("button", { name: "Aggiungi nota" }),
     ).toBeFocused();
-    await page.reload();
+    await reloadWithSession(page);
     await expect(
       diary.getByRole("button", { name: "Aggiungi nota" }),
     ).toBeVisible();
@@ -650,7 +656,7 @@ test("a cited journal note opens with its author, date and intact text from both
     },
     fixture,
   );
-  await page.reload();
+  await reloadWithSession(page);
   const chat = page.getByRole("log", { name: "Messaggi con Emme" });
   await expectSource(chat.getByRole("button", { name: reference.label }));
 });

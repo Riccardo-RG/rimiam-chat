@@ -1,4 +1,5 @@
 import 'ui_language.dart';
+import 'studio_theme.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -80,6 +81,8 @@ class _InvitationInboxState extends State<InvitationInbox> {
             if (item == null)
               for (final invite in widget.items)
                 ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const ImageIcon(spaceIcon),
                   title: Text(invite.space),
                   subtitle: Text(
                     uiText(context, 'Ti invita {0}', [invite.from]),
@@ -92,16 +95,37 @@ class _InvitationInboxState extends State<InvitationInbox> {
                   }),
                 )
             else ...[
-              Text(
-                item.space,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              Text(uiText(context, 'Ti invita {0}', [item.from])),
-              Text(
-                uiText(context, 'Scade il {0}', [
-                  MaterialLocalizations.of(context)
-                      .formatShortDate(item.expires),
-                ]),
+              StudioGroup(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const ImageIcon(spaceIcon, size: 22),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            item.space,
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(uiText(context, 'Ti invita {0}', [item.from])),
+                    Text(
+                      uiText(context, 'Scade il {0}', [
+                        MaterialLocalizations.of(context)
+                            .formatShortDate(item.expires),
+                      ]),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 16),
               Text(
@@ -137,6 +161,7 @@ class _InvitationInboxState extends State<InvitationInbox> {
                   child: Text(uiText(context, _error!)),
                 ),
               FilledButton(
+                style: studioPrimaryAction,
                 onPressed: _sending || !_acceptedHistory
                     ? null
                     : () => _accept(item),

@@ -1,4 +1,5 @@
 import 'ui_language.dart';
+import 'studio_theme.dart';
 
 import 'dart:async';
 import 'dart:io';
@@ -257,13 +258,21 @@ class _AccountEntryState extends State<AccountEntry> {
           const LanguagePicker(),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(widget.api.origin.origin),
+            title: Text(
+              widget.api.origin.origin,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
             subtitle: Text(uiText(context, 'Cambia installazione')),
             leading: const Icon(Icons.dns_outlined),
             onTap: _busy || _waiting ? null : widget.changeInstallation,
           ),
-          Text(title, style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
+          Text(
+            title,
+            style: Theme.of(context).textTheme.headlineSmall
+                ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -.55),
+          ),
+          const SizedBox(height: 18),
           if (_mode == _Mode.verify) ...[
             Text(
               uiText(
@@ -292,10 +301,15 @@ class _AccountEntryState extends State<AccountEntry> {
                     : null,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
+                  prefixIcon: const Icon(
+                    Icons.person_outline_rounded,
+                    size: 21,
+                  ),
                   labelText: uiText(context, 'Nome'),
                   counterText: '',
                 ),
               ),
+            if (_mode == _Mode.register) const SizedBox(height: 14),
             TextField(
               controller: _email,
               enabled: !_busy,
@@ -308,8 +322,12 @@ class _AccountEntryState extends State<AccountEntry> {
                   ? TextInputAction.done
                   : TextInputAction.next,
               onSubmitted: _mode == _Mode.recover ? (_) => _submit() : null,
-              decoration: InputDecoration(labelText: uiText(context, 'Email')),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.alternate_email_rounded, size: 21),
+                labelText: uiText(context, 'Email'),
+              ),
             ),
+            if (_mode != _Mode.recover) const SizedBox(height: 14),
             if (_mode != _Mode.recover)
               TextField(
                 controller: _password,
@@ -327,6 +345,7 @@ class _AccountEntryState extends State<AccountEntry> {
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _submit(),
                 decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.lock_outline_rounded, size: 21),
                   labelText: uiText(context, 'Password'),
                   helperText: _mode == _Mode.register
                       ? uiText(context, 'Da 12 a 128 caratteri')
@@ -345,6 +364,7 @@ class _AccountEntryState extends State<AccountEntry> {
               ),
             const SizedBox(height: 16),
             FilledButton(
+              style: studioPrimaryAction,
               onPressed: _busy || _waiting ? null : () => _submit(),
               child: Text(
                 _mode == _Mode.recover

@@ -209,11 +209,20 @@ class _ProfilePhoneEditorState extends State<ProfilePhoneEditor> {
         if (!catalogFailed)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            title: Text(uiText(c, 'Paese e prefisso')),
-            subtitle: Text(country.label(c)),
+            leading: const Icon(Icons.public_outlined, size: 21),
+            title: Text(
+              uiText(c, 'Paese e prefisso'),
+              style: Theme.of(c).textTheme.labelMedium
+                  ?.copyWith(color: Theme.of(c).colorScheme.onSurfaceVariant),
+            ),
+            subtitle: Text(
+              country.label(c),
+              style: Theme.of(c).textTheme.bodyLarge,
+            ),
             trailing: const Icon(Icons.expand_more),
             onTap: widget.busy ? null : choose,
           ),
+        const SizedBox(height: 12),
         TextField(
           controller: controller,
           keyboardType: TextInputType.phone,
@@ -276,11 +285,15 @@ class _ProfilePhoneEditorState extends State<ProfilePhoneEditor> {
               child: Text(uiText(c, 'Mantieni il numero visualizzato')),
             ),
           ),
+        const SizedBox(height: 8),
         Text(
           uiText(c, 'Visibile alle persone che condividono uno spazio con te.'),
+          style: Theme.of(c).textTheme.bodySmall
+              ?.copyWith(color: Theme.of(c).colorScheme.onSurfaceVariant),
         ),
+        const SizedBox(height: 10),
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerEnd,
           child: FilledButton(
             onPressed: widget.busy || issue != null || value == initial
                 ? null

@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { fillWorkspaceName, openMessageComposer, register } from "./helpers";
+import {
+  expandComposerTools,
+  fillWorkspaceName,
+  openMessageComposer,
+  register,
+} from "./helpers";
 
 test("slash and visible actions open actual Workspace tools without posting or consuming a normal draft", async ({
   page,
@@ -207,6 +212,8 @@ test.describe("touch shortcut", () => {
     await openMessageComposer(page);
     const shortcut = page.getByRole("button", { name: "Azioni", exact: true });
     const search = page.getByRole("combobox", { name: "Cerca un’azione" });
+    await expect(shortcut).toBeHidden();
+    await expandComposerTools(page);
     await shortcut.tap();
     await expect(search).toBeFocused();
     await page.getByRole("button", { name: "Chiudi azioni" }).tap();
@@ -223,6 +230,7 @@ test.describe("touch shortcut", () => {
       .tap();
     await openMessageComposer(page);
     await editor.fill("Una bozza sul telefono");
+    await expandComposerTools(page);
     await shortcut.tap();
     await search.fill("emme");
     // Some software keyboards report the text-editing intent without a keydown.

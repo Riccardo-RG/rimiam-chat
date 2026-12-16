@@ -25,6 +25,8 @@ The interpreter can classify an ordinary turn as `group_request`, `material_risk
 
 The worker processes queued messages in source order within each space. On recovery it fences interpretations whose leases expired and restores a missing or exhausted delivery for the first queued interpretation per space. Healthy deliveries keep their existing retry schedule. An older generation cannot publish over the recovered turn.
 
+When the usage limit is reached, or the default connection is deliberately off (`AI_MODE=unconfigured`), the worker records the failure before acknowledging the job. Redelivery cannot restart the same blocked turn. An explicit retry puts the turn back in the queue and checks current settings and limits again. Background turns can still recover from a temporary provider outage or the return of a registered connection. Direct requests that failed remain under the user's control.
+
 ## Register a connection
 
 ### Who pays for an invoked connection

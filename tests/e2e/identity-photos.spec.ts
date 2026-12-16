@@ -87,7 +87,7 @@ test("editorial themes follow the device or explicit mode; personal and shared i
     exact: true,
   });
   const profileButton = page.getByRole("button", {
-    name: "Il mio profilo",
+    name: "Nora Foto Il mio profilo",
     exact: true,
   });
   await profileButton.click();

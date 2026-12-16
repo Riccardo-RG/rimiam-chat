@@ -1,0 +1,14 @@
+// Read-only check of the actual plugin state, independently of Flutter's scan
+// for conditional KGP declarations in third-party build.gradle files.
+gradle.projectsEvaluated {
+    if (gradle.parent != null) return
+    [':app', ':flutter_webrtc'].each { module ->
+        def p = gradle.rootProject.project(module)
+        def builtIn = p.findProperty('android.builtInKotlin')
+        def external = p.pluginManager.hasPlugin('org.jetbrains.kotlin.android')
+        def legacy = p.pluginManager.hasPlugin('kotlin-android')
+        def task = p.tasks.names.contains('compileDebugKotlin')
+        println "KOTLIN_CHECK module=${p.name} builtIn=${builtIn} externalPlugin=${external} legacyAlias=${legacy} compileTask=${task}"
+        assert builtIn == 'true' && !external && !legacy && task
+    }
+}

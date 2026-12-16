@@ -28,7 +28,6 @@ export function WorkspaceMembership({
       aria-label={t("Gestione dello spazio")}
       role="group"
     >
-      <strong>{workspace.name}</strong>
       <button
         type="button"
         className="quiet"

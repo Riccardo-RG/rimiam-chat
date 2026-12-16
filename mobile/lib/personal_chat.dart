@@ -337,24 +337,26 @@ class _PersonalChatPageState extends State<PersonalChatPage>
       ),
       actions: [
         if (MediaQuery.sizeOf(context).width < 480)
-          PopupMenuButton<String>(
+          StudioToolsMenu(
             tooltip: uiText(context, 'Strumenti'),
             enabled: _valid,
-            icon: const Icon(Icons.tune),
+
             onSelected: (value) {
               if (value == 'diary') _diary();
               if (value == 'research' && _thread != null) _research(_thread!);
             },
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: 'diary',
-                child: Text(uiText(context, 'Diario personale')),
+            tools: [
+              StudioTool(
+                'diary',
+                uiText(context, 'Diario personale'),
+                Icons.menu_book_outlined,
               ),
               if (!_history && _thread != null)
-                PopupMenuItem(
-                  value: 'research',
+                StudioTool(
+                  'research',
+                  uiText(context, 'Ricerca privata'),
+                  Icons.travel_explore_outlined,
                   enabled: !_opening,
-                  child: Text(uiText(context, 'Ricerca privata')),
                 ),
             ],
           )

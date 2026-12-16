@@ -94,6 +94,8 @@ class _WorkspaceAccessState extends State<WorkspaceAccess> {
           r['changeAccess'] == true,
     );
     return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      leading: const Icon(Icons.shield_outlined, size: 21),
       title: Text(uiText(c, 'Accordi e deleghe')),
       children: [
         for (final r in rel)

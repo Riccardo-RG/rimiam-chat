@@ -14,7 +14,7 @@ import { pool } from "./db.ts";
 import { processActiveWork, recoverActiveWork } from "./active-work-worker.ts";
 import type { AnalysisSpecialist } from "./analysis-specialist.ts";
 import {
-  processInterpretation,
+  processInterpretationJob,
   recoverExpiredInterpretations,
   type Interpreter,
 } from "./interpretation.ts";
@@ -124,7 +124,7 @@ export async function runWorker(
       },
       interpret: async (payload) => {
         const input = z.object({ interpretationId: z.uuid() }).parse(payload);
-        await processInterpretation(input.interpretationId, interpreter);
+        await processInterpretationJob(input.interpretationId, interpreter);
       },
     },
   });

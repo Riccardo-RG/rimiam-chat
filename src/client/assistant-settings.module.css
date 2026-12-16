@@ -1,25 +1,34 @@
 .dialog {
+  --inset: clamp(0.9rem, 3.8vw, 1.4rem);
   margin: auto;
-  width: min(34rem, calc(100% - 1.25rem));
-  max-height: min(48rem, calc(100dvh - 1.5rem));
+  width: min(38rem, calc(100% - 1.25rem));
+  max-height: min(50rem, calc(100dvh - 1.5rem));
   overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 4.5rem 1rem;
   padding: 0;
   background: var(--white);
   border: 1px solid var(--line);
+  box-shadow: var(--shadow-panel);
   color: var(--ink);
-  border-radius: 1rem;
+  border-radius: 1.15rem;
 }
 .dialog::backdrop {
-  background: rgb(0 0 0 / 55%);
+  background: rgb(0 0 0 / 52%);
 }
 .header,
-.actions {
+.header h2,
+.actions,
+.scope span,
+p.scope,
+.details summary,
+.download {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.6rem;
 }
 .header {
-  padding: 0.65rem 1.1rem;
+  padding: 0.65rem var(--inset);
   position: sticky;
   z-index: 1;
   top: 0;
@@ -29,81 +38,238 @@
 }
 .header h2 {
   margin: 0;
-  font-family: var(--display);
+  font: 635 1.22rem/1.2 var(--display);
+  letter-spacing: -0.035em;
 }
-.header h2 {
-  font-size: 1.15rem;
+.header h2 img {
+  width: 1.45rem;
+  height: 1.45rem;
 }
 .body {
-  padding: 1rem 1.2rem 1.25rem;
+  padding: 1rem var(--inset);
   overflow-wrap: anywhere;
 }
-.noticeReason {
-  margin: 0 0 1rem;
-}
 .scope {
-  display: block;
-  margin: 0 0 0.9rem;
-  padding-bottom: 0.85rem;
-  border-bottom: 1px solid var(--line);
+  margin: 0 0 1rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.8rem;
+  background: var(--soft);
+  color: var(--navigation-ink);
 }
-.scope select {
+label.scope {
+  display: block;
+}
+p.scope {
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-size: var(--type-control);
+}
+.scope span {
+  color: var(--soft-ink);
+  gap: 0.35rem;
+}
+.scope svg {
+  width: 1rem;
+  height: 1rem;
+}
+.body label,
+.sectionTitle {
+  font-size: var(--type-control);
+  font-weight: 620;
+}
+.dialog select,
+.form input,
+.form textarea {
   display: block;
   width: 100%;
+  max-width: 100%;
   min-width: 0;
-  margin-top: 0.35rem;
+  min-height: 44px;
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  font: 450 max(16px, 1rem)/1.45 var(--display);
+  border-radius: 0.65rem;
+  color: var(--ink);
+  background: var(--white);
   text-overflow: ellipsis;
 }
-.hint {
-  color: var(--soft-ink);
+.dialog select,
+.form input {
+  margin-top: 0.35rem;
+  height: max(44px, 2.8rem);
 }
-.restoreGuide {
-  justify-self: start;
+.dialog .scope select {
+  border-color: var(--line);
 }
-.sectionTitle {
-  margin: 0;
-  font-size: 1rem;
+.form textarea {
+  resize: vertical;
 }
-.guidanceText {
-  white-space: pre-wrap;
-  margin: 0.4rem 0 0.8rem;
+.form :is(input, textarea, select):focus-visible,
+.dialog .scope select:focus-visible {
+  outline: 2px solid var(--navigation-ink);
+  outline-offset: 1px;
 }
 .form {
   display: grid;
-  gap: 0.45rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
 }
-.form label {
-  margin-top: 0.5rem;
+.fields {
+  display: grid;
+  align-items: end;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 0.75rem;
 }
-.form input,
-.form textarea,
-.form select {
-  width: 100%;
+.fields > div {
   min-width: 0;
 }
-.hint {
+.hint,
+.confirm,
+.guidanceText,
+.details p,
+.details pre,
+.form [role] {
   margin: 0;
-  font-size: 0.9rem;
+  font: 430 var(--type-caption)/1.52 var(--display);
+  text-wrap: pretty;
+  color: var(--soft-ink);
 }
-.details {
-  border-block: 1px solid var(--line);
-  margin-top: 0.5rem;
+.confirm,
+.form [role="alert"] {
+  padding: 0.65rem 0.75rem;
+  background: var(--soft);
+  border-inline-start: 2px solid var(--navigation-ink);
+  color: var(--ink);
 }
-.details summary {
-  padding: 0.7rem 0;
-  cursor: pointer;
+.form [role="alert"] {
+  border-color: var(--danger);
 }
+.form [role="status"] {
+  color: var(--navigation-ink);
+  font-weight: 600;
+}
+.form > label,
+.sectionTitle {
+  margin: 0.45rem 0 0;
+}
+.form .restoreGuide {
+  justify-self: start;
+  color: var(--navigation-ink);
+  font-size: var(--type-caption);
+  margin: 0;
+}
+.guidanceText,
 .details pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: 0.875rem/1.55 var(--mono, monospace);
+}
+.support {
+  margin-block-start: 0.35rem;
+  padding-block: 0.25rem;
+  border-top: 1px solid var(--line);
+}
+.details {
+  margin: 0;
+}
+.details summary,
+.download {
+  padding: 0.5rem 0.35rem;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  border-radius: 0.6rem;
+  color: var(--soft-ink);
+  font: 530 var(--type-control)/1.35 var(--display);
+}
+.details summary::-webkit-details-marker {
+  display: none;
+}
+.details summary:hover,
+.download:hover {
+  background: var(--soft);
+}
+.details summary > svg,
+.download svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  color: var(--navigation-ink);
+}
+.details summary > svg:last-child {
+  margin-inline-start: auto;
+  width: 0.75rem;
+}
+.details[open] summary > svg:last-child {
+  transform: rotate(90deg);
+}
+.details p,
+.details pre {
+  margin-block-end: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  color: var(--ink);
+  border-radius: 0.65rem;
+  background: var(--soft);
+}
+.details pre {
+  font-family: var(--mono, monospace);
 }
 .download {
-  color: var(--ink);
-  text-underline-offset: 0.2em;
-  padding: 0.5rem 0;
-  width: fit-content;
+  text-decoration: none;
+  color: var(--navigation-ink);
+}
+.download svg {
+  transform: rotate(90deg);
 }
 .actions {
   flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+  padding-block-start: 0.85rem;
+  justify-content: space-between;
+}
+.actions button {
+  min-height: 44px;
+  border-radius: 0.7rem;
+  margin: 0;
+  font-size: var(--type-control);
+}
+.actions button:last-child {
+  font-size: var(--type-caption);
+}
+@media (min-height: 34rem) and (min-width: 32rem) {
+  .dialog {
+    scroll-padding-bottom: 7rem;
+  }
+  .actions {
+    position: sticky;
+    bottom: 0;
+    background: var(--white);
+    padding-block: 0.55rem;
+    margin-bottom: -0.5rem;
+  }
+}
+@media (max-width: 22rem) {
+  .dialog {
+    --inset: 0.75rem;
+    width: calc(100% - 1rem);
+    max-width: calc(100% - 1rem);
+  }
+  .dialog select {
+    font-size: 16px;
+  }
+  .scope {
+    padding: 0.6rem;
+  }
+  .scope span {
+    font-size: var(--type-caption);
+  }
+}
+@media (max-width: 32rem) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .actions {
+    gap: 0.15rem;
+  }
+  .actions button {
+    width: 100%;
+  }
 }

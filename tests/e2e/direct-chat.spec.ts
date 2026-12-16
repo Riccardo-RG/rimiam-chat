@@ -24,6 +24,46 @@ async function openContactChat(owner: Page, guest: Page, name: string) {
   ).toBeVisible();
 }
 
+test("coalesces overlapping foreground events without sending a private draft", async ({
+  page,
+  browser,
+}) => {
+  const guest = await browser.newPage();
+  try {
+    await openContactChat(page, guest, "Sincronizzazione in privato");
+    const composer = page.getByLabel("Messaggio privato");
+    await composer.fill("Resta una bozza");
+    const path = new URL(page.url()).pathname.replace(
+      "/chat/",
+      "/api/v1/direct-chats/",
+    );
+    let reads = 0;
+    page.on("request", (request) => {
+      if (
+        request.method() === "GET" &&
+        new URL(request.url()).pathname === path
+      )
+        reads++;
+    });
+    const refreshed = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === path &&
+        response.request().method() === "GET" &&
+        response.ok(),
+    );
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("online"));
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await refreshed;
+    expect(reads).toBe(1);
+    await expect(composer).toHaveValue("Resta una bozza");
+  } finally {
+    await guest.close();
+  }
+});
+
 test("two existing contacts message privately, give separate consent, and create a clean group with their chosen materials", async ({
   page,
   browser,

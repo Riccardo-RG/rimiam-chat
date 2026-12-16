@@ -109,7 +109,7 @@ void main() {
           ),
         ),
       );
-      await visible(find.text('Chiedi a Emme'));
+      await visible(find.byKey(const Key('workspace-send-menu')));
       await tap(find.byTooltip('Cerca nella chat'));
       await write(find.widgetWithText(TextField, 'Testo o autore'), 'attivita');
       await tap(find.widgetWithText(ListTile, note));
@@ -183,15 +183,17 @@ void main() {
           ),
         ),
       );
-      await visible(find.text('Chiedi a Emme'));
+      await visible(find.byKey(const Key('workspace-send-menu')));
       const literal = 'Emme è disponibile oggi?';
       await write(find.byType(TextField), literal);
+      await tap(find.byKey(const Key('workspace-send-menu')));
       await tap(find.byKey(const Key('workspace-target-assistant')));
       final inactive = await peer.get('$path/workspace');
       expect(
         (inactive['messages'] as List).where((m) => m['content'] == literal),
         isEmpty,
       );
+      await tap(find.byKey(const Key('workspace-send-menu')));
       await tap(find.byKey(const Key('workspace-target-group')));
       await tap(find.text('Invia'));
       await visible(find.widgetWithText(ListTile, literal));

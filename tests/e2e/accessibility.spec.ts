@@ -65,8 +65,21 @@ for (const device of ["Desktop Chrome", "iPhone SE"] as const) {
       });
       if (await navigation.isVisible()) await navigation.click();
       await openAccountMenu(page);
+      await expect
+        .poll(() =>
+          page.locator(".rail-body").evaluate((navigation) => {
+            const menu = document.querySelector(".account-options");
+            return (
+              !!menu &&
+              navigation.getBoundingClientRect().bottom <=
+                menu.getBoundingClientRect().top + 1
+            );
+          }),
+        )
+        .toBe(true);
+      await scan(page, "Menu account");
       await page
-        .getByRole("button", { name: "Il mio profilo", exact: true })
+        .getByRole("button", { name: "Lea Il mio profilo", exact: true })
         .click();
       const profile = page.getByRole("dialog", { name: "Lea", exact: true });
       const phone = profile.getByLabel("Telefono (facoltativo)");

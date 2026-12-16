@@ -58,7 +58,12 @@ export function ProjectGoalSummary({
         </span>
         <span>{statusText[goal.status]}</span>
       </div>
-      <h3 className={styles.statement} id={titleId}>
+      <h3
+        className={styles.statement}
+        id={titleId}
+        tabIndex={-1}
+        data-current-goal={goal.currentPrimary || undefined}
+      >
         {goal.content}
       </h3>
       {children}

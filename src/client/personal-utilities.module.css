@@ -4,16 +4,18 @@
   margin-inline: auto;
   min-inline-size: 0;
   padding: clamp(1rem, 4vw, 3rem);
+  padding-block-start: clamp(0.5rem, 1.6vw, 1.5rem);
   color: var(--ink);
 }
 button.back {
   display: inline-flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 0.35rem;
-  min-height: 44px;
-  padding-inline-start: 0;
-  font-size: 0.86rem;
+  justify-content: center;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--muted);
 }
 .nav {
   display: flex;
@@ -70,7 +72,6 @@ button.back {
   border-block-end: 1px solid var(--line);
   border-radius: 0.45rem 0.45rem 0 0;
 }
-.empty,
 .meta,
 .day,
 .byline time {
@@ -118,20 +119,58 @@ button.back {
   margin: 0.25rem 0;
 }
 .compose {
-  border-block-start: 1px solid var(--line);
-  padding-block-start: 0.8rem;
+  margin-block-start: 0.9rem;
 }
-.compose textarea {
+.writingArea {
+  border-radius: 18px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+  padding: 0.35rem;
+  transition: border-color var(--motion-quick) var(--ease-out);
+}
+.writingArea:focus-within {
+  border-color: var(--control-line);
+}
+.writingArea:has(textarea:focus-visible) {
+  border-color: var(--focus);
+}
+.compose .meta {
   display: block;
-  min-block-size: 4.8rem;
+  margin: 0.5rem 0.5rem 0;
+  font-size: var(--type-caption);
+  line-height: 1.5;
+}
+@media (forced-colors: active) {
+  .writingArea:has(textarea:focus-visible) {
+    outline: 2px solid Highlight;
+  }
+}
+.writingArea textarea {
+  display: block;
+  min-block-size: 3.75rem;
   inline-size: 100%;
   box-sizing: border-box;
-  padding: 0.65rem 0.8rem;
+  padding: 0.45rem 0.55rem;
+  background: transparent;
+  border: 0;
+  font-size: max(1rem, 16px);
   resize: vertical;
+}
+.writingArea textarea:is(:focus, :focus-visible) {
+  outline: none;
+  box-shadow: none;
 }
 .controls {
   justify-content: space-between;
-  margin-block: 0.5rem;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.controls button {
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  border-radius: 2rem;
+  font-size: var(--type-control);
 }
 .controls button:last-child {
   margin-inline-start: auto;
@@ -165,6 +204,12 @@ button.back {
   background: rgb(12 22 35 / 55%);
 }
 @media (max-width: 38rem) {
+  .writingArea textarea {
+    min-block-size: 2.75rem;
+  }
+  .controls button {
+    padding-inline: 0.6rem;
+  }
   .nav {
     display: grid;
     grid-template-columns: repeat(4, auto);
@@ -207,21 +252,38 @@ button.back {
 .selection button {
   font-size: 0.85rem;
 }
+.toolbar button {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  min-height: 44px;
+  line-height: 1.35;
+  text-align: start;
+  padding-inline: 0.45rem;
+}
+.toolbar svg {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: var(--navigation-ink);
+}
 .toolbar button[aria-expanded="true"] {
   color: var(--navigation-ink);
   background: var(--selected);
 }
-@media (max-width: 38rem) {
+@media (max-width: 38rem), (min-width: 761px) and (max-width: 68rem) {
   .toolbar {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: max-content;
+    align-content: start;
     gap: 0.25rem;
   }
   .toolbar button {
-    min-height: 44px;
     padding: 0.25rem 0.3rem;
     line-height: 1.3;
-    text-wrap: balance;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .toolbar button:last-child:nth-child(odd) {
     grid-column: 1 / -1;
@@ -297,8 +359,7 @@ button.back {
   letter-spacing: -0.035em;
 }
 .head .back {
-  order: 1;
-  font-weight: 500;
+  margin-inline-start: -0.5rem;
 }
 @media (max-width: 65.625rem) {
   .head :is(button[aria-haspopup], details:not([open]) > summary) {
@@ -347,18 +408,6 @@ button.back {
   .head > details {
     grid-column: 4;
   }
-  .head .back {
-    justify-content: center;
-    min-width: 44px;
-    padding: 0.25rem;
-  }
-  .head .back > span {
-    position: absolute;
-    clip-path: inset(50%);
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-  }
   .head > details[open] {
     grid-column: 1 / -1;
     grid-row: 3;
@@ -370,16 +419,6 @@ button.back {
 
 .back svg {
   flex: none;
-}
-
-@media (min-width: 761px) {
-  .head .back {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    width: 100%;
-    min-height: 44px;
-  }
 }
 
 .head summary {

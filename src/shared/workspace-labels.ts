@@ -4,7 +4,7 @@ export const collaborationModeLabels = {
   proactive: "Propositiva",
 };
 export const collaborationModeDescriptions = {
-  discreet: "Risponde a @Emme e a «Chiedi a Emme».",
+  discreet: "Risponde a @Emme e a «Coinvolgi Emme».",
   collaborative:
     "Può rispondere anche a una domanda o richiesta aperta al gruppo.",
   proactive: "Può anche segnalare un rischio concreto indicando la fonte.",

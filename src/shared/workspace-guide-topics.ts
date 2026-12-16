@@ -1,7 +1,7 @@
 export const workspaceGuideTopics = [
   [
     "Conversazione e attività di Emme",
-    "Invia un messaggio al gruppo o scegli «Chiedi a Emme». Per citare un messaggio già inviato, apri il suo menu. Tocca il simbolo di Emme in alto per vedere a cosa sta lavorando. Se una richiesta fallisce, trovi il motivo sotto il messaggio.",
+    "Per chiedere una risposta a Emme, apri il menu accanto a «Invia» e scegli «Coinvolgi Emme». Per citare un messaggio già inviato, apri il suo menu. Tocca il simbolo di Emme in alto per vedere a cosa sta lavorando. Se una richiesta fallisce, trovi il motivo sotto il messaggio.",
   ],
   [
     "Documenti, fonti e ricerca",

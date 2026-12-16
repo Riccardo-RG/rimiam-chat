@@ -7,6 +7,8 @@ import '../lib/agenda.dart';
 import '../lib/agenda_commands.dart';
 import '../lib/api.dart';
 import '../lib/chat_journal.dart';
+import '../lib/personal_navigation.dart';
+import '../lib/studio_theme.dart';
 
 class _Vault implements DraftVault {
   final values = <String, String>{};
@@ -280,6 +282,59 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await t.pump();
   }
+
+  testWidgets(
+    'agenda con menu e caratteri grandi mantiene accessibili le due azioni e la chiusura della bozza',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 640);
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: studioTheme(Brightness.dark),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: PersonalNavigation(
+            api: api,
+            initial: PersonalSection.today,
+            vault: vault,
+            sessionIsCurrent: () => true,
+            openSpace: (_, _) async {},
+            buildSection: (_) => const SizedBox(),
+            child: AgendaPage(
+              api: api,
+              vault: vault,
+              timeZone: zone,
+              now: () => now,
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final reminder = find.text('Nuovo promemoria');
+      final event = find.text('Nuovo appuntamento');
+      expect(t.getBottomLeft(reminder).dy, lessThan(t.getTopLeft(event).dy));
+      await t.tap(event);
+      await t.pumpAndSettle();
+      expect(find.text('Titolo appuntamento'), findsOneWidget);
+      expect(find.byTooltip('Scarta bozza'), findsOneWidget);
+      await t.tap(find.byTooltip('Chiudi'));
+      await t.pumpAndSettle();
+      expect(reminder, findsOneWidget);
+      expect(find.text('Riprendi bozza'), findsOneWidget);
+      await t.tap(reminder);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Sostituisci bozza'));
+      await t.pumpAndSettle();
+      expect(find.text('Cosa vuoi ricordare?'), findsOneWidget);
+      expect(api.sent, isEmpty);
+      await close(t);
+    },
+  );
 
   testWidgets(
     'un avviso apre solo la scadenza esatta, anche di una serie, e ne ricontrolla la visibilità',

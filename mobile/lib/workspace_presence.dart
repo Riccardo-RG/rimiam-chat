@@ -153,6 +153,10 @@ class _WorkspacePresenceState extends State<WorkspacePresence> {
     final label = status == null
         ? title
         : '$title · ${uiText(context, status, [widget.assistant])}';
+    final working =
+        !widget.unconfigured &&
+        (widget.readingStates.contains('running') ||
+            _ongoing.any((item) => item.status == 'In corso'));
 
     Widget note(String text, [List<Object?> args = const []]) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -235,7 +239,45 @@ class _WorkspacePresenceState extends State<WorkspacePresence> {
           backgroundColor: _failed || widget.unconfigured
               ? t.colorScheme.error
               : t.colorScheme.secondary,
-          child: const ImageIcon(emmeIcon, size: 22),
+          child: working
+              ? TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0.0, end: 1.0),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 1750),
+                  child: Image.asset(
+                    'assets/brand.png',
+                    width: 23,
+                    height: 23,
+                    excludeFromSemantics: true,
+                  ),
+                  builder: (_, progress, child) {
+                    // Two quiet pulses at the start. Keep a static signal if
+                    // the operation takes longer; never loop while reading.
+                    final pulse = math.pow(math.sin(progress * 2 * math.pi), 2);
+                    return DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xff32c876)
+                                .withValues(alpha: .1 + .21 * pulse),
+                            offset: const Offset(-3, -3),
+                            blurRadius: 9,
+                          ),
+                          BoxShadow(
+                            color: const Color(0xff9337ff)
+                                .withValues(alpha: .12 + .19 * pulse),
+                            offset: const Offset(3, 3),
+                            blurRadius: 9,
+                          ),
+                        ],
+                      ),
+                      child: child,
+                    );
+                  },
+                )
+              : const ImageIcon(emmeIcon, size: 22),
         ),
         onPressed: () =>
             controller.isOpen ? controller.close() : controller.open(),

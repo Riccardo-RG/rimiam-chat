@@ -97,7 +97,11 @@ export function ProductHelp({
           </>
         ) : (
           <>
-            {uiText("Aiuto sul modulo")}
+            {screen === "tasks"
+              ? uiText("Come gestire attività e promemoria")
+              : screen === "active_work"
+                ? uiText("Come seguire il lavoro di Emme")
+                : uiText("Aiuto sul modulo")}
             <span className="sr-only">
               {uiText(" · Chiedi a Emme · ")}
               {uiText(guide.label)}

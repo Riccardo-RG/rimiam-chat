@@ -111,7 +111,11 @@
   .workspace
     .composer-dock:not([data-editing])
     .composer-row
-    > :not(.composer-field, dialog, [data-audio-status]) {
+    > :not(.composer-field, .composer-tools, dialog, [data-audio-status]),
+  .workspace
+    .composer-dock:not([data-editing])
+    .composer-tools
+    > button:not([data-audio-status]) {
     display: none;
   }
   .workspace .composer-dock:not([data-editing]) .conversation-composer {
@@ -173,73 +177,291 @@
   background: var(--field);
   border-radius: 1.05rem;
 }
-.conversation .composer-delivery {
-  gap: clamp(0.35rem, 1vw, 0.75rem);
+.composer-tools {
+  display: contents;
 }
-.composer-recipients {
-  display: inline-flex;
-  align-items: stretch;
-  min-inline-size: 0;
-  border-radius: 0.75rem;
-  background: var(--soft);
+.conversation .composer-row .composer-more,
+.composer-tools .tool-name {
+  display: none;
 }
-.conversation .composer-recipients > button {
-  display: inline-flex;
-  gap: 0.35rem;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  min-width: 44px;
-  max-width: min(23ch, 42vw);
-  padding: 0 0.65rem;
-  border: 0;
+@media (max-width: 490px) {
+  .conversation .composer-dock .conversation-composer {
+    padding-inline: 5px;
+  }
+  .composer-row {
+    position: relative;
+  }
+  .conversation .composer-dock[data-editing] .composer-more {
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+  }
+  .conversation
+    .composer-dock[data-editing]
+    .composer-more[aria-expanded="true"] {
+    background: var(--soft);
+    color: var(--ink);
+  }
+  .conversation
+    .composer-dock
+    .composer-tools:not([data-open])
+    button:not([data-audio-status]) {
+    display: none;
+  }
+  .composer-dock[data-editing] .composer-tools[data-open] {
+    display: grid;
+    position: absolute;
+    inset: auto auto 52px 0;
+    z-index: 4;
+    width: min(14rem, 100%);
+    max-height: min(13rem, calc(var(--chat-viewport-height, 100dvh) - 62px));
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 5px;
+    background: var(--field);
+    border-radius: 17px;
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow-panel);
+  }
+  .conversation .composer-dock[data-editing] .composer-tools[data-open] button {
+    grid-auto-flow: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 0 11px;
+    color: var(--ink);
+    font-size: var(--type-control);
+    font-weight: 500;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .composer-tools[data-open] button > span {
+    display: inline;
+  }
+  .conversation .composer-row .composer-delivery {
+    max-width: calc(100% - 94px);
+  }
+  .conversation .composer-row .composer-delivery [data-primary-send] {
+    font-size: 0.85rem;
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 355px) {
+  .conversation .composer-row .composer-delivery [data-primary-send] {
+    font-size: 0.82rem;
+    padding-inline: 7px;
+    gap: 3px;
+  }
+  .composer-row .delivery-mark .emme-message-mark {
+    width: 21px;
+    height: 21px;
+  }
+}
+/* One public conversation. Only the main half of the split button submits. */
+.composer-delivery {
+  --delivery-dim: light-dark(#24252215, #f9faf520);
+  --delivery-ease: cubic-bezier(0.2, 0.82, 0.22, 1);
+  position: relative;
+  isolation: isolate;
+  border-radius: 2rem;
+  background: linear-gradient(
+    light-dark(#fdfdfa, #40413d),
+    light-dark(#f4f4f1, #383935)
+  );
+  box-shadow:
+    inset 0 0 0 1px light-dark(#dbdcd6, #53544f),
+    inset 0 1.5px 0 var(--delivery-dim),
+    0 2px 4px light-dark(#1113110c, #0002);
+}
+.composer-delivery::before {
+  content: "";
+  position: absolute;
+  inset: 0;
   border-radius: inherit;
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--type-control);
-  font-weight: 500;
-  line-height: 1.2;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 32px 18px at 24px 0,
+      light-dark(#18ab6a25, #36f6a449),
+      transparent
+    ),
+    radial-gradient(
+      ellipse 48px 19px at 32px 100%,
+      light-dark(#6848c124, #c8a9ff4f),
+      transparent
+    );
+  opacity: 0;
+  transition: opacity 320ms ease;
 }
-.conversation .composer-recipients > [aria-pressed="true"] {
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--control-line);
-  font-weight: 650;
-}
-.conversation .composer-recipients > [aria-pressed="false"]:hover {
-  color: var(--ink);
-}
-.composer-recipients .emme-message-mark {
-  flex: none;
-  width: 1.12rem;
-  height: 1.12rem;
-}
-.workspace .conversation-composer .composer-send {
-  display: inline-flex;
-  /* Switch the surface and its text together when a draft becomes sendable. */
-  transition: box-shadow 140ms ease;
+.conversation .composer-delivery button {
+  position: relative;
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.35rem;
-  width: auto;
-  min-width: 44px;
-  height: auto;
   min-height: 44px;
-  padding-inline: 0.8rem;
-  border-radius: 0.75rem;
-}
-.workspace .conversation-composer .composer-send:disabled {
-  opacity: 1;
-  background: var(--soft);
-  color: var(--muted);
-}
-.workspace .conversation-composer .composer-send svg {
-  width: 1rem;
-  height: 1rem;
-}
-.composer-send-label {
+  min-width: 44px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
   font-size: var(--type-control);
-  font-weight: 650;
+  font-weight: 560;
+  letter-spacing: -0.018em;
+  line-height: 1.25;
+  box-shadow: none;
+  padding: 0;
+  transition: background 180ms ease;
+}
+.conversation .composer-delivery [data-primary-send] {
+  padding: 0 15px 0 12px;
+  border-radius: 2rem 0 0 2rem;
+  gap: 6px;
+  min-width: 0;
+  max-width: min(28ch, calc(100% - 44px));
+}
+.conversation .composer-delivery [data-primary-send]:only-child {
+  border-radius: inherit;
+  max-width: 100%;
+}
+.composer-delivery button:disabled {
+  opacity: 0.58;
+}
+.delivery-label {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  animation: delivery-appear 220ms var(--delivery-ease);
+}
+.delivery-mark {
+  display: grid;
+  place-items: center;
+  position: relative;
+  isolation: isolate;
+  flex: none;
+}
+.delivery-mark::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url("/brand/rimiam-mark.svg") center / contain no-repeat;
+  filter: saturate(2) brightness(1.7) blur(4.5px);
+  opacity: 0;
+  transition:
+    opacity 260ms ease,
+    transform 320ms var(--delivery-ease);
+}
+.delivery-mark .emme-message-mark {
+  width: 26px;
+  height: 26px;
+  transform: scale(0.84);
+  filter: saturate(0.88) brightness(1.04);
+  transition:
+    filter 250ms ease,
+    transform 380ms var(--delivery-ease);
+}
+.composer-delivery[data-involve]:not([data-unconfigured])::before,
+.composer-delivery[data-involve]:not([data-unconfigured])
+  .delivery-mark::before {
+  opacity: 0.63;
+}
+.composer-delivery[data-involve]:not([data-unconfigured])
+  .delivery-mark::before {
+  transform: scale(1.2);
+}
+.composer-delivery[data-involve]:not([data-unconfigured]) .delivery-mark img {
+  transform: scale(1.02);
+  filter: saturate(1.2) brightness(1.24);
+}
+.composer-delivery[data-unconfigured] .delivery-mark img {
+  filter: grayscale(1);
+}
+.conversation .composer-delivery > [aria-haspopup="menu"] {
+  flex: 0 0 44px;
+  border-radius: 0 2rem 2rem 0;
+}
+.composer-delivery > [aria-haspopup="menu"]::before {
+  content: "";
+  position: absolute;
+  inset: 11px auto 11px 0;
+  border-left: 1px solid var(--delivery-dim);
+}
+.composer-delivery > [aria-haspopup="menu"] svg {
+  margin-right: 3px;
+  transition: transform 240ms var(--delivery-ease);
+}
+.composer-delivery > [aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.composer-delivery [role="menu"] {
+  display: grid;
+  gap: 2px;
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: min(14rem, 100vw - 3rem);
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: var(--field);
+  box-shadow: 0 8px 26px light-dark(#10120e20, #0005);
+  animation: delivery-appear 180ms var(--delivery-ease);
+}
+.conversation .composer-delivery [role="menu"] button {
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 11px;
+  border-radius: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.composer-delivery [role="menu"] button > :first-child {
+  flex: none;
+  width: 21px;
+  height: 21px;
+}
+.composer-delivery [role="menu"] button > span {
+  flex: 1;
+  min-width: 0;
+}
+.conversation .composer-delivery [aria-checked="true"],
+.conversation .composer-delivery button:not(:disabled):active {
+  background: var(--soft);
+}
+@media (hover: hover) {
+  .conversation .composer-delivery button:not(:disabled):hover {
+    background: light-dark(#0000000a, #ffffff0c);
+  }
+}
+@keyframes delivery-appear {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-delivery::before,
+  .composer-delivery *,
+  .composer-delivery *::before {
+    transition-duration: 0s !important;
+    animation: none !important;
+  }
+}
+@media (forced-colors: active) {
+  .composer-delivery,
+  .composer-delivery [role="menu"] {
+    outline: 1px solid ButtonText;
+  }
+  .composer-delivery [data-primary-send]:disabled {
+    color: GrayText;
+  }
 }
 .composer-audience-hint {
   display: block;
@@ -291,13 +513,22 @@ button.consultation-source > svg {
   display: flex;
   margin-block: 0.2rem;
 }
-@media (max-width: 600px) {
-  .conversation .composer-recipients > button {
-    padding-inline: 0.5rem;
-  }
-}
 /* Safari can temporarily leave a single usable line above the landscape keyboard. */
 @media (pointer: coarse) and (max-height: 500px) {
+  .workspace[data-short-composer] .composer-delivery [role="menu"] {
+    position: fixed;
+    top: var(--chat-viewport-offset, 0px);
+    right: 1rem;
+    bottom: auto;
+    display: flex;
+    width: auto;
+    max-width: calc(100vw - 2rem);
+    padding: 0;
+    border: 0;
+    box-shadow:
+      inset 0 0 0 1px var(--control-line),
+      var(--shadow-sm);
+  }
   .workspace[data-short-composer] .conversation-composer {
     flex-wrap: nowrap;
     justify-content: flex-start;
@@ -321,10 +552,6 @@ button.consultation-source > svg {
     padding: 4px;
     object-fit: contain;
   }
-}
-.conversation .composer-delivery .composer-recipients .composer-ask {
-  border: 0;
-  border-radius: inherit;
 }
 .message-attachments-queue li {
   display: grid;

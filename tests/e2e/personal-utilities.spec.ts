@@ -68,11 +68,35 @@ test("the four personal destinations stay aligned and tappable in chat and diary
         ).toBeLessThanOrEqual(width + 1);
       }).toPass({ timeout: 3000 });
       await expect(heading).toHaveCSS("outline-style", "none");
-      if ([320, 375, 768, 1280].includes(width))
+      if (screen === "Tu ed Emme") {
+        const newChat = page.getByRole("button", {
+          name: "Nuova conversazione",
+          exact: true,
+        });
+        await expect(newChat).toBeVisible();
+        const rows = await newChat.evaluate((el) =>
+          Array.from(el.parentElement!.children, (button) => {
+            const rect = button.getBoundingClientRect();
+            return {
+              height: rect.height,
+              overflow: button.scrollWidth - button.clientWidth,
+            };
+          }),
+        );
+        for (const row of rows) {
+          expect(row.overflow).toBeLessThanOrEqual(1);
+          expect(row.height).toBeGreaterThanOrEqual(44);
+          expect(row.height).toBeLessThanOrEqual(68);
+        }
+      }
+      if ([320, 375, 768, 1280].includes(width)) {
+        const path = info.outputPath(screen + "-" + width + ".png");
+        await page.screenshot({ path, animations: "disabled", scale: "css" });
         await info.attach(screen + " " + width, {
-          body: await page.screenshot({ animations: "disabled", scale: "css" }),
+          path,
           contentType: "image/png",
         });
+      }
     }
   }
 });

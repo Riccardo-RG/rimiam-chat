@@ -179,6 +179,10 @@ test("a named appointment reaches its invitee and a task answer updates the orig
     await page
       .getByRole("combobox", { name: "Lingua", exact: true })
       .selectOption("en");
+    // Wait for the translated server page before beginning the next navigation.
+    await expect(
+      page.getByRole("heading", { name: "Beta rules", level: 1 }),
+    ).toBeVisible();
     await openWithSession(page, "/?workspace=" + id);
     const line = guest.locator(".task-offer-line"),
       senderLine = page.locator(".task-offer-line");

@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import {
+  composerDelivery,
   fillWorkspaceName,
   openMessageComposer,
   register,
@@ -19,11 +20,7 @@ test("switching spaces during a slow read keeps each draft and recipient in its 
   const open = (name: string) =>
     rail.getByRole("button", { name, exact: true }).click();
   const editor = page.getByRole("textbox", { name: "Messaggio", exact: true });
-  const group = page.getByRole("button", { name: "Gruppo", exact: true });
-  const assistant = page.getByRole("button", {
-    name: "Chiedi a Emme",
-    exact: true,
-  });
+  const { submit: send, choose } = composerDelivery(page);
   const sent: string[] = [];
   page.on("request", (request) => {
     if (
@@ -40,12 +37,12 @@ test("switching spaces during a slow read keeps each draft and recipient in its 
     .getByLabel("Modello o agente dello spazio")
     .selectOption("test-agent");
   await page.getByRole("button", { name: "Crea spazio", exact: true }).click();
-  await assistant.click();
+  await choose("Coinvolgi Emme");
   const firstId = new URL(page.url()).searchParams.get("workspace");
   expect(firstId).toBeTruthy();
   const question = "Puoi verificare la copertina?";
   await editor.fill(question);
-  await expect(assistant).toHaveAttribute("aria-pressed", "true");
+  await expect(send).toHaveAccessibleName("Coinvolgi Emme");
 
   await page
     .getByRole("button", { name: "Apri il modulo per creare uno spazio" })
@@ -56,11 +53,11 @@ test("switching spaces during a slow read keeps each draft and recipient in its 
     .selectOption("test-agent");
   await page.getByRole("button", { name: "Crea spazio", exact: true }).click();
   await expect(editor).toHaveValue("");
-  await expect(group).toHaveAttribute("aria-pressed", "true");
+  await expect(send).toHaveAccessibleName("Invia");
   const note = "Emme è disponibile oggi?";
   await editor.fill(note);
-  await expect(assistant).toHaveAttribute("aria-pressed", "true");
-  await group.click();
+  await expect(send).toHaveAccessibleName("Coinvolgi Emme");
+  await choose("Invia");
   await expect(editor).toHaveValue(note);
 
   // Hold a real response until the user has already returned to the other space.
@@ -85,10 +82,10 @@ test("switching spaces during a slow read keeps each draft and recipient in its 
     page.getByRole("heading", { name: second, exact: true }),
   ).toBeVisible();
   await expect(editor).toHaveValue(note);
-  await expect(group).toHaveAttribute("aria-pressed", "true");
+  await expect(send).toHaveAccessibleName("Invia");
   await open(first);
   await expect(editor).toHaveValue(question);
-  await expect(assistant).toHaveAttribute("aria-pressed", "true");
+  await expect(send).toHaveAccessibleName("Coinvolgi Emme");
   expect(sent).toEqual([]);
 });
 
@@ -129,18 +126,19 @@ test("an explicit group send with a lost response survives reload and is recover
     { times: 1 },
   );
   const composer = await openMessageComposer(page);
-  const group = page.getByRole("button", { name: "Gruppo", exact: true });
+  const { submit: send, choose } = composerDelivery(page);
   await composer.fill(draft);
-  await expect(group).toHaveAttribute("aria-pressed", "false");
-  await group.click();
-  await page.getByRole("button", { name: "Invia", exact: true }).click();
+  await expect(send).toHaveAccessibleName("Coinvolgi Emme");
+  await choose("Invia");
+  await expect(send).toHaveAccessibleName("Invia");
+  await send.click();
   await expect(
     page.getByRole("region", { name: "Operazioni da verificare" }),
   ).toBeVisible();
   await expect.poll(() => committed).toBe(true);
   await reloadWithSession(page);
   await expect(composer).toHaveValue(draft);
-  await expect(group).toHaveAttribute("aria-pressed", "true");
+  await expect(send).toHaveAccessibleName("Invia");
   const pending = page.getByRole("region", {
     name: "Operazioni da verificare",
   });

@@ -61,6 +61,7 @@ export function WorkspaceLens({ open }: { open: OpenPanel }) {
       aria-label={uiText("Indice dello spazio")}
     >
       <button type="button" className={styles.lead} onClick={() => open("")}>
+        <WorkspaceIcon name="chat" />
         {uiText(destinations[""][0])}
         <WorkspaceIcon name="arrow" />
       </button>
@@ -75,6 +76,7 @@ export function WorkspaceLens({ open }: { open: OpenPanel }) {
                   className={styles.row}
                   onClick={() => open(id)}
                 >
+                  <WorkspaceIcon name={destinations[id][1]} />
                   {uiText(destinations[id][0])}
                   <WorkspaceIcon name="chevron" />
                 </button>

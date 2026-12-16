@@ -329,6 +329,36 @@ void main() {
   );
 
   testWidgets(
+    'swiping a direct message prepares a private reply without sending',
+    (t) async {
+      final api = _Api();
+      api.rows.addAll([api.message(1), api.message(2)]);
+      addTearDown(api.close);
+      await open(t, api, _Vault());
+      final input = find.byKey(const Key('direct-composer'));
+      await t.enterText(input, 'Bozza personale');
+      await t.pumpAndSettle();
+      await t.drag(find.text('Revisione 1'), const Offset(110, 0));
+      await t.pumpAndSettle();
+      expect(find.text('Matteo · Revisione 1'), findsOneWidget);
+      await t.drag(find.text('Revisione 2'), const Offset(110, 0));
+      await t.pumpAndSettle();
+      expect(find.text('Matteo · Revisione 1'), findsOneWidget);
+      expect(find.text('Matteo · Revisione 2'), findsNothing);
+      expect(find.text('Bozza personale'), findsOneWidget);
+      expect(find.text('Coinvolgi Emme'), findsNothing);
+      expect(api.posts.where((op) => op['type'] != 'read'), isEmpty);
+      await t.tap(find.byTooltip('Invia a Matteo'));
+      await t.pumpAndSettle();
+      expect(
+        api.posts.singleWhere((op) => op['type'] == 'send')['quoteId'],
+        api.rows.first['id'],
+      );
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'peer deletion on refresh clears private draft quotes without discarding the draft',
     (t) async {
       final api = _Api()..rows.add(_Api().message(1));
@@ -414,7 +444,7 @@ void main() {
       expect(msg['text'], '/task @Emme');
       expect(api.posts.any((m) => m['type'] == 'recap'), isFalse);
       expect(t.widget<TextField>(input).controller!.text, isEmpty);
-      await t.tap(find.widgetWithText(TextButton, 'Matteo · Revisione 1'));
+      await t.tap(find.text('Matteo · Revisione 1'));
       await t.pumpAndSettle();
       expect(find.text('Revisione 1'), findsOneWidget);
       await t.pumpWidget(const SizedBox());

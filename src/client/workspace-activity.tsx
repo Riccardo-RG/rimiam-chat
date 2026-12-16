@@ -1,5 +1,8 @@
 "use client";
 import { FilePreviewBody } from "./file-preview";
+import { ToolSummary } from "./tool-summary";
+import { EmptyArchive } from "./archive";
+import { LoadingStatus } from "./loading-status";
 import { useUiLanguage } from "./ui-language";
 
 import { useEffect, useState } from "react";
@@ -64,7 +67,7 @@ export function WorkspaceActivity({
   return (
     <section className="workspace-activity" aria-label={uiText("Activity")}>
       <details className="activity-group">
-        <summary>
+        <ToolSummary icon="history">
           <span>
             <strong>{uiText("Registro attività")}</strong>
             <small>
@@ -73,9 +76,9 @@ export function WorkspaceActivity({
               )}
             </small>
           </span>
-        </summary>
+        </ToolSummary>
         {!resultForPage && (
-          <p role="status">{uiText("Caricamento del registro…")}</p>
+          <LoadingStatus label={uiText("Caricamento del registro…")} />
         )}
         {resultForPage?.error && (
           <p role="alert">
@@ -86,7 +89,9 @@ export function WorkspaceActivity({
           </p>
         )}
         {resultForPage?.view?.events.length === 0 && (
-          <p>{uiText("Nessun aggiornamento da mostrare.")}</p>
+          <EmptyArchive icon="history">
+            {uiText("Nessun aggiornamento da mostrare.")}
+          </EmptyArchive>
         )}
         <ol className="activity-timeline">
           {resultForPage?.view?.events.map((event) => (

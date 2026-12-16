@@ -3,6 +3,29 @@
   gap: 0.75rem;
   align-content: start;
   min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.dashboard .inspect.inspect {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.65rem;
+  text-align: start;
+  color: var(--ink);
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  min-height: 3.25rem;
+  padding-inline: 0.15rem;
+}
+.inspect svg:first-child {
+  color: var(--accent);
+}
+.inspect svg:last-child {
+  width: 1rem;
+}
+.inspect[aria-expanded="true"] svg:last-child {
+  transform: rotate(90deg);
 }
 .intro,
 .empty,

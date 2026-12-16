@@ -131,6 +131,7 @@ class AppearanceControls extends StatelessWidget {
       ThemeMode.dark: 'Scuro',
     };
     return ExpansionTile(
+      leading: const Icon(Icons.contrast_rounded),
       title: Text(uiText(c, 'Aspetto')),
       subtitle: Text(
         '${uiText(c, names[state.mode]!)} · ${uiText(c, state.accent.label)}',
@@ -141,7 +142,7 @@ class AppearanceControls extends StatelessWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(uiText(c, 'Tema'), style: Theme.of(c).textTheme.titleSmall),
+            StudioSectionTitle(uiText(c, 'Tema')),
             Wrap(
               spacing: 8,
               children: [
@@ -149,6 +150,23 @@ class AppearanceControls extends StatelessWidget {
                   ChoiceChip(
                     label: Text(uiText(c, m.value)),
                     selected: state.mode == m.key,
+                    showCheckmark: false,
+                    avatar: Icon(
+                      state.mode == m.key
+                          ? Icons.check_rounded
+                          : switch (m.key) {
+                              ThemeMode.light => Icons.light_mode_outlined,
+                              ThemeMode.dark => Icons.dark_mode_outlined,
+                              ThemeMode.system =>
+                                Icons.brightness_auto_outlined,
+                            },
+                      size: 17,
+                    ),
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    side: BorderSide.none,
+                    shape: const StadiumBorder(),
+                    backgroundColor: Theme.of(c).colorScheme.surface,
+                    selectedColor: Theme.of(c).colorScheme.secondaryContainer,
                     onSelected: state.busy
                         ? null
                         : (_) => state.save(m.key, state.accent),
@@ -156,26 +174,47 @@ class AppearanceControls extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            Text(
-              uiText(c, 'Colore di accento'),
-              style: Theme.of(c).textTheme.titleSmall,
-            ),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final a in StudioAccent.values)
-                  ChoiceChip(
-                    label: Text(uiText(c, a.label)),
-                    selected: state.accent == a,
-                    avatar: CircleAvatar(
-                      backgroundColor: a.color(Theme.of(c).brightness),
-                      radius: 8,
-                    ),
-                    onSelected: state.busy
-                        ? null
-                        : (_) => state.save(state.mode, a),
-                  ),
-              ],
+            StudioSectionTitle(uiText(c, 'Colore di accento')),
+            LayoutBuilder(
+              builder: (context, bounds) {
+                final double unit =
+                    116 * MediaQuery.textScalerOf(context).scale(14) / 14;
+                final columns = bounds.maxWidth >= 4 * unit
+                    ? 4
+                    : bounds.maxWidth >= 2 * unit
+                    ? 2
+                    : 1;
+                return Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final a in StudioAccent.values)
+                      SizedBox(
+                        width: (bounds.maxWidth - (columns - 1) * 8) / columns,
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: ChoiceChip(
+                            label: Text(uiText(c, a.label)),
+                            selected: state.accent == a,
+                            side: BorderSide.none,
+                            shape: const StadiumBorder(),
+                            backgroundColor: Theme.of(c).colorScheme.surface,
+                            selectedColor: Theme.of(c)
+                                .colorScheme
+                                .secondaryContainer,
+                            checkmarkColor: Theme.of(c).colorScheme.onPrimary,
+                            avatar: CircleAvatar(
+                              backgroundColor: a.color(Theme.of(c).brightness),
+                              radius: 8,
+                            ),
+                            onSelected: state.busy
+                                ? null
+                                : (_) => state.save(state.mode, a),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
             if (state.notice != null)
               Semantics(

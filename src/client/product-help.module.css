@@ -5,6 +5,9 @@
 
 .help > summary {
   cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+  font-size: var(--type-caption);
 }
 
 .options {

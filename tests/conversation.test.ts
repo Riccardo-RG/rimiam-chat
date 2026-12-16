@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { pool } from "../src/server/db";
+import { DomainError } from "../src/server/errors";
 import {
   acceptInvitation,
   createWorkspace,
@@ -17,6 +18,7 @@ import { snapshot } from "../src/server/queries";
 import { history, state } from "../src/server/sync";
 import {
   processInterpretation,
+  processInterpretationJob,
   recoverExpiredInterpretations,
   type Interpreter,
 } from "../src/server/interpretation";
@@ -546,6 +548,55 @@ describe("durable conversational Miriam", () => {
       lease_until: null,
     });
     expect((await snapshot(a, w)).messages).toHaveLength(2);
+  });
+  it.each(["AI_CONFIGURATION_REQUIRED", "AI_USAGE_LIMIT_REACHED"])(
+    "does not reprocess a background turn blocked by %s until a manual retry",
+    async (code) => {
+      vi.stubEnv("AI_MODE", "unconfigured");
+      const { a, w, m } = await setup("Ci vediamo lunedì");
+      const attempt = vi.fn(async () => {
+        throw new DomainError(code, 503);
+      });
+      const run = () =>
+        processInterpretationJob(m.interpretationId, { interpret: attempt });
+      await run();
+      await run();
+      expect(attempt).toHaveBeenCalledTimes(1);
+      const row = await pool.query(
+        "SELECT status, error_code, failed_explicit_request FROM interpretation WHERE id = $1",
+        [m.interpretationId],
+      );
+      expect(row.rows[0]).toMatchObject({
+        status: "failed",
+        error_code: code,
+        failed_explicit_request: false,
+      });
+      await execute(a, w, randomUUID(), {
+        type: "interpretation.retry",
+        interpretationId: m.interpretationId,
+      });
+      await processInterpretation(m.interpretationId, responder);
+      expect((await snapshot(a, w)).messages).toHaveLength(2);
+      expect(
+        (
+          await pool.query("SELECT status FROM interpretation WHERE id = $1", [
+            m.interpretationId,
+          ])
+        ).rows[0].status,
+      ).toBe("completed");
+    },
+  );
+  it("allows automatic recovery of transient failures on background turns", async () => {
+    const { m } = await setup("Ci vediamo lunedì");
+    const attempt = vi.fn(async () => {
+      throw new DomainError("AI_TIMEOUT", 503);
+    });
+    for (let i = 0; i < 2; i++) {
+      await expect(
+        processInterpretationJob(m.interpretationId, { interpret: attempt }),
+      ).rejects.toThrow("AI_TIMEOUT");
+    }
+    expect(attempt).toHaveBeenCalledTimes(2);
   });
   it("records malformed output without publishing a reply or losing the original source", async () => {
     const { a, w, m } = await setup();

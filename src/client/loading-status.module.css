@@ -15,17 +15,48 @@
   flex-direction: column;
 }
 .page img {
-  inline-size: 48px;
-  block-size: 48px;
+  inline-size: 54px;
+  block-size: 54px;
+}
+.page span {
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.recovery {
+  padding: 1rem;
+  text-align: center;
+  text-wrap: balance;
+  line-height: 1.5;
+}
+.recovery p {
+  margin: 0.45rem 0;
+  max-inline-size: 30rem;
+}
+.recovery p[role="alert"] {
+  color: var(--ink);
+  font: 600 1.2rem/1.35 var(--display);
+  letter-spacing: -0.025em;
+}
+.recovery button {
+  min-block-size: 44px;
+  padding-inline: 1.4rem;
+}
+.recovery .status img {
+  inline-size: 2rem;
+  block-size: 2rem;
 }
 @media (prefers-reduced-motion: no-preference) {
   .status img,
-  .page img {
-    animation: loading 1.6s ease-in-out infinite alternate;
+  .page:not(.recovery) img {
+    animation: loading 1.3s ease-in-out 3 alternate;
   }
 }
 @keyframes loading {
   to {
-    opacity: 0.5;
+    filter: saturate(1.24)
+      drop-shadow(
+        0 3px 6px color-mix(in srgb, var(--navigation-ink) 24%, transparent)
+      );
+    transform: translateY(-2px);
   }
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import Image from "next/image";
 import { registrationConfirmationText } from "@/shared/account-navigation";
 import { sessionRetryDelay } from "./auth-client";
 import { LoadingStatus } from "./loading-status";
@@ -27,7 +28,14 @@ export function SessionUnavailable({
       <LoadingStatus fullPage label={uiText("Verifica della sessione…")} />
     );
   return (
-    <main className={styles.page}>
+    <main className={`${styles.page} ${styles.recovery}`}>
+      <Image
+        src="/brand/rimiam-mark.svg"
+        width={48}
+        height={48}
+        alt="RIMIAM"
+        unoptimized
+      />
       {registrationConfirmed && (
         <p role="status">{uiText(registrationConfirmationText())}</p>
       )}

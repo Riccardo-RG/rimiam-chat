@@ -13,7 +13,9 @@ import 'attachment_staging.dart';
 import 'profile_photo_codec.dart';
 import 'profile_phone.dart';
 import 'native_push.dart';
+import 'session_shield.dart';
 import 'studio_appearance.dart';
+import 'studio_theme.dart';
 
 typedef ProfileJson = Map<String, dynamic>;
 String profileInitials(String n) {
@@ -95,7 +97,19 @@ class _IdentityAvatarState extends State<IdentityAvatar> {
     builder: (c, s) => CircleAvatar(
       radius: widget.radius,
       foregroundImage: s.hasData ? MemoryImage(s.data!) : null,
-      child: Text(profileInitials(widget.name)),
+      backgroundColor: Theme.of(c).colorScheme.secondaryContainer,
+      foregroundColor: Theme.of(c).colorScheme.onSecondaryContainer,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          profileInitials(widget.name),
+          style: TextStyle(
+            fontSize: widget.radius * .76,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -.4,
+          ),
+        ),
+      ),
     ),
   );
 }
@@ -278,10 +292,21 @@ class _ProfileState extends State<_ProfilePage> with WidgetsBindingObserver {
                   changeWorkspacePhoto: false,
                   onChanged: read,
                 ),
-                Text(name, style: Theme.of(c).textTheme.headlineSmall),
+                const SizedBox(height: 16),
+                const Divider(height: 1),
                 ListTile(
-                  title: Text(uiText(c, 'Email')),
-                  subtitle: SelectableText(row['email'] as String),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.alternate_email_rounded, size: 21),
+                  title: Text(
+                    uiText(c, 'Email'),
+                    style: Theme.of(c).textTheme.labelMedium?.copyWith(
+                      color: Theme.of(c).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  subtitle: SelectableText(
+                    row['email'] as String,
+                    style: Theme.of(c).textTheme.bodyLarge,
+                  ),
                 ),
                 if (own)
                   ProfilePhoneEditor(
@@ -292,35 +317,57 @@ class _ProfileState extends State<_ProfilePage> with WidgetsBindingObserver {
                   )
                 else if (row['phone'] != null)
                   ListTile(
-                    title: Text(uiText(c, 'Telefono')),
-                    subtitle: SelectableText(row['phone'] as String),
-                  ),
-              ],
-              if (own)
-                ListTile(
-                  leading: const Icon(Icons.notifications_outlined),
-                  title: Text(uiText(c, 'Notifiche personali')),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(c).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          NativePushSettings.personal(api: widget.api),
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.phone_outlined, size: 21),
+                    title: Text(
+                      uiText(c, 'Telefono'),
+                      style: Theme.of(c).textTheme.labelMedium?.copyWith(
+                        color: Theme.of(c).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    subtitle: SelectableText(
+                      row['phone'] as String,
+                      style: Theme.of(c).textTheme.bodyLarge,
                     ),
                   ),
+              ],
+              if (own) ...[
+                const SizedBox(height: 16),
+                StudioGroup(
+                  child: Column(
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.notifications_outlined),
+                        title: Text(uiText(c, 'Notifiche personali')),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(c).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                NativePushSettings.personal(api: widget.api),
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1, indent: 52, endIndent: 16),
+                      const AppearanceControls(),
+                      const Divider(height: 1, indent: 52, endIndent: 16),
+                      SessionLockSetting(api: widget.api),
+                      const Divider(height: 1, indent: 52, endIndent: 16),
+                      ListTile(
+                        leading: const Icon(Icons.explore_outlined),
+                        title: Text(uiText(c, 'Guida a RIMIAM')),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () {
+                          unawaited(
+                            dismissAccountGuide(widget.api)
+                                .catchError((Object _) {}),
+                          );
+                          Navigator.pop(c, ProfileAction.guide);
+                        },
+                      ),
+                    ],
+                  ),
                 ),
-              if (own)
-                ListTile(
-                  leading: const Icon(Icons.explore_outlined),
-                  title: Text(uiText(c, 'Guida a RIMIAM')),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    unawaited(
-                      dismissAccountGuide(widget.api).catchError((Object _) {}),
-                    );
-                    Navigator.pop(c, ProfileAction.guide);
-                  },
-                ),
-              if (own) const AppearanceControls(),
+              ],
             ],
           ),
         ),
@@ -433,9 +480,7 @@ class _PhotoControlsState extends State<IdentityPhotoControls> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
+        Row(
           children: [
             Semantics(
               button: present,
@@ -465,24 +510,56 @@ class _PhotoControlsState extends State<IdentityPhotoControls> {
                   photo: widget.photo,
                   workspace: widget.workspace,
                   person: widget.person,
-                  radius: 36,
+                  radius: 31,
                 ),
               ),
             ),
-            if (widget.editable)
-              TextButton(
-                onPressed: busy ? null : () => change(),
-                child: Text(
-                  present
-                      ? uiText(c, 'Cambia foto')
-                      : uiText(c, 'Aggiungi foto'),
-                ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.name,
+                    style: Theme.of(c).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -.45,
+                      height: 1.18,
+                    ),
+                  ),
+                  if (widget.editable)
+                    Wrap(
+                      spacing: 12,
+                      children: [
+                        TextButton.icon(
+                          style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                          onPressed: busy ? null : () => change(),
+                          icon: const Icon(
+                            Icons.photo_camera_outlined,
+                            size: 18,
+                          ),
+                          label: Text(
+                            present
+                                ? uiText(c, 'Cambia foto')
+                                : uiText(c, 'Aggiungi foto'),
+                          ),
+                        ),
+                        if (present)
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              foregroundColor: Theme.of(c)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                            onPressed: busy ? null : () => change(remove: true),
+                            child: Text(uiText(c, 'Rimuovi foto')),
+                          ),
+                      ],
+                    ),
+                ],
               ),
-            if (widget.editable && present)
-              TextButton(
-                onPressed: busy ? null : () => change(remove: true),
-                child: Text(uiText(c, 'Rimuovi foto')),
-              ),
+            ),
           ],
         ),
         if (issue != null) Text(uiText(c, issue!)),

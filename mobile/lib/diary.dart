@@ -228,18 +228,44 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
   Widget _entry(GroupRecord entry) {
     final theme = Theme.of(context);
     final linked = entry['individuallyLinked'];
+    final inContext = _linked || linked == true;
     return Padding(
       key: ValueKey(entry['id'] as String),
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '${entry['authorName']} · ${groupDate(context, entry['createdAt'])}',
-            style: theme.textTheme.labelMedium,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${entry['authorName']} · ${groupDate(context, entry['createdAt'])}',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (inContext) ...[
+                const SizedBox(width: 8),
+                Tooltip(
+                  message: uiText(context, 'Nel contesto'),
+                  child: Image.asset(
+                    'assets/brand.png',
+                    width: 18,
+                    height: 18,
+                    excludeFromSemantics: true,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          SelectableText(
+            entry['body'] as String,
+            style: theme.textTheme.bodyLarge?.copyWith(height: 1.48),
           ),
           const SizedBox(height: 4),
-          SelectableText(entry['body'] as String),
           if (entry['sourceMessage'] case {
             'workspaceId': final String space,
             'messageId': final String message,
@@ -344,11 +370,33 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            uiText(
-                              context,
-                              personal ? 'Note visibili solo a te.' : 'Note visibili ai partecipanti dello spazio.',
-                            ),
+                          Row(
+                            children: [
+                              Icon(
+                                personal
+                                    ? Icons.lock_outline
+                                    : Icons.group_outlined,
+                                size: 16,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  uiText(
+                                    context,
+                                    personal ? 'Note visibili solo a te.' : 'Note visibili ai partecipanti dello spazio.',
+                                  ),
+                                  style: Theme.of(context).textTheme.bodyMedium
+                                      ?.copyWith(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                      ),
+                                ),
+                              ),
+                            ],
                           ),
                           if (_error != null)
                             Semantics(
@@ -362,7 +410,14 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
                                 ),
                               ),
                             ),
-                          if (_busy) const LinearProgressIndicator(),
+                          if (_busy && !_loaded)
+                            Center(
+                              child: StudioLoading(
+                                label: uiText(context, 'Caricamento…'),
+                              ),
+                            )
+                          else if (_busy)
+                            const LinearProgressIndicator(),
                           if (_loaded && _canWrite && !_composing)
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 10),
@@ -413,9 +468,19 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
                           ],
                           if (_loaded)
                             SwitchListTile.adaptive(
-                              contentPadding: EdgeInsets.zero,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              tileColor: Theme.of(context)
+                                  .colorScheme
+                                  .surfaceContainerLow,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 4,
+                              ),
                               title: Text(
                                 uiText(context, 'Collega tutto il diario'),
+                                style: Theme.of(context).textTheme.titleSmall,
                               ),
                               subtitle: Text(
                                 uiText(
@@ -428,6 +493,13 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
                                       ? 'L’assistente può consultare tutte le note presenti e future. Scollegando il diario si torna alle note scelte singolarmente.'
                                       : 'L’assistente può consultare solo le note aggiunte al contesto.',
                                 ),
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      height: 1.35,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
                               ),
                               value: _linked,
                               onChanged: !_canWrite || _busy
@@ -437,8 +509,12 @@ class _DiaryState extends State<DiaryPage> with WidgetsBindingObserver {
                           if (_loaded && _entries.isEmpty && !_composing)
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 16),
-                              child: Text(
-                                uiText(context, 'Nessuna nota nel diario.'),
+                              child: StudioEmpty(
+                                icon: Icons.menu_book_outlined,
+                                label: uiText(
+                                  context,
+                                  'Nessuna nota nel diario.',
+                                ),
                               ),
                             ),
                         ],

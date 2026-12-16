@@ -450,8 +450,8 @@ class LegacyMobileData {
       await journal.staging.discard(staged);
       rethrow;
     }
-    await journal.importLegacyDraft(
-      id: id,
+    await journal.importDraft(
+      legacyId: id,
       content: draft['text'] as String,
       attachments: staged,
       stillAllowed: () => api.actorId == actor && allowed(),

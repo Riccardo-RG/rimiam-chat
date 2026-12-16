@@ -14,7 +14,7 @@ class FakeEventSource {
   static instances: FakeEventSource[] = [];
   readyState: number = FakeEventSource.CONNECTING;
   onopen: (() => void) | null = null;
-  onmessage: (() => void) | null = null;
+  onmessage: ((event?: { lastEventId: string }) => void) | null = null;
   onerror: (() => void) | null = null;
   close = vi.fn(() => {
     this.readyState = FakeEventSource.CLOSED;
@@ -75,15 +75,82 @@ describe("read-only Workspace synchronization", () => {
     vi.unstubAllGlobals();
   });
 
-  function connect(read: (signal: AbortSignal) => Promise<void>) {
+  function connect(
+    read: (signal: AbortSignal) => Promise<void>,
+    revision?: { current: number },
+  ) {
     const states: WorkspaceConnection[] = [];
-    const sync = connectWorkspace("workspace-a", read, (state) =>
-      states.push(state),
+    const sync = connectWorkspace(
+      "workspace-a",
+      read,
+      (state) => states.push(state),
+      revision,
     );
     connections.push(sync);
     const events = FakeEventSource.instances.at(-1)!;
     return { sync, events, states };
   }
+
+  it("uses a single snapshot for the opening event and only refreshes a newer revision", async () => {
+    const revision = { current: -1 };
+    const first = deferred();
+    const read = vi.fn(() => first.promise);
+    const { events, states } = connect(read, revision);
+    events.open();
+    events.onmessage?.({ lastEventId: "7" });
+    revision.current = 7;
+    first.resolve();
+    await settleRead();
+    expect(states.at(-1)).toBe("live");
+    events.onmessage?.({ lastEventId: "7" });
+    expect(read).toHaveBeenCalledTimes(1);
+    events.onmessage?.({ lastEventId: "8" });
+    for (let i = 0; i < 5; i++) events.onmessage?.({ lastEventId: "9" });
+    revision.current = 8;
+    await settleRead();
+    expect(read).toHaveBeenCalledTimes(3);
+    revision.current = 9;
+    events.onmessage?.({ lastEventId: "9" });
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not leave a hung request blocking refresh after network loss", async () => {
+    const hung = deferred();
+    const read = vi
+      .fn<(signal: AbortSignal) => Promise<void>>()
+      .mockImplementationOnce(() => hung.promise)
+      .mockResolvedValue(undefined);
+    const { events, states } = connect(read);
+    events.open();
+    network.onLine = false;
+    browser.dispatchEvent(new Event("offline"));
+    expect(read.mock.calls[0][0].aborted).toBe(true);
+    network.onLine = true;
+    browser.dispatchEvent(new Event("online"));
+    await settleRead();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(states.at(-1)).toBe("live");
+    hung.reject(new Error("NETWORK_UNAVAILABLE"));
+    await settleRead();
+    expect(states.at(-1)).toBe("live");
+  });
+
+  it("stops the stream and ignores events while the tab is hidden", async () => {
+    const read = vi.fn(async () => {});
+    const { events } = connect(read);
+    await settleRead();
+    const queued = events.onmessage!;
+    page.visibilityState = "hidden";
+    page.dispatchEvent(new Event("visibilitychange"));
+    browser.dispatchEvent(new Event("online"));
+    queued();
+    expect(events.close).toHaveBeenCalledOnce();
+    expect(read).toHaveBeenCalledTimes(1);
+    page.visibilityState = "visible";
+    page.dispatchEvent(new Event("visibilitychange"));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(FakeEventSource.instances).toHaveLength(2);
+  });
 
   it("coalesces revision bursts into one follow-up read without losing a later revision", async () => {
     const requests: ReturnType<typeof deferred>[] = [];

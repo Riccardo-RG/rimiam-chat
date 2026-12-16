@@ -12,6 +12,7 @@ export function useConversationScroll(
 ) {
   const positions = useRef(new Map<string, { top: number; follow: boolean }>());
   const current = useRef("");
+  const previousReply = useRef<string | undefined>(undefined);
   const key = `${scope}:${historical ? `before:${firstId ?? "loading"}` : "latest"}`;
   const capture = () => {
     const element = ref.current;
@@ -26,6 +27,9 @@ export function useConversationScroll(
     const element = ref.current;
     if (!element || !messageIds) return;
     const saved = positions.current.get(key);
+    const reply = element.querySelector<HTMLElement>(
+      ":scope > .miriam-message:last-of-type",
+    );
     if (current.current !== key) {
       element.scrollTop = saved
         ? saved.follow
@@ -36,7 +40,22 @@ export function useConversationScroll(
           : element.scrollHeight;
     } else if (saved?.follow) {
       element.scrollTop = element.scrollHeight;
+      // Reveal only a newly arrived reply while following the live timeline.
+      // History, restored views and the text's screen reader output stay intact.
+      if (
+        reply &&
+        reply.id !== previousReply.current &&
+        !historical &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches
+      )
+        reply
+          .querySelector(".message-body")
+          ?.animate([{ opacity: 0.3 }, { opacity: 1 }], {
+            duration: 220,
+            easing: "ease-out",
+          });
     }
+    previousReply.current = reply?.id;
     current.current = key;
     positions.current.set(key, {
       top: element.scrollTop,

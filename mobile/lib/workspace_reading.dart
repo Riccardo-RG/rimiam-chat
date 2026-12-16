@@ -43,6 +43,8 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
   int? _admission;
   int _cursor = 0, _move = 0;
   String? _pivot, _firstUnread, _lastRequest;
+  String? _highlight;
+  Timer? _clearHighlight;
   bool _alignBottom = true,
       _atEnd = true,
       _away = false,
@@ -93,6 +95,7 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
   void _enter() {
     final target = widget.initialMessageId;
     if (target != null && _messageIndex.containsKey(target)) {
+      _emphasize(target);
       _position(target, bottom: false);
       return;
     }
@@ -150,7 +153,18 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
 
   void _jump(String? id, {bool bottom = false}) {
     if (id == null || !_messageIndex.containsKey(id)) return;
+    _emphasize(bottom ? null : id);
     setState(() => _position(id, bottom: bottom));
+  }
+
+  void _emphasize(String? id) {
+    _clearHighlight?.cancel();
+    _highlight = id;
+    if (id != null) {
+      _clearHighlight = Timer(const Duration(milliseconds: 1450), () {
+        if (mounted) setState(() => _highlight = null);
+      });
+    }
   }
 
   void showLatest() => _jump(widget.ids.lastOrNull, bottom: true);
@@ -165,6 +179,7 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
 
   @override
   void dispose() {
+    _clearHighlight?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _scroll.dispose();
     super.dispose();
@@ -308,7 +323,27 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
                   style: Theme.of(c).textTheme.labelSmall,
                 ),
               ),
-            widget.row(c, index),
+            AnimatedContainer(
+              key: ValueKey('message-highlight-$id'),
+              duration: MediaQuery.disableAnimationsOf(c) || id == _highlight
+                  ? Duration.zero
+                  : const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              foregroundDecoration: BoxDecoration(
+                color: id == _highlight
+                    ? Theme.of(c).colorScheme.primary.withValues(alpha: .09)
+                    : null,
+                border: BorderDirectional(
+                  start: BorderSide(
+                    color: id == _highlight
+                        ? Theme.of(c).colorScheme.primary
+                        : Colors.transparent,
+                    width: 3,
+                  ),
+                ),
+              ),
+              child: widget.row(c, index),
+            ),
           ],
         );
       },

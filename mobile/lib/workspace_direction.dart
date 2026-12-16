@@ -1,4 +1,5 @@
 import 'ui_language.dart';
+import 'studio_theme.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -417,7 +418,9 @@ class _DirectionState extends State<WorkspaceDirectionScreen>
           children: [
             Text(
               widget.workspaceName,
-              style: Theme.of(context).textTheme.titleMedium,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             if (busy) const LinearProgressIndicator(),
             if (issue != null)
@@ -438,39 +441,63 @@ class _DirectionState extends State<WorkspaceDirectionScreen>
                 Text(uiText(context, 'Questa proposta non è più disponibile.')),
             ] else if (g.admitted) ...[
               const SizedBox(height: 10),
-              Text(
-                uiText(context, 'Obiettivo'),
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              SelectableText(
-                goal?['content'] as String? ??
-                    uiText(context, 'Lo spazio non ha un obiettivo corrente.'),
-              ),
-              if (writable &&
-                  (goal?['status'] == 'active' ||
-                      groupRows(proj['goals']).isEmpty))
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    icon: const Icon(Icons.edit_outlined),
-                    label: Text(
-                      goal == null
-                          ? uiText(context, 'Definisci obiettivo')
-                          : uiText(context, 'Modifica obiettivo'),
+              StudioGroup(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    StudioSectionTitle(
+                      uiText(context, 'Obiettivo'),
+                      icon: Icons.flag_outlined,
                     ),
-                    onPressed: () => _edit(goal),
-                  ),
+
+                    SelectableText(
+                      goal?['content'] as String? ??
+                          uiText(
+                            context,
+                            'Lo spazio non ha un obiettivo corrente.',
+                          ),
+                      style: Theme.of(context).textTheme.bodyLarge
+                          ?.copyWith(height: 1.45),
+                    ),
+                    if (writable &&
+                        (goal?['status'] == 'active' ||
+                            groupRows(proj['goals']).isEmpty))
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          icon: const Icon(Icons.edit_outlined),
+                          label: Text(
+                            goal == null
+                                ? uiText(context, 'Definisci obiettivo')
+                                : uiText(context, 'Modifica obiettivo'),
+                          ),
+                          onPressed: () => _edit(goal),
+                        ),
+                      ),
+                  ],
                 ),
-              const Divider(),
-              Text(
+              ),
+              const SizedBox(height: 16),
+              StudioSectionTitle(
                 uiText(context, 'Decisioni già prese'),
-                style: Theme.of(context).textTheme.titleMedium,
+                icon: Icons.task_alt_rounded,
               ),
               if (decisions.isEmpty)
-                Text(uiText(context, 'Ancora nessuna decisione adottata.')),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    uiText(context, 'Ancora nessuna decisione adottata.'),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
               for (final item in decisions) _actTile(item),
               if (addressed.isNotEmpty)
                 ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.inbox_outlined, size: 20),
                   title: Text(
                     uiText(context, 'In attesa di te · {0}', [
                       addressed.length,
@@ -481,6 +508,7 @@ class _DirectionState extends State<WorkspaceDirectionScreen>
               const Divider(),
               ExpansionTile(
                 tilePadding: EdgeInsets.zero,
+                leading: const Icon(Icons.history_rounded, size: 20),
                 title: Text(uiText(context, 'Proposte e storia')),
                 children: [
                   for (final prev in groupRows(proj['goals']))

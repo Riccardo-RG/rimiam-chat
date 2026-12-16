@@ -3,6 +3,7 @@ import { useUiLanguage } from "./ui-language";
 import { DismissButton } from "./dismiss-button";
 
 import Link from "next/link";
+import { useLayoutEffect, useRef } from "react";
 import { AppearanceControl } from "./appearance-control";
 import { calendarConnectionLabel } from "./calendar-connection-label";
 import { initials } from "./conversation-presentation";
@@ -10,6 +11,8 @@ import { IdentityImage, IdentityPhotoEditor } from "./identity-photos";
 import type { PhotoDirectory } from "../contracts/identity-photos";
 import { ProfileLink } from "./participant-profile";
 import { WorkspaceIcon } from "./workspace-icon";
+import styles from "./account-menu.module.css";
+import controls from "./settings-fields.module.css";
 
 export function AccountMenu({
   user,
@@ -33,6 +36,24 @@ export function AccountMenu({
   onGuide: () => void;
 }) {
   const { t: uiText } = useUiLanguage();
+  const menu = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const panel = menu.current;
+    const rail = panel?.closest(".workspace-rail");
+    const navigation = rail?.querySelector<HTMLElement>(".rail-body");
+    if (!panel || !navigation) return;
+    // Keep the remaining navigation scrollable above the account panel.
+    const observer = new ResizeObserver(() => {
+      navigation.style.marginBlockEnd = panel.offsetHeight
+        ? `${panel.offsetHeight + 3}px`
+        : "";
+    });
+    observer.observe(panel);
+    return () => {
+      observer.disconnect();
+      navigation.style.marginBlockEnd = "";
+    };
+  }, []);
   const identity = (
     <>
       <IdentityImage
@@ -47,7 +68,10 @@ export function AccountMenu({
     </>
   );
   return (
-    <div className="account-options">
+    <div
+      ref={menu}
+      className={`account-options ${styles.menu} ${controls.fields}`}
+    >
       <div className="account-identity">
         {user.emailVerified ? (
           <ProfileLink
@@ -57,7 +81,6 @@ export function AccountMenu({
             photo={photo}
             editable
             onGuide={onGuide}
-            label={uiText("Il mio profilo")}
             photoEditor={
               <IdentityPhotoEditor
                 actor={user.id}
@@ -121,10 +144,23 @@ export function AccountMenu({
           {uiText("Guida a RIMIAM")}
         </button>
       )}
-      <details className="account-appearance">
+      <details
+        className="account-appearance"
+        onToggle={({ currentTarget }) => {
+          if (!currentTarget.open || !menu.current) return;
+          // Keep the summary and all choices in view without moving focus.
+          const panel = menu.current;
+          const bounds = panel.getBoundingClientRect();
+          const section = currentTarget.getBoundingClientRect();
+          const roomAbove = section.top - bounds.top - 6;
+          const clipped = section.bottom - bounds.bottom + 6;
+          if (clipped > 0) panel.scrollTop += Math.min(roomAbove, clipped);
+        }}
+      >
         <summary className="account-option">
           <WorkspaceIcon name="theme" />
           {uiText(" Aspetto")}
+          <span className={styles.swatch} aria-hidden="true" />
           <WorkspaceIcon name="chevron" />
         </summary>
         <div>

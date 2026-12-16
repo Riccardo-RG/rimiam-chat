@@ -132,12 +132,13 @@ void main() {
       await visible(find.textContaining('Impostazioni salvate in'));
       await t.pageBack();
       await t.pumpAndSettle();
-      await visible(find.text('Chiedi a Emme'));
+      await visible(find.byKey(const Key('workspace-send-menu')));
       expect(
         t.widget<TextField>(find.byType(TextField)).controller!.text,
         draft,
       );
-      await tap(find.text('Chiedi a Emme'));
+      await tap(find.byKey(const Key('workspace-send-menu')));
+      await tap(find.byKey(const Key('workspace-target-assistant')));
       expect(
         find.byTooltip('Invia domanda a Emme nella chat del gruppo'),
         findsOneWidget,
@@ -155,6 +156,7 @@ void main() {
       );
       const literal = 'Ciao @Emme, controlla il documento';
       await write(literal);
+      await tap(find.byKey(const Key('workspace-send-menu')));
       await tap(find.byKey(const Key('workspace-target-group')));
       expect(
         t.widget<TextField>(find.byType(TextField)).controller!.text,

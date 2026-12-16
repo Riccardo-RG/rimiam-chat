@@ -159,7 +159,7 @@ test("skip on the Web persists on native and the guide reopens from the profile"
   await reloadWithSession(page);
   await openAccountMenu(page);
   await page
-    .getByRole("button", { name: "Il mio profilo", exact: true })
+    .getByRole("button", { name: "Guida locale Il mio profilo", exact: true })
     .click();
   const profile = page.getByRole("dialog", { name: "Guida locale" });
   await profile.getByRole("button", { name: "Guida a RIMIAM" }).click();

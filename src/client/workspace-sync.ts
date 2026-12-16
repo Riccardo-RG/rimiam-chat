@@ -10,6 +10,7 @@ export function connectWorkspace(
   workspace: string,
   read: (signal: AbortSignal) => Promise<void>,
   changed: (state: WorkspaceConnection) => void,
+  revision?: { readonly current: number },
 ) {
   let controller = new AbortController();
   const path = `/api/workspaces/${workspace}/events`;
@@ -18,8 +19,9 @@ export function connectWorkspace(
   let loaded = false;
   let failed = false;
   let running = false;
-  let pending = false;
+  let pending: "refresh" | number | undefined;
   let closed = false;
+  let disconnected = false;
   let outageChecked = false;
   let terminalChecked = false;
   let wasBackgrounded = document.visibilityState === "hidden";
@@ -67,15 +69,26 @@ export function connectWorkspace(
     }
   }
 
-  async function refresh() {
-    if (closed) return;
+  async function refresh(required: "refresh" | number = "refresh") {
+    if (closed || wasBackgrounded) return;
     if (!navigator.onLine) {
       publish();
       return;
     }
+    if (
+      typeof required === "number" &&
+      revision &&
+      loaded &&
+      !failed &&
+      revision.current >= required
+    )
+      return;
     if (running) {
       // Many revision hints during one read need only one subsequent read.
-      pending = true;
+      pending =
+        required === "refresh" || pending === "refresh"
+          ? "refresh"
+          : Math.max(required, pending ?? -1);
       return;
     }
     running = true;
@@ -108,32 +121,50 @@ export function connectWorkspace(
       if (!signal.aborted) {
         running = false;
         publish();
-        if (pending && !closed) {
-          pending = false;
-          void refresh();
+        if (pending !== undefined && !closed) {
+          const next = pending;
+          pending = undefined;
+          void refresh(next);
         }
       }
     }
   }
 
-  function detach(source: EventSource) {
-    source.onopen = null;
-    source.onmessage = null;
-    source.onerror = null;
+  function disconnect() {
+    if (disconnected) return;
+    disconnected = true;
+    events.onopen = null;
+    events.onmessage = null;
+    events.onerror = null;
+    events.close();
+  }
+  function interruptRead() {
+    controller.abort();
+    controller = new AbortController();
+    pending = undefined;
+    running = false;
+    cancelRecovery();
   }
 
   function attach(source: EventSource) {
-    const active = () => !closed && events === source;
+    disconnected = false;
+    const active = () => !closed && !disconnected && events === source;
     source.onopen = () => {
       if (!active()) return;
+      const reconnecting = outageChecked || failed;
       terminal = false;
       outageChecked = false;
       terminalChecked = false;
       publish();
-      void refresh();
+      // The Web stream always emits its current revision immediately. The
+      // opening read already covers it unless the workspace changed meanwhile.
+      if (reconnecting || !revision) void refresh();
     };
-    source.onmessage = () => {
-      if (active()) void refresh();
+    source.onmessage = (event) => {
+      if (!active()) return;
+      const id = event?.lastEventId;
+      const required = id && /^\d+$/.test(id) ? Number(id) : NaN;
+      void refresh(Number.isSafeInteger(required) ? required : "refresh");
     };
     source.onerror = () => {
       if (!active()) return;
@@ -150,22 +181,18 @@ export function connectWorkspace(
   }
 
   function retry(resumed = false) {
-    if (closed) return Promise.resolve();
+    if (closed || wasBackgrounded) return Promise.resolve();
     if (resumed) {
       // After mobile suspension even an OPEN stream or a pending fetch can
       // belong to the old network connection. Start a fresh read generation.
-      controller.abort();
-      controller = new AbortController();
-      running = pending = false;
+      interruptRead();
       loaded = false;
-      cancelRecovery();
     }
     if (
       navigator.onLine &&
       (resumed || events.readyState === EventSource.CLOSED)
     ) {
-      detach(events);
-      events.close();
+      disconnect();
       events = new EventSource(path);
       terminal = false;
       outageChecked = false;
@@ -181,12 +208,13 @@ export function connectWorkspace(
     else void retry();
   };
   const offline = () => {
-    cancelRecovery();
+    interruptRead();
     publish();
   };
   const background = () => {
     wasBackgrounded = true;
-    cancelRecovery();
+    interruptRead();
+    disconnect();
   };
   const foreground = () => {
     if (document.visibilityState !== "visible") return;
@@ -205,6 +233,7 @@ export function connectWorkspace(
     if (event.persisted) foreground();
   };
   attach(events);
+  if (wasBackgrounded) disconnect();
   window.addEventListener("online", online);
   window.addEventListener("offline", offline);
   window.addEventListener("pagehide", background);
@@ -218,11 +247,10 @@ export function connectWorkspace(
     close() {
       if (closed) return;
       closed = true;
-      pending = false;
+      pending = undefined;
       cancelRecovery();
       controller.abort();
-      detach(events);
-      events.close();
+      disconnect();
       window.removeEventListener("online", online);
       window.removeEventListener("offline", offline);
       window.removeEventListener("pagehide", background);
@@ -236,6 +264,7 @@ export function useWorkspaceSync(
   actor: string | undefined,
   workspace: string,
   read: (workspace: string, signal?: AbortSignal) => Promise<void>,
+  revision: { readonly current: number },
 ) {
   const scope = actor && workspace ? `${actor}:${workspace}` : "";
   const [connection, setConnection] = useState<{
@@ -250,13 +279,14 @@ export function useWorkspaceSync(
       workspace,
       (signal) => read(workspace, signal),
       (state) => setConnection({ scope, state }),
+      revision,
     );
     current.current = sync;
     return () => {
       current.current = null;
       sync.close();
     };
-  }, [scope, workspace, read]);
+  }, [scope, workspace, read, revision]);
 
   return {
     connection: connection.scope === scope ? connection.state : "loading",

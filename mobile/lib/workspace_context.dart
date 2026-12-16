@@ -1,4 +1,5 @@
 import 'ui_language.dart';
+import 'studio_theme.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -337,7 +338,7 @@ class _ContextState extends State<WorkspaceContextScreen>
         children: [
           for (final slug in ['Riferimenti', 'Da valutare', 'Domande'])
             ChoiceChip(
-              label: Text(slug),
+              label: Text(uiText(context, slug)),
               selected: section == slug,
               onSelected: (_) => setState(() => section = slug),
             ),
@@ -346,13 +347,14 @@ class _ContextState extends State<WorkspaceContextScreen>
       if (items.isNotEmpty && section != 'Domande')
         DropdownButton<String>(
           value: dates,
+          isExpanded: true,
           items: [
             for (final val in [
               'Tutto il periodo',
               'Ultimi 7 giorni',
               'Precedenti',
             ])
-              DropdownMenuItem(value: val, child: Text(val)),
+              DropdownMenuItem(value: val, child: Text(uiText(context, val))),
           ],
           onChanged: (v) {
             if (v != null) setState(() => dates = v);
@@ -428,8 +430,11 @@ class _ContextState extends State<WorkspaceContextScreen>
           children: [
             Text(
               widget.workspaceName,
-              style: Theme.of(context).textTheme.titleMedium,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
+            const SizedBox(height: 10),
             if (loading) const LinearProgressIndicator(),
             if (issue != null)
               Semantics(liveRegion: true, child: Text(uiText(context, issue!))),
@@ -439,22 +444,53 @@ class _ContextState extends State<WorkspaceContextScreen>
                 child: Text(uiText(context, 'Ricarica')),
               ),
             if (ready) ...[
-              Text(
-                uiText(
-                  context,
-                  'Chiedi a Emme del contesto di questo spazio. La risposta resta visibile solo a te.',
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(
+                      Icons.lock_outline_rounded,
+                      size: 18,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      uiText(
+                        context,
+                        'Chiedi a Emme del contesto di questo spazio. La risposta resta visibile solo a te.',
+                      ),
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(height: 1.45),
+                    ),
+                  ),
+                ],
               ),
-              if (reading.turns.isEmpty) ...[
+              const SizedBox(height: 14),
+              if (consultationReady && reading.turns.isEmpty) ...[
                 for (final q in [
                   'Quali riferimenti abbiamo già accettato?',
                   'Quali questioni sono ancora aperte?',
                 ])
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton(
-                      onPressed: free ? () => _consult(reading.ask(q)) : null,
-                      child: Text(q),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: StudioGroup(
+                      child: ListTile(
+                        onTap: free
+                            ? () => _consult(reading.ask(uiText(context, q)))
+                            : null,
+                        enabled: free,
+                        trailing: const Icon(
+                          Icons.north_east_rounded,
+                          size: 18,
+                        ),
+                        title: Text(
+                          uiText(context, q),
+                          style: const TextStyle(fontSize: 15),
+                        ),
+                      ),
                     ),
                   ),
                 if (reading.last != null)
@@ -481,8 +517,18 @@ class _ContextState extends State<WorkspaceContextScreen>
                   t['question'] as String,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
-                Text(groupDate(context, t['createdAt'])),
-                SelectableText(t['answer'] as String),
+                Text(
+                  groupDate(context, t['createdAt']),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SelectableText(
+                  t['answer'] as String,
+                  style: Theme.of(context).textTheme.bodyLarge
+                      ?.copyWith(height: 1.45),
+                ),
                 for (final r in groupRows(t['references']))
                   TextButton.icon(
                     icon: const Icon(Icons.link),
@@ -536,6 +582,7 @@ class _ContextState extends State<WorkspaceContextScreen>
                   ],
                 ),
               ],
+              const SizedBox(height: 14),
               TextField(
                 controller: input,
                 minLines: 1,
@@ -548,11 +595,18 @@ class _ContextState extends State<WorkspaceContextScreen>
                       : uiText(context, 'Continua la consultazione'),
                 ),
               ),
-              FilledButton(
+              FilledButton.icon(
+                icon: const Image(
+                  image: AssetImage('assets/brand.png'),
+                  width: 22,
+                  height: 22,
+                  excludeFromSemantics: true,
+                ),
+                style: studioPrimaryAction,
                 onPressed: free && input.text.trim().isNotEmpty
                     ? () => _consult(reading.ask(input.text))
                     : null,
-                child: Text(uiText(context, 'Chiedi a Emme')),
+                label: Text(uiText(context, 'Chiedi a Emme')),
               ),
               if (reading.turns.isNotEmpty)
                 TextButton(
@@ -565,9 +619,10 @@ class _ContextState extends State<WorkspaceContextScreen>
                       : null,
                   child: Text(uiText(context, 'Nuova consultazione')),
                 ),
-              const Divider(),
+              const Divider(height: 32),
               ListTile(
                 contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.bookmarks_outlined, size: 21),
                 title: Text(uiText(context, 'Riferimenti e proposte')),
                 trailing: Icon(inspect ? Icons.expand_less : Icons.expand_more),
                 onTap: () => setState(() => inspect = !inspect),

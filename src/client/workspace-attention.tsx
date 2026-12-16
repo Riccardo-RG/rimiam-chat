@@ -3,6 +3,7 @@ import { useUiLanguage } from "./ui-language";
 
 import { workstreamDescription } from "@/shared/assistant-presentation";
 import { ProductHelp } from "./product-help";
+import { ToolSummary } from "./tool-summary";
 import { useEffect, useState, type ReactNode } from "react";
 import type { AttentionView } from "@/contracts/attention";
 import type { Command } from "@/contracts/commands";
@@ -240,7 +241,7 @@ export function WorkspaceAttention({
       {view && (
         <>
           <details className="activity-group">
-            <summary>
+            <ToolSummary icon="bell">
               <span>
                 <strong>
                   {uiText("Da seguire · ")}
@@ -250,7 +251,7 @@ export function WorkspaceAttention({
                   {uiText("Domande e attività che richiedono attenzione.")}
                 </small>
               </span>
-            </summary>
+            </ToolSummary>
             {view.attention.length === 0 && (
               <p className="hint">{uiText("Tutto in ordine.")}</p>
             )}
@@ -329,14 +330,14 @@ export function WorkspaceAttention({
             </details>
           )}
           <details className="activity-group">
-            <summary>
+            <ToolSummary icon="branch">
               <span>
                 <strong>{uiText("Argomenti della conversazione")}</strong>
                 <small>
                   {uiText("Ritrova i messaggi che parlano dello stesso tema.")}
                 </small>
               </span>
-            </summary>
+            </ToolSummary>
             <label>
               <input
                 type="checkbox"
@@ -511,12 +512,12 @@ export function WorkspaceAttention({
             )}
           </details>
           <details className="activity-group">
-            <summary>
+            <ToolSummary icon="mark">
               <span>
                 <strong>{uiText("Il ritmo di Emme")}</strong>
                 <small>{uiText(modeLabels[view.preference.mode])}</small>
               </span>
-            </summary>
+            </ToolSummary>
             <label>
               {uiText("Preferenza condivisa")}
               <select

@@ -382,7 +382,7 @@ function PrivateReadingView({
             )}
           </p>
           {!turns.length && (
-            <div className="actions">
+            <div className="actions consultation-starters">
               {[
                 uiText("Quali riferimenti abbiamo già accettato?"),
                 uiText("Quali questioni sono ancora aperte?"),
@@ -395,6 +395,7 @@ function PrivateReadingView({
                   disabled={busy}
                 >
                   {q}
+                  <WorkspaceIcon name="arrow" />
                 </button>
               ))}
             </div>

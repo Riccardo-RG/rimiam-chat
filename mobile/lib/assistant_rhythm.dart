@@ -10,7 +10,7 @@ import 'workspace_command_journal.dart';
 const _modes = {
   'discreet': (
     'Solo quando chiamata',
-    'Risponde a una menzione o a «Chiedi a Emme».',
+    'Risponde a una menzione o a «Coinvolgi Emme».',
   ),
   'collaborative': (
     'Collaborativa',

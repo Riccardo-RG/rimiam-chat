@@ -66,6 +66,17 @@ export function SpokenReply({ id, text }: { id: string; text: string }) {
           );
         }}
       >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.85"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          aria-hidden="true"
+        >
+          <path d="M3 9h4l5-4v14l-5-4H3zM16 9a5 5 0 0 1 0 6M19 6a9 9 0 0 1 0 12" />
+        </svg>
         {speaking ? uiText("Ferma lettura") : uiText("Ascolta")}
       </button>
       {error && <small role="status">{error}</small>}

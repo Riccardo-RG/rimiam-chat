@@ -14,6 +14,8 @@ import '../lib/file_library.dart';
 import '../lib/journey.dart';
 import '../lib/chat_message_layout.dart';
 import '../lib/participant_profile.dart';
+import '../lib/ui_language.dart';
+import 'chat_send_helper.dart';
 import 'assistant_settings_test.dart' show config;
 
 class _Vault implements DraftVault {
@@ -397,6 +399,140 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final writable in [false, true]) {
+    testWidgets(
+      'a swipe can only prepare an authorized quote (write access $writable)',
+      (t) async {
+        final api = _TestApi(writable: writable)
+          ..rows.add(_historyRow(1, 'Matteo', 'Ti va venerdì?'));
+        addTearDown(api.close);
+        t.view.devicePixelRatio = 1;
+        t.view.physicalSize = const Size(390, 844);
+        addTearDown(t.view.reset);
+        await open(t, api);
+        final input = find.byKey(const Key('workspace-composer'));
+        if (writable) {
+          await t.enterText(input, 'Bozza');
+          await t.pumpAndSettle();
+        }
+        final message = find.text('Ti va venerdì?');
+        final quote = find.text('Matteo · Ti va venerdì?');
+        await t.drag(message, const Offset(32, 0));
+        await t.pumpAndSettle();
+        expect(quote, findsNothing);
+        await t.drag(message, const Offset(110, 0));
+        await t.pumpAndSettle();
+        expect(quote, writable ? findsOneWidget : findsNothing);
+        if (writable)
+          expect(t.widget<TextField>(input).controller!.text, 'Bozza');
+        expect(api.submissions, isEmpty);
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  testWidgets(
+    'a swipe never turns a private document preview into a group send',
+    (t) async {
+      final api = _DocumentApi()
+        ..rows.add(_historyRow(1, 'Matteo', 'Scadenze'));
+      addTearDown(api.close);
+      await open(t, api);
+      const text = 'crea un documento di prova';
+      await t.enterText(find.byKey(const Key('workspace-composer')), text);
+      await chooseSendMode(t, involve: true);
+      final preview = find.byTooltip('Prepara anteprima');
+      expect(preview, findsOneWidget);
+      await t.drag(find.text('Scadenze'), const Offset(110, 0));
+      await t.pumpAndSettle();
+      expect(preview, findsOneWidget);
+      await t.tap(find.byTooltip('Azioni sul messaggio di Matteo'));
+      await t.pumpAndSettle();
+      for (final label in ['Rispondi', 'Coinvolgi Emme']) {
+        expect(
+          t.widget<ListTile>(find.widgetWithText(ListTile, label)).enabled,
+          isFalse,
+        );
+      }
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(preview, findsOneWidget);
+      expect(find.byTooltip('Rimuovi citazione'), findsNothing);
+      expect(api.documents, isEmpty);
+      await t.tap(preview);
+      await t.pumpAndSettle();
+      expect(api.documents.single['question'], text);
+      expect(api.submissions, isEmpty);
+      expect(api.copies, isEmpty);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  for (final involve in [true, false]) {
+    testWidgets(
+      'a swipe keeps the explicit recipient and adds only an ordinary quote (Emme $involve)',
+      (t) async {
+        final api = _TestApi()
+          ..rows.addAll([
+            _historyRow(1, 'Matteo', 'Scadenze'),
+            _historyRow(2, 'Giulia', 'Budget'),
+          ]);
+        addTearDown(api.close);
+        await open(t, api);
+        final text = involve ? 'Quali date?' : '@Emme lo scriveva qui';
+        await t.enterText(find.byKey(const Key('workspace-composer')), text);
+        await chooseSendMode(t, involve: involve);
+        await t.drag(find.text('Scadenze'), const Offset(110, 0));
+        await t.pumpAndSettle();
+        expect(find.text('Matteo · Scadenze'), findsOneWidget);
+        await t.drag(find.text('Budget'), const Offset(110, 0));
+        await t.pumpAndSettle();
+        expect(find.text('Matteo · Scadenze'), findsOneWidget);
+        expect(
+          find.text('Coinvolgi Emme'),
+          involve ? findsOneWidget : findsNothing,
+        );
+        expect(api.submissions, isEmpty);
+        await t.tap(sendButton);
+        await t.pumpAndSettle();
+        expect(api.submissions.single['command'], {
+          'type': involve ? 'message.send' : 'message.sendGroup',
+          'content': involve ? '@Emme $text' : text,
+          'quoteMessageId': 'old1',
+        });
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
+  testWidgets('following a quote briefly marks only the original', (t) async {
+    final api = _TestApi()
+      ..rows.addAll([
+        _historyRow(1, 'Matteo', 'Ti va venerdì?'),
+        {..._historyRow(2, 'Giulia', 'Va bene'), 'quoteMessageId': 'old1'},
+      ]);
+    addTearDown(api.close);
+    await open(t, api);
+    Color? highlight(String id) =>
+        (t
+                    .widget<AnimatedContainer>(
+                      find.byKey(ValueKey('message-highlight-$id')),
+                    )
+                    .foregroundDecoration
+                as BoxDecoration)
+            .color;
+    expect(highlight('old1'), isNull);
+    await t.tap(find.text('Matteo · Ti va venerdì?'));
+    await t.pumpAndSettle();
+    expect(highlight('old1'), isNotNull);
+    expect(highlight('old2'), isNull);
+    await t.pump(const Duration(seconds: 2));
+    await t.pumpAndSettle();
+    expect(highlight('old1'), isNull);
+    expect(api.submissions, isEmpty);
+    await t.pumpWidget(const SizedBox());
+  });
+
   test('private document grammar strips only a known address, IT and EN', () {
     final assistant = AssistantAddress('Luna');
     for (final prefix in [
@@ -470,10 +606,7 @@ void main() {
       final input = find.byKey(const Key('workspace-composer'));
       await t.enterText(input, 'Ciao @Luna, crea');
       await t.pump();
-      expect(
-        find.textContaining('saranno visibili al gruppo.'),
-        findsOneWidget,
-      );
+      expect(find.text('Coinvolgi Luna'), findsOneWidget);
       await t.enterText(input, 'Ciao @Luna, crea un documento di prova');
       await t.pump();
       expect(find.textContaining('anteprima privata.'), findsOneWidget);
@@ -519,8 +652,7 @@ void main() {
       await open(t, api);
       final input = find.byKey(const Key('workspace-composer'));
       await t.enterText(input, 'Create a document');
-      await t.tap(find.text('Chiedi a Emme'));
-      await t.pumpAndSettle();
+      await chooseSendMode(t, involve: true);
       await t.tap(find.byTooltip('Prepara anteprima'));
       await t.pumpAndSettle();
       expect(api.documents, hasLength(1));
@@ -575,8 +707,7 @@ void main() {
         api.submissions.single['command']['content'],
         '@Luna, crea un documento',
       );
-      await t.tap(find.byKey(const Key('workspace-target-group')));
-      await t.pumpAndSettle();
+      await chooseSendMode(t, involve: false);
       await t.enterText(input, '@Emme, crea un documento');
       await t.pumpAndSettle();
       await t.tap(find.byTooltip('Invia messaggio al gruppo'));
@@ -584,14 +715,11 @@ void main() {
       expect(api.submissions.last['command']['type'], 'message.sendGroup');
       await t.tap(find.byTooltip('Azioni sul messaggio di Luna Blu'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Chiedi a Luna').last);
+      await t.tap(find.text('Coinvolgi Luna').last);
       await t.pumpAndSettle();
       await t.enterText(input, 'crea un documento');
       await t.pumpAndSettle();
-      expect(
-        find.textContaining('saranno visibili al gruppo.'),
-        findsOneWidget,
-      );
+      expect(find.text('Coinvolgi Luna'), findsOneWidget);
       await t.tap(find.byKey(const Key('workspace-send')));
       await t.pumpAndSettle();
       expect(api.submissions.last['command']['quoteMessageId'], 'old1');
@@ -773,8 +901,7 @@ void main() {
       final api = _TestApi();
       await open(t, api);
       await t.enterText(find.byType(TextField), 'Bozza sul preventivo');
-      await t.tap(find.text('Chiedi a Emme'));
-      await t.pumpAndSettle();
+      await chooseSendMode(t, involve: true);
       api.settings['connections'][0]['configured'] = false;
       api.settings['revision'] = 3;
       api.rows.add({
@@ -1445,47 +1572,107 @@ void main() {
   );
 
   testWidgets(
+    'menu di invio con tastiera, nome lungo e testo al 200% su 320 px',
+    (t) async {
+      const name = 'Assistente per la progettazione internazionale';
+      final api = _TestApi()..settings['displayName'] = name;
+      addTearDown(api.close);
+      await t.runAsync(() => UiMessages.delegate.load(const Locale('en')));
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 568);
+      t.view.viewInsets = const FakeViewPadding(bottom: 230);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: const [UiMessages.delegate],
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(2),
+              disableAnimations: true,
+              highContrast: true,
+            ),
+            child: child!,
+          ),
+          home: WorkspaceJourney(
+            api: api,
+            vault: api.store,
+            workspaceId: 'work',
+            workspaceName: 'Laboratorio',
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(t.widget<TextButton>(sendButton).onPressed, isNull);
+      expect(find.byTooltip('Choose how to send'), findsOneWidget);
+      await openSendChoices(t);
+      expect(find.text('Involve $name'), findsOneWidget);
+      for (final item in [sendWithoutAssistant, involveAssistant]) {
+        expect(t.getRect(item).bottom, lessThanOrEqualTo(338));
+        expect(t.getRect(item).left, greaterThanOrEqualTo(0));
+        expect(t.getRect(item).right, lessThanOrEqualTo(320));
+      }
+      await t.tap(involveAssistant);
+      await t.pumpAndSettle();
+      expect(find.text('Involve $name'), findsOneWidget);
+      expect(t.widget<TextButton>(sendButton).onPressed, isNull);
+      final field = find.byKey(const Key('workspace-composer'));
+      await t.enterText(field, 'Which dates?');
+      await t.pumpAndSettle();
+      final send = t.getRect(sendButton);
+      final menu = t.getRect(sendChoices);
+      expect(menu.left, greaterThanOrEqualTo(send.right));
+      for (final rect in [send, menu]) {
+        expect(rect.width, greaterThanOrEqualTo(48));
+        expect(rect.height, greaterThanOrEqualTo(48));
+        expect(rect.bottom, lessThanOrEqualTo(338));
+      }
+      await openSendChoices(t);
+      expect(t.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+      // Dismissing an open menu must not also send the draft below it.
+      await t.tap(sendButton);
+      await t.pumpAndSettle();
+      expect(involveAssistant, findsNothing);
+      expect(t.widget<TextField>(field).controller!.text, 'Which dates?');
+      expect(t.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+      expect(api.submissions, isEmpty);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
     'switching the composer recipient keeps the draft and keyboard until send',
     (tester) async {
       final api = _TestApi();
       addTearDown(api.close);
       await open(tester, api);
       final input = find.byKey(const Key('workspace-composer'));
-      final ask = find.text('Chiedi a Emme');
       expect(find.byTooltip('Messaggio vocale'), findsOneWidget);
       await tester.enterText(input, 'Come procediamo?');
       await tester.pump();
       expect(find.byTooltip('Invia messaggio al gruppo'), findsOneWidget);
-      await tester.tap(ask);
-      await tester.pumpAndSettle();
-      expect(
-        find.text(
-          'La domanda e la risposta di Emme saranno visibili al gruppo.',
-        ),
-        findsOneWidget,
-      );
+      await chooseSendMode(tester, involve: true);
+      expect(find.text('Coinvolgi Emme'), findsOneWidget);
+      expect(find.textContaining('saranno visibili al gruppo.'), findsNothing);
       expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
       expect(
         find.byTooltip('Invia domanda a Emme nella chat del gruppo'),
         findsOneWidget,
       );
-      await tester.tap(find.text('Emme in chat'));
-      await tester.pumpAndSettle();
-      expect(find.text('Emme in chat'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('workspace-target-group')));
-      await tester.pumpAndSettle();
+      await chooseSendMode(tester, involve: true);
+      expect(find.text('Coinvolgi Emme'), findsOneWidget);
+      await chooseSendMode(tester, involve: false);
       expect(
         tester.widget<TextField>(input).controller!.text,
         'Come procediamo?',
       );
       expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
       expect(api.submissions, isEmpty);
-      await tester.tap(ask);
-      await tester.pumpAndSettle();
+      await chooseSendMode(tester, involve: true);
       await tester.tap(find.byKey(const Key('workspace-send')));
       await tester.pumpAndSettle();
       expect(api.submissions, hasLength(1));
-      expect(ask, findsOneWidget);
+      expect(find.text('Invia'), findsOneWidget);
       expect(find.byTooltip('Messaggio vocale'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
@@ -1501,9 +1688,8 @@ void main() {
       const draft = 'Ciao, @Luce: mi aiuti?';
       await t.enterText(input, draft);
       await t.pump();
-      expect(find.text('Luce in chat'), findsOneWidget);
-      await t.tap(find.byKey(const Key('workspace-target-group')));
-      await t.pumpAndSettle();
+      expect(find.text('Coinvolgi Luce'), findsOneWidget);
+      await chooseSendMode(t, involve: false);
       expect(find.byTooltip('Invia messaggio al gruppo'), findsOneWidget);
       expect(
         find.text('Il messaggio va al gruppo senza chiamare Luce.'),
@@ -1535,7 +1721,7 @@ void main() {
       expect(retry.submissions.single, restored.submissions.single);
       await t.enterText(input, '@Emme vai');
       await t.pump();
-      expect(find.text('Emme in chat'), findsOneWidget);
+      expect(find.text('Coinvolgi Emme'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     },
   );
@@ -1546,17 +1732,13 @@ void main() {
     await open(t, api);
     const text = '@Luna, che ne pensi?';
     final input = find.byKey(const Key('workspace-composer'));
-    final assistant = find.byKey(const Key('workspace-target-assistant'));
     await t.enterText(input, text);
     await t.pumpAndSettle();
-    expect(find.text('Luna in chat'), findsOneWidget);
-    await t.tap(assistant);
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('workspace-target-group')));
-    await t.pumpAndSettle();
-    expect(find.text('Chiedi a Luna'), findsOneWidget);
-    await t.tap(assistant);
-    await t.pumpAndSettle();
+    expect(find.text('Coinvolgi Luna'), findsOneWidget);
+    await chooseSendMode(t, involve: true);
+    await chooseSendMode(t, involve: false);
+    expect(find.text('Invia'), findsOneWidget);
+    await chooseSendMode(t, involve: true);
     expect(t.widget<TextField>(input).controller!.text, text);
     await t.tap(find.byKey(const Key('workspace-send')));
     await t.pumpAndSettle();
@@ -1589,9 +1771,8 @@ void main() {
     });
     await t.enterText(field, 'Ciao Miriam, come procediamo?');
     await t.pump();
-    expect(find.text('Luce in chat'), findsOneWidget);
-    await t.tap(find.byKey(const Key('workspace-target-group')));
-    await t.pumpAndSettle();
+    expect(find.text('Coinvolgi Luce'), findsOneWidget);
+    await chooseSendMode(t, involve: false);
     await t.tap(find.byKey(const Key('workspace-send')));
     await t.pumpAndSettle();
     expect(api.submissions.last['command'], {
@@ -1608,8 +1789,7 @@ void main() {
     const text = '@Emme lo scriveva qui';
     await t.enterText(find.byKey(const Key('workspace-composer')), text);
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('workspace-target-group')));
-    await t.pumpAndSettle();
+    await chooseSendMode(t, involve: false);
     await t.tap(find.byTooltip('Azioni sul messaggio di Matteo'));
     await t.pumpAndSettle();
     await t.tap(find.text('Rispondi'));
@@ -1628,6 +1808,7 @@ void main() {
     t,
   ) async {
     final api = _TestApi()
+      ..rows.add(_historyRow(1, 'Matteo', 'Scadenze'))
       ..sources.add({'id': 'doc', 'kind': 'document', 'filename': 'Piano.pdf'});
     addTearDown(api.close);
     final journal = ChatJournal(
@@ -1641,16 +1822,19 @@ void main() {
     journal.edit('Quali scadenze?');
     await journal.saveAgain();
     await open(t, api);
-    final group = find.byKey(const Key('workspace-target-group'));
-    await t.tap(find.byKey(const Key('workspace-target-assistant')));
+    await chooseSendMode(t, involve: true);
+    await t.drag(find.text('Scadenze'), const Offset(110, 0));
     await t.pumpAndSettle();
+    expect(find.byTooltip('Rimuovi citazione'), findsNothing);
     expect(find.text('Piano.pdf'), findsOneWidget);
-    expect(t.widget<TextButton>(group).onPressed, isNull);
+    await openSendChoices(t);
+    expect(t.widget<MenuItemButton>(sendWithoutAssistant).onPressed, isNull);
+    await t.tap(involveAssistant);
+    await t.pumpAndSettle();
     await t.tap(find.byTooltip('Rimuovi riferimento al file'));
     await t.pumpAndSettle();
     expect(find.text('Piano.pdf'), findsNothing);
-    await t.tap(group);
-    await t.pumpAndSettle();
+    await chooseSendMode(t, involve: false);
     await t.tap(find.byKey(const Key('workspace-send')));
     await t.pumpAndSettle();
     expect(api.submissions.single['command'], {
@@ -1809,12 +1993,13 @@ void main() {
           'content': 'Il costo è 470 euro.',
           'sequence': 1,
           'created_at': '2026-11-26T12:00:00Z',
-        });
+        })
+        ..rows.add(_historyRow(2, 'Giulia', 'Altro preventivo'));
       addTearDown(api.close);
       await open(tester, api);
       await tester.tap(find.byTooltip('Azioni sul messaggio di Matteo'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Chiedi a Emme').last);
+      await tester.tap(find.text('Coinvolgi Emme').last);
       await tester.pumpAndSettle();
       expect(api.submissions, isEmpty);
       await tester.enterText(
@@ -1828,14 +2013,17 @@ void main() {
         ..loseResponse = true;
       addTearDown(restarted.close);
       await open(tester, restarted);
+      await tester.drag(find.text('Altro preventivo'), const Offset(110, 0));
+      await tester.pumpAndSettle();
       expect(find.text('Matteo · Il costo è 470 euro.'), findsOneWidget);
-      expect(find.text('Emme in chat'), findsOneWidget);
+      expect(find.text('Coinvolgi Emme'), findsOneWidget);
+      await openSendChoices(tester);
       expect(
-        tester
-            .widget<TextButton>(find.byKey(const Key('workspace-target-group')))
-            .onPressed,
+        tester.widget<MenuItemButton>(sendWithoutAssistant).onPressed,
         isNull,
       );
+      await tester.tap(involveAssistant);
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('workspace-send')));
       await tester.pumpAndSettle();
       expect(restarted.submissions.single['command'], {

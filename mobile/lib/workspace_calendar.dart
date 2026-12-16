@@ -97,7 +97,8 @@ extension _CalendarPanel on _IntegrationState {
     return [
       ListTile(
         contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.date_range),
+        leading: const Icon(Icons.date_range_outlined),
+        trailing: const Icon(Icons.keyboard_arrow_down_rounded),
         title: Text(uiText(context, 'Periodo di 30 giorni')),
         subtitle: Text(
           uiText(context, 'Dal {0}', [
@@ -122,10 +123,16 @@ extension _CalendarPanel on _IntegrationState {
               },
       ),
       if (!widget.personal) ...[
-        Text(
-          uiText(context, 'Appuntamenti dello spazio'),
-          style: Theme.of(context).textTheme.titleMedium,
+        const Divider(height: 22),
+        Semantics(
+          header: true,
+          child: Text(
+            uiText(context, 'Appuntamenti dello spazio'),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w700),
+          ),
         ),
+        const SizedBox(height: 10),
         if (m.canWrite)
           FilledButton.tonalIcon(
             onPressed: writable ? () => editEvent() : null,
@@ -133,10 +140,20 @@ extension _CalendarPanel on _IntegrationState {
             label: Text(uiText(context, 'Nuovo appuntamento')),
           ),
         if (temporal.isEmpty)
-          Text(uiText(context, 'Nessun appuntamento nel periodo scelto.')),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              uiText(context, 'Nessun appuntamento nel periodo scelto.'),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
         for (final t in temporal)
           ExpansionTile(
             key: PageStorageKey('event-${t['kind']}-${t['id']}'),
+            tilePadding: EdgeInsets.zero,
+            leading: const Icon(Icons.event_outlined, size: 21),
             title: Text(t['payload']['title']),
             subtitle: Text(groupDate(context, t['payload']['start'])),
             children: [
@@ -297,6 +314,8 @@ extension _CalendarPanel on _IntegrationState {
         ).where((r) => r['canRead'] == true))
           ExpansionTile(
             key: PageStorageKey('calendar-${c['id']}-${r['id']}'),
+            tilePadding: EdgeInsets.zero,
+            leading: const Icon(Icons.calendar_today_outlined, size: 20),
             title: Text(r['label']),
             subtitle: Text(uiText(context, 'Letture personali')),
             children: [
@@ -489,6 +508,8 @@ class _EventFormState extends State<_EventForm> {
               Text(own['content']),
             for (final f in [true, false])
               ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.schedule_rounded, size: 21),
                 title: Text(
                   f ? uiText(context, 'Inizio') : uiText(context, 'Fine'),
                 ),
@@ -501,10 +522,19 @@ class _EventFormState extends State<_EventForm> {
                 trailing: const Icon(Icons.edit_calendar),
                 onTap: () => instant(f),
               ),
-            Text(uiText(context, 'Ora locale · {0}', [widget.zone])),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Text(
+                uiText(context, 'Ora locale · {0}', [widget.zone]),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
             if (own == null) ...[
               DropdownButtonFormField<String>(
                 initialValue: audience,
+                isExpanded: true,
                 decoration: InputDecoration(
                   labelText: uiText(context, 'Invitati'),
                 ),
@@ -538,6 +568,7 @@ class _EventFormState extends State<_EventForm> {
                     }),
                   ),
             ],
+            const SizedBox(height: 16),
             TextField(
               controller: reason,
               decoration: InputDecoration(

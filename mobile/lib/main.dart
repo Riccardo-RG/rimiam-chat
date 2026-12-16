@@ -14,6 +14,8 @@ import 'diary.dart';
 import 'direct_conversation.dart';
 import 'journey.dart';
 import 'installation_gate.dart';
+import 'incoming_share.dart';
+import 'session_shield.dart';
 import 'personal_chat.dart';
 import 'studio_theme.dart';
 import 'studio_appearance.dart';
@@ -39,6 +41,10 @@ void main() => runApp(
         themeMode: mode,
         theme: studioTheme(Brightness.light, accent: accent),
         darkTheme: studioTheme(Brightness.dark, accent: accent),
+        builder: (_, child) => SessionShield(
+          clearPending: IncomingShareNavigation.discardPending,
+          child: child!,
+        ),
         home: InstallationGate(
           builder: (origin, change) => Entry(
             key: ValueKey(origin),
@@ -80,8 +86,20 @@ class _EntryState extends State<Entry> {
   }
 
   Future<void> checkSession() => run(() async {
-    if (closingSession) await api.logout();
-    if (await api.restoreSession()) await loadHome();
+    final shield = SessionShield.of(context);
+    if (closingSession) {
+      await IncomingShareNavigation.discardPending();
+      await api.logout();
+      if (!mounted) return;
+      shield.detach(api);
+    }
+    if (await api.restoreSession()) {
+      if (!mounted || !await shield.bind(api) || !mounted) return;
+      await loadHome();
+    } else if (!closingSession) {
+      await IncomingShareNavigation.discardPending();
+      if (mounted) shield.detach(api);
+    }
     if (mounted)
       setState(() {
         checkingSession = false;
@@ -139,6 +157,7 @@ class _EntryState extends State<Entry> {
 
   Future<void> signedIn() => run(() async {
     setState(() => checkingSession = true);
+    if (!await SessionShield.of(context).bind(api) || !mounted) return;
     await loadHome();
     if (mounted) setState(() => checkingSession = false);
   });
@@ -184,69 +203,73 @@ class _EntryState extends State<Entry> {
               ),
             },
           );
-      return NativePushNavigation(
-        key: ValueKey((api.origin, api.actorId)),
+      return IncomingShareNavigation(
+        key: ValueKey((api.origin, owner)),
         api: api,
-        onOpen: (target) {
-          final work = target.workId;
-          if (work != null) {
-            unawaited(
-              visit(
-                personalPage(
-                  PersonalSection.emme,
-                  PersonalChatPage(
+        child: NativePushNavigation(
+          key: ValueKey((api.origin, api.actorId)),
+          api: api,
+          onOpen: (target) {
+            final work = target.workId;
+            if (work != null) {
+              unawaited(
+                visit(
+                  personalPage(
+                    PersonalSection.emme,
+                    PersonalChatPage(
+                      api: api,
+                      research: (thread: target.workspaceId, workId: work),
+                    ),
+                  ),
+                ),
+              );
+            } else if (target.reminder != null) {
+              unawaited(
+                visit(AgendaPage(api: api, initialReminder: target.reminder)),
+              );
+            } else {
+              unawaited(
+                visit(
+                  WorkspaceJourney(
                     api: api,
-                    research: (thread: target.workspaceId, workId: work),
+                    workspaceId: target.workspaceId,
+                    workspaceName: 'Spazio',
+                    initialMessageId: target.messageId,
+                  ),
+                ),
+              );
+            }
+          },
+          child: personalPage(
+            PersonalSection.home,
+            ConversationsHome(
+              api: api,
+              logout: signOut,
+              createSpace: createSpace,
+              enterSpace: enterSpace,
+              agenda: HomeAgendaPreview(
+                api: api,
+                open: (action) => visit(
+                  personalPage(
+                    PersonalSection.today,
+                    AgendaPage(api: api, initialAction: action),
                   ),
                 ),
               ),
-            );
-          } else if (target.reminder != null) {
-            unawaited(
-              visit(AgendaPage(api: api, initialReminder: target.reminder)),
-            );
-          } else {
-            unawaited(
-              visit(
-                WorkspaceJourney(
-                  api: api,
-                  workspaceId: target.workspaceId,
-                  workspaceName: 'Spazio',
-                  initialMessageId: target.messageId,
-                ),
+              open: (row, messageId) => visit(
+                row.direct
+                    ? DirectConversation(api: api, id: row.id, name: row.name)
+                    : WorkspaceJourney(
+                        api: api,
+                        workspaceId: row.id,
+                        initialMessageId: messageId,
+                        workspaceName: row.name,
+                      ),
               ),
-            );
-          }
-        },
-        child: personalPage(
-          PersonalSection.home,
-          ConversationsHome(
-            api: api,
-            logout: signOut,
-            createSpace: createSpace,
-            enterSpace: enterSpace,
-            agenda: HomeAgendaPreview(
-              api: api,
-              open: (action) => visit(
-                personalPage(
-                  PersonalSection.today,
-                  AgendaPage(api: api, initialAction: action),
-                ),
+              contacts: () => visit(DirectContacts(api: api)),
+              personal: () => visit(
+                personalPage(PersonalSection.emme, PersonalChatPage(api: api)),
               ),
-            ),
-            open: (row, messageId) => visit(
-              row.direct
-                  ? DirectConversation(api: api, id: row.id, name: row.name)
-                  : WorkspaceJourney(
-                      api: api,
-                      workspaceId: row.id,
-                      initialMessageId: messageId,
-                      workspaceName: row.name,
-                    ),
-            ),
-            contacts: () => visit(DirectContacts(api: api)),
-            personal: () => visit(
-              personalPage(PersonalSection.emme, PersonalChatPage(api: api)),
             ),
           ),
         ),

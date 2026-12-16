@@ -1,4 +1,5 @@
 import 'ui_language.dart';
+import 'studio_theme.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -10,6 +11,80 @@ import 'api.dart';
 import 'chat_journal.dart';
 import 'agenda_commands.dart';
 import 'agenda_editor.dart';
+
+/// Same two actions on the home preview and day view. Keep the labels
+/// readable when the available width or the user's text size changes.
+class AgendaActions extends StatelessWidget {
+  const AgendaActions({super.key, required this.create});
+  final ValueChanged<AgendaAction>? create;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final stacked =
+          bounds.maxWidth < 23 * MediaQuery.textScalerOf(context).scale(14);
+      Widget action(AgendaAction kind, IconData icon, String label) {
+        final glyph = Icon(icon, size: 21);
+        final title = Text(
+          label,
+          textAlign: stacked ? TextAlign.start : TextAlign.center,
+        );
+        return TextButton(
+          style: TextButton.styleFrom(
+            shape: const RoundedRectangleBorder(),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            minimumSize: const Size(48, 48),
+          ),
+          onPressed: create == null ? null : () => create!(kind),
+          child: stacked
+              ? Row(
+                  children: [
+                    glyph,
+                    const SizedBox(width: 10),
+                    Expanded(child: title),
+                  ],
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [glyph, const SizedBox(height: 5), title],
+                ),
+        );
+      }
+
+      final reminder = action(
+        AgendaAction.reminder,
+        Icons.add_alert_outlined,
+        uiText(context, 'Nuovo promemoria'),
+      );
+      final event = action(
+        AgendaAction.appointment,
+        Icons.event_available_outlined,
+        uiText(context, 'Nuovo appuntamento'),
+      );
+      return StudioGroup(
+        child: stacked
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  reminder,
+                  const Divider(height: 1, indent: 12, endIndent: 12),
+                  event,
+                ],
+              )
+            : IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: reminder),
+                    const VerticalDivider(width: 1, indent: 14, endIndent: 14),
+                    Expanded(child: event),
+                  ],
+                ),
+              ),
+      );
+    },
+  );
+}
 
 class HomeAgendaPreview extends StatefulWidget {
   HomeAgendaPreview({
@@ -151,6 +226,20 @@ class _HomeAgendaPreviewState extends State<HomeAgendaPreview>
               ),
             ),
           ),
+          if (_visible && _started)
+            if (MediaQuery.sizeOf(context).width <
+                20 * MediaQuery.textScalerOf(context).scale(14))
+              IconButton(
+                tooltip: uiText(context, 'Calendario'),
+                onPressed: () => _open(null),
+                icon: const Icon(Icons.calendar_month_outlined, size: 21),
+              )
+            else
+              TextButton.icon(
+                onPressed: () => _open(null),
+                icon: const Icon(Icons.calendar_month_outlined, size: 18),
+                label: Text(uiText(context, 'Calendario')),
+              ),
           IconButton(
             tooltip: _visible
                 ? uiText(context, 'Nascondi Oggi')
@@ -161,26 +250,8 @@ class _HomeAgendaPreviewState extends State<HomeAgendaPreview>
         ],
       ),
       if (_visible && _started) ...[
-        Wrap(
-          spacing: 4,
-          children: [
-            TextButton.icon(
-              onPressed: () => _open(null),
-              icon: const Icon(Icons.calendar_month_outlined, size: 18),
-              label: Text(uiText(context, 'Calendario')),
-            ),
-            TextButton.icon(
-              onPressed: () => _open(AgendaAction.reminder),
-              icon: const Icon(Icons.add_alert_outlined, size: 18),
-              label: Text(uiText(context, 'Nuovo promemoria')),
-            ),
-            TextButton.icon(
-              onPressed: () => _open(AgendaAction.appointment),
-              icon: const Icon(Icons.event_available_outlined, size: 18),
-              label: Text(uiText(context, 'Nuovo appuntamento')),
-            ),
-          ],
-        ),
+        AgendaActions(create: _open),
+        const SizedBox(height: 6),
         if (_error != null)
           TextButton(
             onPressed: _refresh,
@@ -190,8 +261,13 @@ class _HomeAgendaPreviewState extends State<HomeAgendaPreview>
           const LinearProgressIndicator()
         else if (_items.isEmpty)
           Padding(
-            padding: EdgeInsets.symmetric(vertical: 6),
-            child: Text(uiText(context, 'Nessun impegno oggi.')),
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+            child: Text(
+              uiText(context, 'Nessun impegno oggi.'),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
           )
         else ...[
           for (final i in _items.take(3))
@@ -202,6 +278,10 @@ class _HomeAgendaPreviewState extends State<HomeAgendaPreview>
                 agendaTime(
                   context,
                   DateTime.parse(i['at'] as String).toLocal(),
+                ),
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               title: Text(

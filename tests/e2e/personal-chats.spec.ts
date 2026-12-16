@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { test, expect } from "@playwright/test";
-import { register } from "./helpers";
+import { openWithSession, register, reloadWithSession } from "./helpers";
 test("opens a fresh personal conversation, resumes the right thread, reopens a searched exchange, and keeps workspace consultation explicit", async ({
   page,
 }) => {
@@ -35,7 +35,7 @@ test("opens a fresh personal conversation, resumes the right thread, reopens a s
   await search.press("Escape");
   await page.getByRole("button", { name: "Torna a tutti gli spazi" }).click();
   const { id: group } = await api.json();
-  await page.goto("/?workspace=" + group);
+  await openWithSession(page, "/?workspace=" + group);
   await expect(
     page.getByRole("heading", { name: "Lancio riservato", exact: true }),
   ).toBeVisible();
@@ -68,7 +68,7 @@ test("opens a fresh personal conversation, resumes the right thread, reopens a s
   await expect(page.getByText("Stai consultando")).toContainText(
     "Lancio riservato",
   );
-  await page.reload();
+  await reloadWithSession(page);
   await expect(page.getByText("Stai consultando")).toContainText(
     "Lancio riservato",
   );
@@ -85,7 +85,7 @@ test("opens a fresh personal conversation, resumes the right thread, reopens a s
     page.getByLabel("Avvisami sul telefono per questa ricerca"),
   ).not.toBeChecked();
   await page.getByRole("button", { name: "Annulla", exact: true }).click();
-  await page.goto("/?workspace=" + second + "&utility=documents");
+  await openWithSession(page, "/?workspace=" + second + "&utility=documents");
   await expect(
     page.getByRole("region", { name: "Documenti personali", exact: true }),
   ).toBeVisible();

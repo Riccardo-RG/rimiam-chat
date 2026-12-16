@@ -92,7 +92,7 @@ Open the generated directory printed by the last command and run `flutter run` w
 1. Register with a password of at least 12 characters. With the default configuration, use [/local-mail](http://127.0.0.1:3000/local-mail) in that same browser session to verify the account. No external email is sent. The viewer is restricted to local development.
 2. Create a Workspace and send a message. A Goal and adherence are explicit acts, separate from membership.
 3. Select **Invita** in the chat header and enter the second person's email. In a separate browser profile, sign in with that verified address. Open the incoming invitation, review the shared-history notice and accept. The personal link also works, including when email delivery was not requested.
-4. Try `/guida` in the local Web composer to explore the available commands. With a real model configured, use **Chiedi a Emme** to request a reply. Inspect the sources and proposed result before adopting anything.
+4. Try `/guida` in the local Web composer to explore the available commands. With a real model configured, choose **Coinvolgi Emme** from the menu next to **Invia** and send to request a reply. Inspect the sources and proposed result before adopting anything.
 
 Password recovery and verification resend use the same local-mail mechanism. Real external delivery requires a configured mail provider.
 

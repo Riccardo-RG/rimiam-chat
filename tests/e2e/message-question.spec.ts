@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  composerDelivery,
   fillWorkspaceName,
   joinTestWorkspace,
   openMessageComposer,
@@ -9,6 +10,7 @@ import {
 test("asking Emme uses the main composer, preserves the selected original and sends only after the author submits", async ({
   page,
   browser,
+  browserName,
 }) => {
   test.setTimeout(120000);
   const guest = await browser.newPage();
@@ -53,16 +55,38 @@ test("asking Emme uses the main composer, preserves the selected original and se
     );
     await mentionsEditor.press("Enter");
     expect((await mentionSent).ok()).toBe(true);
-    await row.locator(".message-details > summary").click();
-    await row
-      .getByRole("button", { name: /Chiedi a Emme di rispondere/ })
-      .click();
+    const trigger = row.locator(".message-details > summary");
+    const actions = row.locator(".message-details [popover]");
+    await trigger.click();
+    await expect(actions).toBeInViewport({ ratio: 1 });
+    const buttons = actions.getByRole("button");
+    await expect(buttons.nth(0)).toHaveAccessibleName("Rispondi");
+    await expect(buttons.nth(1)).toHaveAccessibleName("Coinvolgi Emme");
+    await expect(buttons.nth(1).locator(".emme-message-mark")).toBeVisible();
+    await expect(buttons.nth(2)).toHaveAccessibleName("Salva nel Diario");
+    await expect(actions.getByText("Elimina per tutti")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(actions).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await trigger.press("Enter");
+    await expect(buttons.nth(0)).toBeFocused();
+    await page.keyboard.press(
+      browserName === "webkit" && process.platform === "darwin"
+        ? "Alt+Tab"
+        : "Tab",
+    );
+    await expect(buttons.nth(1)).toBeFocused();
+    await mentionsEditor.click();
+    await expect(actions).toBeHidden();
+    await trigger.click();
+    await row.getByRole("button", { name: "Coinvolgi Emme" }).click();
+    await expect(actions).toBeHidden();
     const editor = page.getByRole("textbox", {
       name: "Messaggio",
       exact: true,
     });
     await expect(editor).toBeFocused();
-    await expect(page.getByText(/Chiedi a Emme · Giulia/)).toBeVisible();
+    await expect(page.getByText(/Coinvolgi Emme · Giulia/)).toBeVisible();
     await expect(
       page
         .locator(".message-body")
@@ -70,6 +94,11 @@ test("asking Emme uses the main composer, preserves the selected original and se
     ).toHaveCount(0);
     await send("Intanto condivido un’altra domanda.");
     await editor.fill("Confronti le due alternative?");
+    const { submit, toggle, option } = composerDelivery(page);
+    await expect(submit).toHaveAccessibleName("Coinvolgi Emme");
+    await toggle.click();
+    await expect(option("Invia")).toBeDisabled();
+    await page.keyboard.press("Escape");
     await page
       .getByRole("button", { name: "I tuoi spazi", exact: true })
       .click();
@@ -82,7 +111,7 @@ test("asking Emme uses the main composer, preserves the selected original and se
     ).toBeVisible();
     await openMessageComposer(page);
     await expect(editor).toHaveValue("Confronti le due alternative?");
-    await expect(page.getByText(/Chiedi a Emme · Giulia/)).toBeVisible();
+    await expect(page.getByText(/Coinvolgi Emme · Giulia/)).toBeVisible();
     const wait = page.waitForResponse(
       (res) =>
         new URL(res.url()).pathname === path &&

@@ -15,7 +15,7 @@ enum GuideStop {
   ),
   chat(
     'La chat del tuo spazio',
-    'Qui la conversazione è visibile ai partecipanti. Per parlare in privato con l’assistente, apri «Tu ed Emme» dalla Home.',
+    'Apri il menu accanto a «Invia» e scegli «Coinvolgi Emme». Quando invii, domanda e risposta restano nella chat.',
   ),
   commands(
     'I comandi della chat',

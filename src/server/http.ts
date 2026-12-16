@@ -44,6 +44,18 @@ export async function body(request: Request, limit = 24000) {
       }
       chunks.push(next.value);
     }
+  } catch (error) {
+    // A disconnected upload did not produce a complete command. Only classify
+    // the incoming read here: a later database/network failure may follow a commit.
+    if (
+      request.signal.aborted &&
+      (error === request.signal.reason ||
+        (error instanceof Error &&
+          (error.name === "AbortError" ||
+            ("code" in error && error.code === "ECONNRESET"))))
+    )
+      throw new DomainError("INVALID_REQUEST", 400);
+    throw error;
   } finally {
     reader.releaseLock();
   }

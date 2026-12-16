@@ -23,6 +23,9 @@ class RimiamApi {
     ..connectionTimeout = const Duration(seconds: 15);
   String actorId = '';
   String? _token;
+  bool _biometricLock = false;
+  bool _writingSession = false;
+  bool get biometricLock => _biometricLock;
   String get _sessionKey =>
       'rimiam.session.v1.${base64Url.encode(utf8.encode(origin.origin))}';
   static const _sessionPath = '/api/v1/native/session';
@@ -205,6 +208,7 @@ class RimiamApi {
     if (token.isEmpty || actor.isEmpty)
       throw const FormatException('Sessione non valida.');
     _token = token;
+    _biometricLock = false;
     try {
       await _storeSession(token, closing: false);
     } catch (_) {
@@ -222,21 +226,42 @@ class RimiamApi {
     actorId = actor;
   }
 
-  Future<void> _storeSession(String token, {required bool closing}) =>
-      deviceSecureStorage.write(
-        key: _sessionKey,
-        value: jsonEncode({
-          'token': token,
-          'closing': closing,
-          'origin': origin.origin,
-        }),
-      );
+  // Keep the flag with the credential: one Keychain/Keystore record per
+  // installation. Neither the flag nor a biometric result is sent to the API.
+  Future<void> _storeSession(
+    String token, {
+    required bool closing,
+    bool lock = false,
+  }) => deviceSecureStorage.write(
+    key: _sessionKey,
+    value: jsonEncode({
+      'token': token,
+      'closing': closing,
+      if (lock) 'biometricLock': true,
+      'origin': origin.origin,
+    }),
+  );
+
+  Future<void> setBiometricLock(bool enabled) async {
+    final token = _token;
+    if (token == null || actorId.isEmpty || _writingSession) {
+      throw StateError('Sessione non disponibile');
+    }
+    _writingSession = true;
+    try {
+      await _storeSession(token, closing: false, lock: enabled);
+      _biometricLock = enabled;
+    } finally {
+      _writingSession = false;
+    }
+  }
 
   // A valid token can outlive access. Re-read the current identity from the
   // server before letting any workspace open a locally stored draft.
   Future<bool> restoreSession() async {
     final stored = await deviceSecureStorage.read(key: _sessionKey);
     _token = null;
+    _biometricLock = false;
     actorId = '';
     if (stored == null) return false;
     final record = jsonDecode(stored);
@@ -248,6 +273,9 @@ class RimiamApi {
       throw const FormatException('Sessione salvata non leggibile.');
     }
     _token = record['token'] as String;
+    // Older sessions have no flag. If a flag exists but is unreadable, lock.
+    _biometricLock =
+        record.containsKey('biometricLock') && record['biometricLock'] != false;
     if (record['closing'] == true) {
       await _finishLogout();
       return false;
@@ -260,15 +288,24 @@ class RimiamApi {
       if (error.status != 401 && error.code != 'ACCOUNT_INELIGIBLE') rethrow;
       await deviceSecureStorage.delete(key: _sessionKey);
       _token = null;
+      _biometricLock = false;
       return false;
     }
   }
 
   Future<void> logout() async {
+    if (_writingSession) throw StateError('Salvataggio in corso');
     final token = _token;
     if (token == null) return;
-    await _storeSession(token, closing: true);
-    await _finishLogout();
+    // A biometric result arriving during logout cannot overwrite the
+    // revocation marker and resurrect the session on the next launch.
+    _writingSession = true;
+    try {
+      await _storeSession(token, closing: true);
+      await _finishLogout();
+    } finally {
+      _writingSession = false;
+    }
   }
 
   Future<void> _finishLogout() async {
@@ -282,6 +319,7 @@ class RimiamApi {
     }
     await deviceSecureStorage.delete(key: _sessionKey);
     _token = null;
+    _biometricLock = false;
   }
 
   void close() => _http.close(force: true);

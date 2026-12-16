@@ -12,6 +12,7 @@ import 'attachment_preview.dart';
 import 'legacy_mobile_data.dart';
 import 'legacy_recovery.dart';
 import 'chat_journal.dart';
+import 'chat_reply.dart';
 import 'direct_recap.dart';
 import 'direct_view.dart';
 import 'journey.dart';
@@ -36,7 +37,6 @@ class DirectConversation extends StatefulWidget {
 
 class _DirectConversationState extends State<DirectConversation>
     with WidgetsBindingObserver {
-  static final _journals = Expando<Map<String, ChatJournal>>();
   final _editor = TextEditingController(), _focus = FocusNode();
   final _scroll = ScrollController(keepScrollOffset: false);
   final _viewport = GlobalKey(), _center = GlobalKey();
@@ -156,16 +156,12 @@ class _DirectConversationState extends State<DirectConversation>
         }
       });
       if (_journal == null) {
-        final cache = _journals[widget.api] ??= {};
-        _journal = cache.putIfAbsent(
-          '$_actor/${widget.id}',
-          () => ChatJournal(
-            vault: widget.vault,
-            origin: widget.api.origin,
-            actor: _actor,
-            workspace: widget.id,
-            direct: true,
-          ),
+        _journal = ChatJournal.forSession(
+          widget.api,
+          actor: _actor,
+          workspace: widget.id,
+          vault: widget.vault,
+          direct: true,
         );
         _journal!.addListener(_journalChanged);
       }
@@ -320,9 +316,21 @@ class _DirectConversationState extends State<DirectConversation>
       message != null &&
       (message['deleted'] == true || _removed.contains(message['id']));
 
-  void _reply(String id) {
-    if (!_current || _journal?.ready != true || _deleted(_byId[id])) return;
-    _journal!.quote(id);
+  bool _canReply(String id) =>
+      _sameSession &&
+      _journal?.ready == true &&
+      _journal?.pending == null &&
+      _journal?.sending == false &&
+      _byId.containsKey(id) &&
+      !_deleted(_byId[id]);
+
+  void _reply(String id, {bool swipe = false}) {
+    if (!_current || !_canReply(id)) return;
+    if (swipe) {
+      if (!_journal!.quoteFromSwipe(id)) return;
+    } else {
+      _journal!.quote(id);
+    }
     _focus.requestFocus();
   }
 
@@ -380,98 +388,100 @@ class _DirectConversationState extends State<DirectConversation>
       key: ValueKey(id),
       builder: (rowContext) {
         _built[id] = rowContext;
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      m['name'] as String,
-                      style: Theme.of(rowContext).textTheme.labelLarge
-                          ?.copyWith(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  Text(
-                    MaterialLocalizations.of(rowContext).formatTimeOfDay(
-                      TimeOfDay.fromDateTime(
-                        DateTime.parse(m['sentAt'] as String).toLocal(),
+        final VoidCallback? reply = _canReply(id) ? () => _reply(id) : null;
+        return SwipeToReply(
+          key: ValueKey('reply-$id'),
+          reply: reply != null && !_journal!.hasReplyTarget
+              ? () => _reply(id, swipe: true)
+              : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        m['name'] as String,
+                        style: Theme.of(rowContext).textTheme.labelLarge
+                            ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                     ),
-                    style: Theme.of(rowContext).textTheme.labelSmall,
-                  ),
-                  if (!_deleted(m) && m['authorId'] == _actor)
-                    PopupMenuButton<String>(
-                      key: ValueKey('message-actions-$id'),
-                      tooltip: uiText(
-                        rowContext,
-                        'Azioni sul messaggio di {0}',
-                        [m['name']],
-                      ),
-                      icon: const Icon(Icons.more_horiz, size: 20),
-                      onSelected: (action) {
-                        if (action == 'reply') _reply(id);
-                        if (action == 'delete') _delete(id);
-                      },
-                      itemBuilder: (_) => [
-                        PopupMenuItem(
-                          value: 'reply',
-                          enabled: _journal?.ready == true,
-                          child: Text(uiText(rowContext, 'Rispondi')),
+                    Text(
+                      MaterialLocalizations.of(rowContext).formatTimeOfDay(
+                        TimeOfDay.fromDateTime(
+                          DateTime.parse(m['sentAt'] as String).toLocal(),
                         ),
-                        PopupMenuItem(
-                          value: 'delete',
-                          enabled: !_deleting.contains(id),
-                          child: Text(
-                            uiText(rowContext, 'Elimina per tutti'),
-                            style: TextStyle(
-                              color: Theme.of(rowContext).colorScheme.error,
+                      ),
+                      style: Theme.of(rowContext).textTheme.labelSmall,
+                    ),
+                    if (!_deleted(m) && m['authorId'] == _actor)
+                      PopupMenuButton<String>(
+                        key: ValueKey('message-actions-$id'),
+                        tooltip: uiText(
+                          rowContext,
+                          'Azioni sul messaggio di {0}',
+                          [m['name']],
+                        ),
+                        icon: const Icon(Icons.more_horiz, size: 20),
+                        onSelected: (action) {
+                          if (action == 'reply') _reply(id);
+                          if (action == 'delete') _delete(id);
+                        },
+                        itemBuilder: (_) => [
+                          PopupMenuItem(
+                            value: 'reply',
+                            enabled: reply != null,
+                            child: Text(uiText(rowContext, 'Rispondi')),
+                          ),
+                          PopupMenuItem(
+                            value: 'delete',
+                            enabled: !_deleting.contains(id),
+                            child: Text(
+                              uiText(rowContext, 'Elimina per tutti'),
+                              style: TextStyle(
+                                color: Theme.of(rowContext).colorScheme.error,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      )
+                    else if (!_deleted(m))
+                      IconButton(
+                        tooltip: uiText(rowContext, 'Rispondi a {0}', [
+                          m['name'],
+                        ]),
+                        icon: const Icon(Icons.reply, size: 18),
+                        onPressed: reply,
+                      ),
+                  ],
+                ),
+                if (_deleted(m))
+                  const DeletedMessage()
+                else ...[
+                  if (original != null)
+                    ChatQuote(
+                      onOpen: () => _jump(original['id'] as String),
+                      label:
+                          '${original['name']} · ${m['quoteDeleted'] == true || _deleted(original) ? uiText(context, 'Messaggio eliminato') : original['text']}',
                     )
-                  else if (!_deleted(m))
-                    IconButton(
-                      tooltip: uiText(rowContext, 'Rispondi a {0}', [
-                        m['name'],
-                      ]),
-                      icon: const Icon(Icons.reply, size: 18),
-                      onPressed: _journal?.ready != true
-                          ? null
-                          : () => _reply(id),
+                  else if (m['quoteDeleted'] == true)
+                    const DeletedMessage(),
+                  if ((m['text'] as String).isNotEmpty)
+                    Text(m['text'] as String),
+                  for (final f in m['files'] as List)
+                    ReceivedAttachment(
+                      api: widget.api,
+                      path:
+                          '${directPath(widget.id)}/files/${Uri.encodeComponent(f['id'] as String)}',
+                      filename: f['filename'] as String,
+                      mediaType: f['type'] as String?,
+                      onMessage: () => _jump(id),
                     ),
                 ],
-              ),
-              if (_deleted(m))
-                const DeletedMessage()
-              else ...[
-                if (original != null)
-                  TextButton.icon(
-                    onPressed: () => _jump(original['id'] as String),
-                    icon: const Icon(Icons.format_quote, size: 16),
-                    label: Text(
-                      '${original['name']} · ${m['quoteDeleted'] == true || _deleted(original) ? uiText(context, 'Messaggio eliminato') : original['text']}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  )
-                else if (m['quoteDeleted'] == true)
-                  const DeletedMessage(),
-                if ((m['text'] as String).isNotEmpty) Text(m['text'] as String),
-                for (final f in m['files'] as List)
-                  ReceivedAttachment(
-                    api: widget.api,
-                    path:
-                        '${directPath(widget.id)}/files/${Uri.encodeComponent(f['id'] as String)}',
-                    filename: f['filename'] as String,
-                    mediaType: f['type'] as String?,
-                    onMessage: () => _jump(id),
-                  ),
               ],
-            ],
+            ),
           ),
         );
       },
@@ -662,14 +672,11 @@ class _DirectConversationState extends State<DirectConversation>
                     if (quote != null)
                       Row(
                         children: [
-                          const Icon(Icons.format_quote, size: 18),
                           Expanded(
-                            child: Text(
-                              _deleted(quote)
+                            child: ChatQuote(
+                              label: _deleted(quote)
                                   ? uiText(context, 'Messaggio eliminato')
                                   : '${quote['name']} · ${quote['text']}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           IconButton(

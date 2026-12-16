@@ -225,10 +225,40 @@ class _NativePushSettingsState extends State<NativePushSettings>
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (status != null) Text(uiText(context, status)),
-            const SizedBox(height: 12),
+            if (status != null)
+              StudioGroup(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 22,
+                ),
+                child: Column(
+                  children: [
+                    Icon(
+                      _matches
+                          ? Icons.notifications_active_outlined
+                          : available
+                          ? Icons.notifications_none_rounded
+                          : Icons.notifications_paused_outlined,
+                      size: 32,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(height: 12),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        uiText(context, status),
+                        style: Theme.of(context).textTheme.bodyLarge
+                            ?.copyWith(height: 1.4),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 18),
             if (available && !_checkingToken && !_matches)
               FilledButton(
+                style: studioPrimaryAction,
                 onPressed: _mutating ? null : () => _change(true),
                 child: Text(
                   uiText(
@@ -241,6 +271,8 @@ class _NativePushSettingsState extends State<NativePushSettings>
                   ),
                 ),
               ),
+            if (optedIn && available && !_checkingToken && !_matches)
+              const SizedBox(height: 8),
             if (optedIn)
               OutlinedButton(
                 onPressed: _mutating ? null : () => _change(false),
@@ -254,7 +286,8 @@ class _NativePushSettingsState extends State<NativePushSettings>
                 ),
               ),
             if (available)
-              TextButton(
+              TextButton.icon(
+                icon: const Icon(Icons.settings_outlined, size: 19),
                 onPressed: () async {
                   try {
                     await _registration.device.settings();
@@ -265,7 +298,7 @@ class _NativePushSettingsState extends State<NativePushSettings>
                       );
                   }
                 },
-                child: Text(
+                label: Text(
                   uiText(context, 'Apri impostazioni del dispositivo'),
                 ),
               ),

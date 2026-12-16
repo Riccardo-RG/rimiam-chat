@@ -116,7 +116,7 @@ export function LanguageControl() {
         onChange={(e) => setLocale(languagePreference(e.currentTarget.value))}
       >
         <option value="system">
-          {locale === "en" ? "Device language" : "Lingua del dispositivo"}
+          {locale === "en" ? "Match device" : "Come il dispositivo"}
         </option>
         <option value="it" lang="it">
           Italiano

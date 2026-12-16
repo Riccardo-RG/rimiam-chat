@@ -77,7 +77,7 @@ test("an explicit message request reports a usage limit on its own row and retri
   });
   await subject.locator(".message-details > summary").click();
   await subject
-    .getByRole("button", { name: /Chiedi a Emme di rispondere/ })
+    .getByRole("button", { name: "Coinvolgi Emme", exact: true })
     .click();
   const editor = page.getByRole("textbox", { name: "Messaggio", exact: true });
   await expect(editor).toBeFocused();

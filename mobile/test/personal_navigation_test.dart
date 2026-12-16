@@ -4,11 +4,32 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../lib/api.dart';
+import '../lib/chat_journal.dart';
 import '../lib/personal_navigation.dart';
 
+class _Pins implements DraftVault {
+  final values = <String, String>{};
+  bool locked = false;
+  @override
+  Future<String?> read(String key) async {
+    if (locked) throw StateError('Locked');
+    return values[key];
+  }
+
+  @override
+  Future<void> replace(String key, String? value) async {
+    if (value == null) {
+      values.remove(key);
+    } else {
+      values[key] = value;
+    }
+  }
+}
+
 class _Api extends RimiamApi {
-  _Api() : super(Uri.parse('http://127.0.0.1:3102')) {
-    actorId = 'owner';
+  _Api({String actor = 'owner', int port = 3102})
+    : super(Uri.parse('http://127.0.0.1:$port')) {
+    actorId = actor;
   }
   Completer<Map<String, dynamic>>? deferred;
   int reads = 0;
@@ -42,7 +63,8 @@ class _Routes extends NavigatorObserver {
   }
 }
 
-Widget entry(_Api api, _Routes routes, {bool edit = false}) {
+Widget entry(_Api api, _Routes routes, {bool edit = false, DraftVault? vault}) {
+  final actor = api.actorId;
   Widget section(PersonalSection s) => PopScope(
     canPop: !(edit && s == PersonalSection.today),
     child: Scaffold(
@@ -54,10 +76,11 @@ Widget entry(_Api api, _Routes routes, {bool edit = false}) {
     navigatorObservers: [routes],
     home: PersonalNavigation(
       api: api,
+      vault: vault ?? const DeviceDraftVault(),
       initial: PersonalSection.home,
       child: section(PersonalSection.home),
       buildSection: section,
-      sessionIsCurrent: () => api.actorId == 'owner',
+      sessionIsCurrent: () => api.actorId == actor,
       openSpace: (_, _) async {},
     ),
   );
@@ -82,6 +105,74 @@ void main() {
     addTearDown(t.view.resetDevicePixelRatio);
     addTearDown(t.view.resetPhysicalSize);
   }
+
+  testWidgets(
+    'a pinned space stays local to the account and server and never restores a lost membership',
+    (t) async {
+      screen(t, const Size(1024, 768));
+      final vault = _Pins();
+      final pin = find.byTooltip('Fissa spazio');
+      final unpin = find.byTooltip('Rimuovi dai fissati');
+      final recent = find.text('Spazio recente');
+      final old = find.text('Spazio riservato');
+      Future<void> visit({
+        String owner = 'owner',
+        int port = 3102,
+        bool revoked = false,
+      }) async {
+        await t.pumpWidget(const SizedBox());
+        final api = _Api(actor: owner, port: port);
+        addTearDown(api.close);
+        api.deferred = Completer()
+          ..complete({
+            'workspaces': [
+              {
+                'id': 'recent',
+                'name': 'Spazio recente',
+                'lastActivityAt': '2026-11-27T09:00:00Z',
+              },
+              if (!revoked)
+                {
+                  'id': 'old',
+                  'name': 'Spazio riservato',
+                  'lastActivityAt': '2026-11-25T09:00:00Z',
+                },
+            ],
+          });
+        await t.pumpWidget(entry(api, _Routes(), vault: vault));
+        await t.pumpAndSettle();
+      }
+
+      await visit();
+      expect(t.getTopLeft(old).dy, greaterThan(t.getTopLeft(recent).dy));
+      await t.tap(pin.last);
+      await t.pumpAndSettle();
+      expect(t.getTopLeft(old).dy, lessThan(t.getTopLeft(recent).dy));
+      expect(vault.values.values.single, '["old"]');
+      await visit(owner: 'other');
+      expect(unpin, findsNothing);
+      await visit(port: 3103);
+      expect(unpin, findsNothing);
+      await visit(revoked: true);
+      expect(old, findsNothing);
+      expect(unpin, findsNothing);
+      await visit();
+      expect(t.getTopLeft(old).dy, lessThan(t.getTopLeft(recent).dy));
+      vault.locked = true;
+      await t.tap(unpin);
+      await t.pumpAndSettle();
+      expect(
+        find.text('Impossibile salvare la preferenza su questo dispositivo.'),
+        findsOneWidget,
+      );
+      expect(vault.values.values.single, '["old"]');
+      vault.locked = false;
+      await t.tap(unpin);
+      await t.pumpAndSettle();
+      expect(vault.values, isEmpty);
+      expect(t.getTopLeft(old).dy, greaterThan(t.getTopLeft(recent).dy));
+    },
+  );
 
   testWidgets(
     'phone menu keeps one personal route and returns to Home after switching between chat and today',

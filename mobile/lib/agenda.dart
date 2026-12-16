@@ -1,4 +1,5 @@
 import 'ui_language.dart';
+import 'studio_theme.dart';
 import 'personal_navigation.dart';
 
 import 'dart:async';
@@ -8,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'chat_journal.dart';
 import 'agenda_commands.dart';
+import 'agenda_preview.dart' show AgendaActions;
 import 'agenda_editor.dart';
 export 'agenda_commands.dart' show AgendaAction;
 export 'agenda_preview.dart' show HomeAgendaPreview;
@@ -435,17 +437,29 @@ class _AgendaPageState extends State<AgendaPage> with WidgetsBindingObserver {
     return ExpansionTile(
       initiallyExpanded: expanded,
       key: ValueKey((w, i['id'], i['at'], i['version'])),
-      leading: Icon(reminder ? Icons.notifications_none : Icons.event_outlined),
+      tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+      leading: CircleAvatar(
+        radius: 18,
+        backgroundColor: Theme.of(context).colorScheme.surfaceContainer,
+        foregroundColor: Theme.of(context).colorScheme.primary,
+        child: Icon(
+          reminder ? Icons.notifications_none : Icons.event_outlined,
+          size: 20,
+        ),
+      ),
       title: Text(i['title'] as String),
       subtitle: Text(
         [
-          agendaTime(context, at),
           if (!reminder && i['until'] != null)
-            '– ${agendaTime(context, DateTime.parse(i['until'] as String).toLocal())}',
-          personal ? 'Solo io' : i['workspaceName'] as String,
-          if (i['recurring'] == true) 'Ricorrente',
-          if (i['rsvp'] == 'pending') 'Da confermare',
+            '${agendaTime(context, at)}–${agendaTime(context, DateTime.parse(i['until'] as String).toLocal())}'
+          else
+            agendaTime(context, at),
+          personal ? uiText(context, 'Solo io') : i['workspaceName'] as String,
+          if (i['recurring'] == true) uiText(context, 'Ricorrente'),
+          if (i['rsvp'] == 'pending') uiText(context, 'Da confermare'),
         ].join(' · '),
+        style: Theme.of(context).textTheme.bodyMedium
+            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
       children: [
         Wrap(
@@ -560,6 +574,11 @@ class _AgendaPageState extends State<AgendaPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final view = _view, form = _form, pending = _commands.pending;
     final reminder = widget.initialReminder;
+    final compactEditor =
+        form != null &&
+        MediaQuery.sizeOf(context).width <
+            24 * MediaQuery.textScalerOf(context).scale(14);
+    final closeEditor = _saving ? null : () => setState(() => _form = null);
     final items = view == null
         ? <AgendaJson>[]
         : agendaRows(view['items'])
@@ -591,14 +610,9 @@ class _AgendaPageState extends State<AgendaPage> with WidgetsBindingObserver {
       },
       child: Scaffold(
         appBar: AppBar(
+          titleSpacing: compactEditor ? 6 : null,
           title: PersonalNavTitle(
-            form != null
-                ? (form.item != null
-                      ? uiText(context, 'Modifica')
-                      : form.kind == AgendaAction.reminder
-                      ? uiText(context, 'Nuovo promemoria')
-                      : uiText(context, 'Nuovo appuntamento'))
-                : uiText(context, reminder == null ? 'Oggi' : 'Promemoria'),
+            uiText(context, reminder == null ? 'Oggi' : 'Promemoria'),
           ),
           actions: [
             if (form != null && pending == null)
@@ -621,9 +635,11 @@ class _AgendaPageState extends State<AgendaPage> with WidgetsBindingObserver {
                         }
                       },
               ),
-            if (form != null)
+            if (compactEditor)
+              StudioPanelClose(onPressed: closeEditor)
+            else if (form != null)
               TextButton(
-                onPressed: _saving ? null : () => setState(() => _form = null),
+                onPressed: closeEditor,
                 child: Text(uiText(context, 'Chiudi')),
               )
             else if (_loaded)
@@ -706,29 +722,12 @@ class _AgendaPageState extends State<AgendaPage> with WidgetsBindingObserver {
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
+                      horizontal: 16,
                       vertical: 8,
                     ),
                     children: [
-                      Wrap(
-                        spacing: 6,
-                        children: [
-                          TextButton.icon(
-                            onPressed: _editable
-                                ? () => _new(AgendaAction.reminder)
-                                : null,
-                            icon: const Icon(Icons.add_alert_outlined),
-                            label: Text(uiText(context, 'Nuovo promemoria')),
-                          ),
-                          TextButton.icon(
-                            onPressed: _editable
-                                ? () => _new(AgendaAction.appointment)
-                                : null,
-                            icon: const Icon(Icons.event_available_outlined),
-                            label: Text(uiText(context, 'Nuovo appuntamento')),
-                          ),
-                        ],
-                      ),
+                      AgendaActions(create: _editable ? _new : null),
+                      const SizedBox(height: 8),
                       if (_commands.draft != null &&
                           _visibleDraft(_commands.draft!))
                         TextButton.icon(
@@ -754,7 +753,12 @@ class _AgendaPageState extends State<AgendaPage> with WidgetsBindingObserver {
                           Expanded(
                             child: TextButton(
                               onPressed: _pickDay,
-                              child: Text(_dayTitle(_day)),
+                              child: Text(
+                                _dayTitle(_day),
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(fontWeight: FontWeight.w700),
+                              ),
                             ),
                           ),
                           IconButton(
@@ -771,7 +775,14 @@ class _AgendaPageState extends State<AgendaPage> with WidgetsBindingObserver {
                             ),
                         ],
                       ),
+                      const Divider(height: 1),
                       DropdownButton<String>(
+                        icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                        underline: const SizedBox.shrink(),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                         value: _calendar ?? _filter,
                         isExpanded: true,
                         items: [
@@ -819,23 +830,21 @@ class _AgendaPageState extends State<AgendaPage> with WidgetsBindingObserver {
                         const LinearProgressIndicator()
                       else if (_calendar == null) ...[
                         if (items.isEmpty)
-                          ListTile(
-                            title: Text(
-                              uiText(
-                                context,
-                                'Nessun impegno per questa giornata.',
-                              ),
+                          StudioEmpty(
+                            icon: Icons.event_available_outlined,
+                            label: uiText(
+                              context,
+                              'Nessun impegno per questa giornata.',
                             ),
                           ),
                         for (final i in items) _item(i),
                       ] else ...[
                         if (_calendarEvents.isEmpty)
-                          ListTile(
-                            title: Text(
-                              uiText(
-                                context,
-                                'Nessun appuntamento nel calendario dello spazio.',
-                              ),
+                          StudioEmpty(
+                            icon: Icons.event_available_outlined,
+                            label: uiText(
+                              context,
+                              'Nessun appuntamento nel calendario dello spazio.',
                             ),
                           ),
                         for (final e in _calendarEvents)
@@ -867,8 +876,9 @@ class _AgendaPageState extends State<AgendaPage> with WidgetsBindingObserver {
                           for (final p in previous) _old(p),
                       ],
                       if (offers.isNotEmpty) ...[
-                        ListTile(
-                          title: Text(uiText(context, 'In attesa di te')),
+                        StudioSectionTitle(
+                          uiText(context, 'In attesa di te'),
+                          icon: Icons.inbox_outlined,
                         ),
                         for (final offer in offers)
                           ExpansionTile(

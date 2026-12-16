@@ -8,6 +8,7 @@ import Image from "next/image";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { auth } from "./auth-client";
 import { api, errorText } from "./api";
+import { observeVisibleReads } from "./visible-reads";
 import type { DirectView, DirectInput } from "../contracts/direct-chat";
 import { WorkspaceCreation } from "./workspace-create";
 import { WorkspaceIcon } from "./workspace-icon";
@@ -120,46 +121,43 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
     active = useRef(false);
   const queue = useMessageAttachments(storageKey),
     files = queue.items;
-  const read = useCallback(async () => {
-    const num = ++attempt.current;
-    try {
-      const next = await api<DirectView>(apiPath);
-      if (live.current && num === attempt.current && next.me === actor) {
-        setView(next);
-        setError("");
-      }
-    } catch (e) {
-      if (live.current && num === attempt.current) {
-        setError(errorText(e));
+  const read = useCallback(
+    async (signal?: AbortSignal) => {
+      const num = ++attempt.current;
+      try {
+        const next = await api<DirectView>(apiPath, undefined, signal);
         if (
-          e instanceof Error &&
-          [
-            "DIRECT_CHAT_NOT_FOUND",
-            "ACCOUNT_INELIGIBLE",
-            "AUTHENTICATION_REQUIRED",
-          ].includes(e.message)
-        )
-          setView(null);
+          !signal?.aborted &&
+          live.current &&
+          num === attempt.current &&
+          next.me === actor
+        ) {
+          setView(next);
+          setError("");
+        }
+      } catch (e) {
+        if (!signal?.aborted && live.current && num === attempt.current) {
+          setError(errorText(e));
+          if (
+            e instanceof Error &&
+            [
+              "DIRECT_CHAT_NOT_FOUND",
+              "ACCOUNT_INELIGIBLE",
+              "AUTHENTICATION_REQUIRED",
+            ].includes(e.message)
+          )
+            setView(null);
+        }
       }
-    }
-  }, [actor, apiPath]);
+    },
+    [actor, apiPath],
+  );
   useEffect(() => {
     live.current = true;
-    const start = window.setTimeout(() => void read(), 0);
-    const sync = () => {
-      if (!document.hidden) void read();
-    };
-    const interval = setInterval(sync, 4000);
-    window.addEventListener("focus", sync);
-    window.addEventListener("online", sync);
-    document.addEventListener("visibilitychange", sync);
+    const detach = observeVisibleReads(read, 4000);
     return () => {
       live.current = false;
-      clearTimeout(start);
-      clearInterval(interval);
-      document.removeEventListener("visibilitychange", sync);
-      window.removeEventListener("focus", sync);
-      window.removeEventListener("online", sync);
+      detach();
     };
   }, [read]);
   function saveDraft(value: string, q: string | null) {

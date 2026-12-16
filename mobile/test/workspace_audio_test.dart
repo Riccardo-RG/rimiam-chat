@@ -150,6 +150,24 @@ class _Api extends RimiamApi {
   }
 }
 
+class _Preview extends ManualAudioPlayer {
+  Uint8List? bytes;
+  bool active = false;
+  final ended = Completer<void>();
+  @override
+  Future<void> play(Uint8List value) {
+    bytes = value;
+    active = true;
+    return ended.future;
+  }
+
+  @override
+  Future<void> stop() async {
+    if (active && !ended.isCompleted) ended.complete();
+    active = false;
+  }
+}
+
 class _Capture implements VoiceCapture {
   int starts = 0;
   bool recording = false;
@@ -393,6 +411,7 @@ void main() {
       final capture = _Capture(
         XFile.fromData(bytes, name: 'Vocale.m4a', path: 'Vocale.m4a'),
       );
+      final preview = _Preview();
       final stage = AttachmentStaging(scope: 'a/w', root: () async => dir);
       Widget page() => MaterialApp(
         home: WorkspaceVoicePage(
@@ -401,6 +420,7 @@ void main() {
           vault: vault,
           staging: stage,
           capture: capture,
+          player: preview,
         ),
       );
       await t.pumpWidget(page());
@@ -433,6 +453,16 @@ void main() {
       await t.tap(find.text('Registra'));
       await t.pumpAndSettle();
       expect(capture.starts, 1);
+      await t.tap(find.text('Annulla registrazione'));
+      await t.pumpAndSettle();
+      expect(capture.recording, isFalse);
+      expect(vault.values, isEmpty);
+      expect(api.commands, isEmpty);
+      await t.tap(find.byType(Switch));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Registra'));
+      await t.pumpAndSettle();
+      expect(capture.starts, 2);
       await pressAndWait('Termina registrazione', 'Invia vocale');
       await t.pumpAndSettle();
       expect(find.text('Invia vocale'), findsOneWidget);
@@ -441,6 +471,25 @@ void main() {
       await t.pumpWidget(const SizedBox());
       await t.pumpWidget(page());
       await t.pumpAndSettle();
+      expect(button('Invia vocale').onPressed, isNull);
+      final play = t.widget<IconButton>(
+        find.ancestor(
+          of: find.byTooltip('Ascolta la bozza'),
+          matching: find.byType(IconButton),
+        ),
+      );
+      await t.runAsync(() async {
+        play.onPressed!();
+        for (var i = 0; i < 100 && !preview.active; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 12));
+        }
+      });
+      await t.pumpAndSettle();
+      expect(preview.bytes, bytes);
+      expect(api.commands, isEmpty);
+      await t.tap(find.byTooltip('Ferma ascolto'));
+      await t.pumpAndSettle();
+      expect(preview.active, isFalse);
       expect(button('Invia vocale').onPressed, isNull);
       await t.tap(find.byType(Switch));
       await t.pumpAndSettle();

@@ -22,6 +22,49 @@
 .presence button.avatar[aria-expanded="true"] {
   background: var(--voice-tint);
 }
+.mark {
+  display: grid;
+  flex: none;
+  position: relative;
+  isolation: isolate;
+}
+.mark img {
+  width: 21px;
+  height: 21px;
+}
+.avatar[data-working] .mark::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  z-index: -1;
+  background: url("/brand/rimiam-mark.svg") center / contain no-repeat;
+  filter: saturate(1.7) brightness(1.35) blur(4px);
+  opacity: 0.63;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .avatar[data-working] .mark::before {
+    animation: working 1.3s ease-in-out alternate 3;
+  }
+  .panel:not([hidden]) {
+    animation: appear var(--motion-open) var(--ease-out);
+  }
+}
+@keyframes working {
+  from {
+    opacity: 0.25;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 0.8;
+    transform: scale(1.2);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0.35;
+    transform: translateY(-4px);
+  }
+}
 .presence button.signal,
 .panel button {
   border: 0;
@@ -200,7 +243,8 @@
     background: var(--white);
   }
 }
-@media (min-width: 761px) and (max-width: 1050px) and (max-height: 500px) {
+@media (max-width: 364px),
+  (min-width: 761px) and (max-width: 1050px) and (max-height: 500px) {
   .buttonText {
     display: none;
   }

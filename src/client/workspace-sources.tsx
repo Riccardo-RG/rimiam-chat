@@ -6,6 +6,7 @@ import Image from "next/image";
 import { isSharedPhoto, sharedFileType } from "./shared-file-library";
 import { FileVisibilityButton } from "./file-visibility-button";
 import { WorkspaceIcon } from "./workspace-icon";
+import { ToolSummary } from "./tool-summary";
 import { ProductHelp } from "./product-help";
 import { humanCallActive } from "./call-audio-focus";
 import { useState, useRef, useEffect } from "react";
@@ -137,7 +138,7 @@ export function WorkspaceSources({
       {mayContribute && (
         <div className="source-forms">
           <details ref={uploadDetails}>
-            <summary>{uiText("Carica un file")}</summary>
+            <ToolSummary icon="attach">{uiText("Carica un file")}</ToolSummary>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -328,7 +329,7 @@ export function WorkspaceSources({
             </form>
           </details>
           <details ref={researchDetails}>
-            <summary>{uiText("Cerca sul web")}</summary>
+            <ToolSummary icon="search">{uiText("Cerca sul web")}</ToolSummary>
             <form
               onSubmit={(e) => {
                 e.preventDefault();

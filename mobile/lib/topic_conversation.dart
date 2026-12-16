@@ -409,11 +409,11 @@ class _TopicState extends State<TopicConversationPage>
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (!pending && (asking || addressed))
+                      if (!pending &&
+                          (privateDocument || (addressed && ask == false)))
                         ChatRecipientNotice(
                           name: connection.settings?.name ?? 'Emme',
                           groupOnly: ask == false,
-                          privateDocument: privateDocument,
                         ),
                       TextField(
                         controller: editor,
@@ -448,37 +448,22 @@ class _TopicState extends State<TopicConversationPage>
                           child: Text(uiText(context, 'Verifica invio')),
                         )
                       else if (topic!['state'] == 'active')
-                        Row(
-                          children: [
-                            Expanded(
-                              child: ChatRecipientPicker(
-                                connection: connection,
-                                asking: asking,
-                                enabled: !busy,
-                                select: selectRecipient,
-                                explainConnection: explainConnection,
-                              ),
-                            ),
-                            if (privateDocument)
-                              IconButton.filled(
-                                tooltip: uiText(context, 'Prepara anteprima'),
-                                icon: const Icon(Icons.description_outlined),
-                                onPressed: busy || stale || connection.loading
-                                    ? null
-                                    : submit,
-                              )
-                            else
-                              FilledButton(
-                                onPressed:
-                                    busy ||
-                                        stale ||
-                                        editor.text.trim().isEmpty ||
-                                        (asking && connection.loading)
-                                    ? null
-                                    : submit,
-                                child: Text(uiText(context, 'Invia')),
-                              ),
-                          ],
+                        ChatSendButton(
+                          editorFocus: focus,
+                          connection: connection,
+                          asking: asking,
+                          enabled: !busy,
+                          select: selectRecipient,
+                          explainConnection: explainConnection,
+                          privateDocument: privateDocument,
+                          sending: busy,
+                          onSend:
+                              busy ||
+                                  stale ||
+                                  editor.text.trim().isEmpty ||
+                                  (asking && connection.loading)
+                              ? null
+                              : submit,
                         )
                       else
                         Text(

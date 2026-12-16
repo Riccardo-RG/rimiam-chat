@@ -3,13 +3,13 @@ import { useUiLanguage } from "./ui-language";
 
 import { useState } from "react";
 import type { Command } from "../contracts/commands";
+import { WorkspaceIcon } from "./workspace-icon";
 export function MessageAddressActions({
   id,
   members,
   pending,
   canPost,
   disabled,
-  onReply,
   run,
 }: {
   id: string;
@@ -17,7 +17,6 @@ export function MessageAddressActions({
   pending: boolean;
   canPost: boolean;
   disabled: boolean;
-  onReply: () => void;
   run: (c: Command) => Promise<unknown>;
 }) {
   const { t: uiText } = useUiLanguage();
@@ -38,16 +37,6 @@ export function MessageAddressActions({
   }
   return (
     <>
-      {canPost && (
-        <button
-          type="button"
-          className="quiet"
-          disabled={disabled}
-          onClick={onReply}
-        >
-          {uiText("Rispondi")}
-        </button>
-      )}
       {canPost && members.length > 0 && (
         <button
           type="button"
@@ -56,6 +45,7 @@ export function MessageAddressActions({
           aria-expanded={choosing}
           onClick={() => setChoosing(!choosing)}
         >
+          <WorkspaceIcon name="people" />
           {uiText("Richiedi una risposta")}
         </button>
       )}
@@ -104,6 +94,7 @@ export function MessageAddressActions({
             )
           }
         >
+          <WorkspaceIcon name="check" />
           {uiText("Già risposto")}
         </button>
       )}

@@ -22,6 +22,7 @@ dependencies:
   intl: ^0.20.3
   just_audio: ^0.10.6
   livekit_client: ^2.14.0
+  local_auth: ^3.0.4
   material_ui: ^1.1.0
   record: ^7.2.0
   share_plus: ^13.3.1

@@ -1,10 +1,87 @@
 import { expect, test } from "@playwright/test";
-import { fillWorkspaceName, register, joinTestWorkspace } from "./helpers";
+import {
+  composerDelivery,
+  composerToolsButton,
+  fillWorkspaceName,
+  register,
+  joinTestWorkspace,
+} from "./helpers";
 
 test.use({
   viewport: { width: 390, height: 844 },
   hasTouch: true,
   isMobile: true,
+});
+
+test("rotating with more tools open keeps the draft and allows one-tap send", async ({
+  page,
+}) => {
+  await register(page, "Giulia", crypto.randomUUID() + "@example.test");
+  await fillWorkspaceName(page, "Lancio RIMIAM");
+  await page.getByRole("button", { name: "Crea spazio", exact: true }).tap();
+  const form = page.locator(".conversation-composer");
+  const editor = form.getByRole("textbox", { name: "Messaggio", exact: true });
+  const { submit } = composerDelivery(page);
+  const draft = "Testo preparato in verticale";
+  await editor.tap();
+  await editor.fill(draft);
+  const tools = composerToolsButton(page);
+  await tools.tap();
+  await expect(tools).toHaveAttribute("aria-expanded", "true");
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(tools).toBeHidden();
+  await expect(editor).toHaveValue(draft);
+  await expect(submit).toHaveAccessibleName("Invia");
+  await expect(form.locator(".composer-more")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+    { timeout: 3000 },
+  );
+  await submit.tap();
+  await expect(editor).toHaveValue("");
+  await expect(
+    page.locator(".messages").getByText(draft, { exact: true }),
+  ).toHaveCount(1);
+});
+
+test("the first suggested question prepares a draft and waits for an explicit send", async ({
+  page,
+}) => {
+  await register(page, "Giulia", crypto.randomUUID() + "@example.test");
+  await fillWorkspaceName(page, "Lancio RIMIAM");
+  await page
+    .getByLabel("Modello o agente dello spazio")
+    .selectOption("test-agent");
+  await page.getByRole("button", { name: "Crea spazio", exact: true }).tap();
+  const prompt = page.getByRole("button", { name: "Facciamo il punto" });
+  const editor = page.locator(".conversation-composer textarea");
+  const { submit, choose } = composerDelivery(page);
+  await expect(prompt).toBeVisible();
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "POST" || !request.url().endsWith("/commands"))
+      return;
+    const type = request.postDataJSON()?.command?.type;
+    if (type === "message.send" || type === "message.sendGroup")
+      sent.push(type);
+  });
+  await page.screenshot({
+    path: test.info().outputPath("primo-messaggio.png"),
+    animations: "disabled",
+  });
+  await editor.tap();
+  await choose("Invia", "tap");
+  await prompt.tap();
+  await expect(editor).toHaveValue(
+    "Aiutaci a fare il punto su ciò che abbiamo condiviso.",
+  );
+  await expect(editor).toBeFocused();
+  await expect(submit).toHaveAccessibleName("Coinvolgi Emme");
+  await expect(prompt).toBeDisabled();
+  await expect(page.locator('.messages article[data-self="true"]')).toHaveCount(
+    0,
+  );
+  expect(sent).toEqual([]);
 });
 
 test("touch composer distinguishes asking Emme from sending to the group at narrow and landscape sizes", async ({
@@ -30,40 +107,55 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
     await joinTestWorkspace(page, guest, group, "Sara");
     const form = page.locator(".conversation-composer");
     const input = form.getByRole("textbox", { name: "Messaggio", exact: true });
-    const ask = form.getByRole("button", {
-      name: "Chiedi a Emme",
-      exact: true,
-    });
-    const send = form.getByRole("button", { name: "Invia", exact: true });
+    const { submit: send, toggle, option, choose } = composerDelivery(page);
     const commands: string[] = [];
     page.on("request", (request) => {
       if (request.method() === "POST" && request.url().endsWith("/commands")) {
         const command = request.postDataJSON()?.command;
-        if (command?.type === "message.send") commands.push(command.content);
+        if (
+          command?.type === "message.send" ||
+          command?.type === "message.sendGroup"
+        )
+          commands.push(command.content);
       }
     });
-    await expect(ask).toBeHidden();
+    await expect(toggle).toBeHidden();
     await input.tap();
-    const groupTarget = form.getByRole("button", {
-      name: "Gruppo",
-      exact: true,
-    });
     await expect(form.locator('button[type="submit"]')).toHaveCount(1);
-    await expect(groupTarget).toHaveAttribute("aria-pressed", "true");
-    await ask.tap();
-    await expect(ask).toHaveAttribute("aria-pressed", "true");
+    await expect(send).toHaveAccessibleName("Invia");
+    await toggle.tap();
+    await expect(option("Invia")).toHaveAttribute("aria-checked", "true");
+    await expect(option("Coinvolgi Emme")).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    await option("Coinvolgi Emme").tap();
+    await expect(send).toHaveAccessibleName("Coinvolgi Emme");
     await expect(send).toBeDisabled();
     await input.fill("Qual è il prossimo passo?");
-    await groupTarget.tap();
+    await toggle.tap();
+    await expect(option("Coinvolgi Emme")).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await expect(option("Invia")).toHaveAttribute("aria-checked", "false");
+    await option("Invia").tap();
     await expect(input).toHaveValue("Qual è il prossimo passo?");
-    await expect(groupTarget).toHaveAttribute("aria-pressed", "true");
+    await expect(send).toHaveAccessibleName("Invia");
+    // Tapping the submit half to dismiss the menu cannot post the draft.
+    await toggle.tap();
+    await expect(input).toBeFocused();
+    await send.tap();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(input).toHaveValue("Qual è il prossimo passo?");
+    expect(commands).toEqual([]);
     const requested = "@Emme Qual è il prossimo passo?";
-    await ask.dispatchEvent("pointerdown", {
+    await toggle.dispatchEvent("pointerdown", {
       pointerType: "touch",
       isPrimary: true,
       button: 0,
     });
-    await ask.dispatchEvent("pointercancel", {
+    await toggle.dispatchEvent("pointercancel", {
       pointerType: "touch",
       isPrimary: true,
       button: 0,
@@ -73,7 +165,14 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
       code: "Enter",
       isComposing: true,
     });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(commands).toEqual([]);
+    await choose("Coinvolgi Emme", "tap");
+    const attach = form.getByRole("button", {
+      name: "Allega un file o una foto",
+      exact: true,
+    });
+    const tools = composerToolsButton(page);
     for (const [width, height] of [
       [390, 844],
       [320, 568],
@@ -93,14 +192,44 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
           )
           .toBeLessThanOrEqual(1);
       }
-      if (width > height)
+      if (width > height) {
         await input.evaluate((field) => {
-          const main = field.closest("main")!;
-          main.setAttribute("data-short-composer", "");
-          main.style.setProperty("--chat-viewport-height", "145px");
+          field.focus();
+          const viewport = window.visualViewport!;
+          Object.defineProperty(viewport, "height", {
+            configurable: true,
+            value: 145,
+          });
+          viewport.dispatchEvent(new Event("resize"));
         });
-      await expect(ask).toBeInViewport({ ratio: 1 });
+        await expect(page.locator("main.workspace")).toHaveAttribute(
+          "data-short-composer",
+          "",
+        );
+      }
+      await expect(toggle).toBeInViewport({ ratio: 1 });
+      await expect(send).toHaveAccessibleName("Coinvolgi Emme");
       await expect(send).toBeInViewport({ ratio: 1 });
+      if (width <= 390) {
+        await expect(tools).toHaveAttribute("aria-expanded", "false");
+        const [clip, more, primary] = await Promise.all(
+          [attach, tools, send].map((control) =>
+            control.evaluate((el) => {
+              const { top, left, right } = el.getBoundingClientRect();
+              return { top, left, right };
+            }),
+          ),
+        );
+        expect(Math.abs(clip.top - primary.top)).toBeLessThan(3);
+        expect(Math.abs(more.top - primary.top)).toBeLessThan(3);
+        expect(clip.right).toBeLessThanOrEqual(more.left + 1);
+        expect(more.right).toBeLessThanOrEqual(primary.left + 1);
+        if (width === 320)
+          await page.screenshot({
+            path: test.info().outputPath("chat-emme-320.png"),
+            animations: "disabled",
+          });
+      }
       const positions = await form.evaluate((element) => {
         const row = element
           .querySelector(".composer-row")!
@@ -108,8 +237,8 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
         const field = element
           .querySelector("textarea")!
           .getBoundingClientRect();
-        const ask = element
-          .querySelector("[data-target=miriam]")!
+        const toggle = element
+          .querySelector('.composer-delivery [aria-haspopup="menu"]')!
           .getBoundingClientRect();
         const send = element
           .querySelector("[data-primary-send]")!
@@ -117,9 +246,12 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
         return {
           line: field.width,
           available: row.width,
-          afterField: ask.top >= field.bottom - 1,
-          together: Math.abs(ask.top - send.top) < 6,
-          fits: ask.left >= row.left - 1 && send.right <= row.right + 1,
+          afterField: Math.min(send.top, toggle.top) >= field.bottom - 1,
+          together: Math.abs(toggle.top - send.top) < 6,
+          fits:
+            send.left >= row.left - 1 &&
+            send.right <= toggle.left + 1 &&
+            toggle.right <= row.right + 1,
           bottom: send.bottom,
         };
       });
@@ -131,7 +263,6 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
     }
     // Expanded tabs + native keyboard on iPhone Safari can leave 44px of Web content.
     await input.evaluate((field) => {
-      field.closest("main")!.style.removeProperty("--chat-viewport-height");
       field.focus();
       const viewport = window.visualViewport!;
       Object.defineProperty(viewport, "height", {
@@ -162,10 +293,23 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
         }),
       )
       .toEqual(
-        Array(3).fill({ visible: true, reachable: true, separate: true }),
+        Array(2).fill({ visible: true, reachable: true, separate: true }),
       );
-    await ask.tap();
-    await expect(ask).toHaveAttribute("aria-pressed", "true");
+    await toggle.tap();
+    for (const name of ["Invia", "Coinvolgi Emme"]) {
+      await expect
+        .poll(() =>
+          option(name).evaluate((item) => {
+            const rect = item.getBoundingClientRect();
+            return rect.top >= -1 && rect.bottom <= 45;
+          }),
+        )
+        .toBe(true);
+    }
+    await option("Invia").tap();
+    await expect(send).toHaveAccessibleName("Invia");
+    await choose("Coinvolgi Emme", "tap");
+    await expect(send).toHaveAccessibleName("Coinvolgi Emme");
     await expect(input).toHaveValue("Qual è il prossimo passo?");
     expect(commands).toEqual([]);
     await send.tap();
@@ -183,6 +327,16 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
       ).toHaveCount(1);
     await page.setViewportSize({ width: 320, height: 568 });
     await input.tap();
+    await expect(send).toHaveAccessibleName("Invia");
+    await toggle.tap();
+    for (const name of ["Invia", "Coinvolgi Emme"])
+      await expect(option(name)).toBeInViewport({ ratio: 1 });
+    await page.screenshot({
+      path: test.info().outputPath("chat-emme-menu-320.png"),
+      animations: "disabled",
+    });
+    await input.tap({ position: { x: 8, y: 8 } });
+    await expect(option("Invia")).toBeHidden();
     await input.fill("Questo è per il gruppo.");
     await send.tap();
     for (const user of [page, guest])
@@ -194,14 +348,16 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
     expect(commands).toEqual([requested, "Questo è per il gruppo."]);
     await page.setViewportSize({ width: 390, height: 844 });
     await input.tap();
-    await ask.tap();
+    await choose("Coinvolgi Emme", "tap");
     await input.fill("Puoi riepilogare le decisioni?");
-    await expect(form.locator("#message-audience")).toBeVisible();
+    await expect(form.locator("#message-audience")).toContainText(
+      "La domanda e la risposta di Emme saranno visibili al gruppo.",
+    );
     await page.screenshot({
       path: test.info().outputPath("chat-emme-390.png"),
       animations: "disabled",
     });
-    await groupTarget.tap();
+    await choose("Invia", "tap");
     await input.fill("");
     for (const original of [
       "Emme è disponibile oggi?",
@@ -209,8 +365,8 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
     ]) {
       await input.tap();
       await input.fill(original);
-      await expect(ask).toHaveAttribute("aria-pressed", "true");
-      await groupTarget.tap();
+      await expect(send).toHaveAccessibleName("Coinvolgi Emme");
+      await choose("Invia", "tap");
       await expect(input).toHaveValue(original);
       await expect(form.locator("#message-audience")).toContainText(
         "Il messaggio va al gruppo senza chiamare Emme.",
@@ -259,14 +415,11 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
     await page.reload();
     await input.tap();
     await input.fill("Hai un suggerimento?");
-    await form
-      .getByRole("button", { name: "Chiedi a Luce", exact: true })
-      .tap();
-    await expect(
-      form.getByText(
-        "La domanda e la risposta di Luce saranno visibili al gruppo.",
-      ),
-    ).toBeVisible();
+    await choose("Coinvolgi Luce", "tap");
+    await expect(send).toHaveAccessibleName("Coinvolgi Luce");
+    await expect(form.locator("#message-audience")).toContainText(
+      "La domanda e la risposta di Luce saranno visibili al gruppo.",
+    );
     await send.tap();
     await expect(input).toHaveValue("");
     await expect(
@@ -278,14 +431,10 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
     const alreadyAddressed = "@Luce, che ne pensi?";
     await input.tap();
     await input.fill(alreadyAddressed);
-    const askLuce = form.getByRole("button", {
-      name: "Chiedi a Luce",
-      exact: true,
-    });
-    await expect(askLuce).toHaveAttribute("aria-pressed", "true");
-    await groupTarget.tap();
-    await askLuce.tap();
-    await askLuce.tap();
+    await expect(send).toHaveAccessibleName("Coinvolgi Luce");
+    await choose("Invia", "tap");
+    await choose("Coinvolgi Luce", "tap");
+    await choose("Coinvolgi Luce", "tap");
     await send.tap();
     await expect(input).toHaveValue("");
     await expect(
@@ -294,9 +443,7 @@ test("touch composer distinguishes asking Emme from sending to the group at narr
 
     // Dismiss the keyboard outside the editor without opening space management.
     await page.locator("main > header").tap({ position: { x: 2, y: 2 } });
-    await expect(
-      form.getByRole("button", { name: "Chiedi a Luce", exact: true }),
-    ).toBeHidden();
+    await expect(toggle).toBeHidden();
   } finally {
     await guest.close();
   }
@@ -332,26 +479,32 @@ test("a space can chat without AI and its creator can connect the assistant with
       page.getByRole("heading", { name, exact: true }),
     ).toBeVisible();
     await joinTestWorkspace(page, guest, name, "Leo");
+    await expect(page.locator(".conversation-empty")).toContainText(
+      "Scrivi il primo messaggio o condividi un file.",
+    );
+    await expect(page.locator(".conversation-prompts")).toHaveCount(0);
     const posted: string[] = [];
     page.on("request", (request) => {
       if (request.method() === "POST" && request.url().endsWith("/commands")) {
         const command = request.postDataJSON()?.command;
-        if (command?.type === "message.send") posted.push(command.content);
+        if (
+          command?.type === "message.send" ||
+          command?.type === "message.sendGroup"
+        )
+          posted.push(command.content);
       }
     });
     const editor = page.getByRole("textbox", {
       name: "Messaggio",
       exact: true,
     });
-    const setup = page.getByRole("button", {
-      name: "AI da collegare",
-      exact: true,
-    });
+    const { toggle, setup, option } = composerDelivery(page);
     const popup = page.getByRole("dialog", {
       name: "AI da collegare",
       exact: true,
     });
     await editor.tap();
+    await toggle.tap();
     await setup.tap();
     await expect(popup).toContainText("La chat funziona anche senza AI");
     await popup.getByRole("button", { name: "Chiudi" }).tap();
@@ -364,9 +517,9 @@ test("a space can chat without AI and its creator can connect the assistant with
     await guest
       .getByRole("textbox", { name: "Messaggio", exact: true })
       .click();
-    await guest
-      .getByRole("button", { name: "AI da collegare", exact: true })
-      .click();
+    const guestDelivery = composerDelivery(guest);
+    await guestDelivery.toggle.click();
+    await guestDelivery.setup.click();
     const guestPrompt = guest.getByRole("dialog", {
       name: "AI da collegare",
       exact: true,
@@ -384,6 +537,7 @@ test("a space can chat without AI and its creator can connect the assistant with
       .click();
 
     await editor.fill("Una domanda ancora in bozza");
+    await toggle.tap();
     await setup.tap();
     await popup.getByRole("button", { name: "Scegli modello o agente" }).tap();
     const settings = page.getByRole("dialog", { name: "Configura Emme" });
@@ -397,9 +551,9 @@ test("a space can chat without AI and its creator can connect the assistant with
     await settings.getByRole("button", { name: "Chiudi" }).tap();
     await editor.tap();
     await expect(editor).toHaveValue("Una domanda ancora in bozza");
-    await expect(
-      page.getByRole("button", { name: "Chiedi a Emme", exact: true }),
-    ).toBeEnabled();
+    await toggle.tap();
+    await expect(option("Coinvolgi Emme")).toBeEnabled();
+    await expect(setup).toHaveCount(0);
     expect(posted).toEqual(["Il gruppo può già scrivere."]);
   } finally {
     await guest.close();
@@ -451,12 +605,21 @@ test.describe("Short desktop window", () => {
     await editor.fill(
       "Prima della prova voglio verificare il testo della domanda.\nChe ne pensate?",
     );
-    const send = form.getByRole("button", { name: "Invia", exact: true });
-    const ask = form.getByRole("button", {
-      name: "Chiedi a Emme",
-      exact: true,
-    });
-    for (const control of [send, ask]) {
+    const { submit: send, toggle, option } = composerDelivery(page);
+    await toggle.press("Enter");
+    await expect(option("Invia")).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(option("Coinvolgi Emme")).toBeFocused();
+    await expect(option("Coinvolgi Emme")).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await expect(option("Coinvolgi Emme")).toBeHidden();
+    await expect(toggle).toBeFocused();
+    await expect(send).toHaveAccessibleName("Invia");
+    const sendBox = (await send.boundingBox())!;
+    const toggleBox = (await toggle.boundingBox())!;
+    expect(sendBox.x + sendBox.width).toBeLessThanOrEqual(toggleBox.x + 1);
+    expect(Math.abs(sendBox.y - toggleBox.y)).toBeLessThan(6);
+    for (const control of [send, toggle]) {
       await expect(control).toBeInViewport({ ratio: 1 });
       expect(
         await control.evaluate((el) => {

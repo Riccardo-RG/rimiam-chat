@@ -5,7 +5,7 @@ import { useState } from "react";
 import { isSourceQuestion } from "@/shared/miriam-address";
 import type { Snapshot } from "./types";
 import { useMessageQuestionSource } from "./conversation-voice";
-import { WorkspaceIcon } from "./workspace-icon";
+import { EmmeMessageMark } from "./brand-signature";
 import styles from "./message-question.module.css";
 
 type Message = Snapshot["messages"][number];
@@ -51,16 +51,16 @@ export function MessageQuestion({
     <button
       type="button"
       className={inline ? styles.inline : "quiet"}
-      aria-label={uiText(
-        "Chiedi a {0} di rispondere al messaggio {1}",
-        String(assistantName),
-        String(message.sequence),
-      )}
+      data-leave-message=""
       disabled={disabled || waitingForTranscript}
       title={
         waitingForTranscript
           ? uiText("La trascrizione del vocale non è ancora disponibile")
-          : undefined
+          : uiText(
+              "Chiedi a {0} di rispondere al messaggio {1}",
+              assistantName,
+              String(message.sequence),
+            )
       }
       onPointerDown={() => setHeld(true)}
       onPointerCancel={() => setHeld(false)}
@@ -72,9 +72,8 @@ export function MessageQuestion({
         onAsk(resolve);
       }}
     >
-      <WorkspaceIcon name="spark" />
-      {uiText("Chiedi a ")}
-      {assistantName}
+      <EmmeMessageMark />
+      {uiText("Coinvolgi {0}", assistantName)}
     </button>
   );
 }

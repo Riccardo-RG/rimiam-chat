@@ -330,6 +330,8 @@ test("two people exercise admission, history, explicit adherence, context and co
     await expect(origin).toBeHidden();
     const options = welcome.getByLabel(/Opzioni del messaggio/);
     await options.click();
+    await expect(origin).toBeHidden();
+    await welcome.getByText("Dettagli e origine", { exact: true }).click();
     await expect(origin).toBeVisible();
     await options.click();
     await a.setViewportSize({ width: 390, height: 844 });

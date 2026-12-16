@@ -12,8 +12,10 @@ import {
   type RefObject,
 } from "react";
 import styles from "./workspace-layer.module.css";
+import fields from "./settings-fields.module.css";
 import { WorkspaceIcon } from "./workspace-icon";
 import { DismissButton } from "./dismiss-button";
+import { beforeReleaseReload } from "../shared/web-release";
 
 export type DocumentExitGuard = (leave: () => void) => boolean;
 
@@ -53,6 +55,7 @@ export function WorkspaceLayer({
   openDirectory,
   back,
   contextName,
+  view,
   documentExitGuard,
 }: {
   title: string;
@@ -67,6 +70,7 @@ export function WorkspaceLayer({
   openDirectory?: () => void;
   back?: { label: string; open: () => void };
   contextName?: string;
+  view?: string;
   documentExitGuard?: RefObject<DocumentExitGuard | null>;
 }) {
   const { t: uiText } = useUiLanguage();
@@ -175,20 +179,38 @@ export function WorkspaceLayer({
           onClick={() => requestExit(close)}
         />
       </header>
-      <div className="layer-body">
+      <div className={`layer-body ${fields.fields}`}>
         <PanelContentBoundary
           key={title}
           fallback={
-            <div role="alert">
-              <p>{uiText("Impossibile aprire questo pannello.")}</p>
+            <div role="alert" className={styles.unavailable}>
+              <strong>{uiText("Impossibile aprire questo pannello.")}</strong>
               <p>
                 {uiText(
                   "Puoi chiuderlo e continuare in chat, oppure ricaricare la pagina per riprovare.",
                 )}
               </p>
-              <button type="button" onClick={() => window.location.reload()}>
-                {uiText("Ricarica la pagina")}
-              </button>
+              <div>
+                <button
+                  type="button"
+                  data-action="primary"
+                  onClick={() => requestExit(close)}
+                >
+                  {uiText("Torna in chat")}
+                </button>
+                <button
+                  type="button"
+                  className="quiet"
+                  onClick={() =>
+                    requestExit(() => {
+                      window.dispatchEvent(new Event(beforeReleaseReload));
+                      window.location.reload();
+                    })
+                  }
+                >
+                  {uiText("Ricarica la pagina")}
+                </button>
+              </div>
             </div>
           }
         >
@@ -200,8 +222,9 @@ export function WorkspaceLayer({
   return (
     <dialog
       ref={dialog}
-      className={`workspace-layer ${modal ? "layer-dialog" : styles.inline}${invitation ? " invitation-dialog" : ""}`}
+      className={`workspace-layer ${styles.panel} ${modal ? "layer-dialog" : styles.inline}${invitation ? " invitation-dialog" : ""}`}
       aria-labelledby={headingId}
+      data-view={view}
       data-expanded={expanded || undefined}
       onCancel={(event) => {
         if (event.target !== event.currentTarget) return;

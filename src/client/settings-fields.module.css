@@ -1,0 +1,29 @@
+/* Keep native pickers and keyboard interaction. Safari's own indicator can
+   otherwise reduce a 44px control to a much smaller single line. */
+@media (forced-colors: none) {
+  .fields.fields select:not([multiple]) {
+    appearance: none;
+    min-height: 44px;
+    height: max(44px, 2.8rem);
+    padding-inline: 0.6rem 1.8rem;
+    border-radius: 0.65rem;
+    background-image:
+      linear-gradient(
+        45deg,
+        transparent 44%,
+        var(--soft-ink) 44% 64%,
+        transparent 64%
+      ),
+      linear-gradient(
+        -45deg,
+        transparent 44%,
+        var(--soft-ink) 44% 64%,
+        transparent 64%
+      );
+    background-size: 6px 6px;
+    background-repeat: no-repeat;
+    background-position:
+      right 17px center,
+      right 12px center;
+  }
+}

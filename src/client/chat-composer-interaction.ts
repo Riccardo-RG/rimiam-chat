@@ -2,6 +2,9 @@
 
 import {
   useEffect,
+  useRef,
+  useLayoutEffect,
+  useId,
   useState,
   type MouseEvent as ReactMouseEvent,
   type RefObject,
@@ -132,6 +135,10 @@ export function useComposerInteraction(ref: RefObject<HTMLElement | null>) {
     "data-compose-surface": "",
     "data-editing": editing || undefined,
     onFocusCapture: () => setEditing(true),
+    // WebKit can restore a focused textarea silently after a modal closes.
+    onInputCapture: () => {
+      if (ref.current?.contains(document.activeElement)) setEditing(true);
+    },
     onMouseDown(event: ReactMouseEvent<HTMLElement>) {
       if (
         event.button === 0 &&
@@ -146,4 +153,72 @@ export function useComposerInteraction(ref: RefObject<HTMLElement | null>) {
         event.preventDefault();
     },
   };
+}
+
+// Both popups live inside the composer so a touch never dismisses its own controls.
+export function useComposerPopup() {
+  const menuId = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  function restoreFocus() {
+    const button = trigger.current;
+    const target = button?.getClientRects().length
+      ? button
+      : button?.form?.querySelector("textarea");
+    target?.focus({ preventScroll: true });
+  }
+  useLayoutEffect(() => {
+    if (!open) return;
+    const button = trigger.current;
+    // On rotation the tools move into the row and their trigger disappears.
+    // Release the dismiss-only send handler when its popup is no longer visible.
+    const visibility = new ResizeObserver(() => {
+      if (!button?.getClientRects().length) setOpen(false);
+    });
+    if (button) visibility.observe(button);
+    const submit = button?.form?.querySelector<HTMLButtonElement>(
+      "[data-primary-send]",
+    );
+    let tappingSend = false;
+    function dismissOutside(event: Event) {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (event.type === "pointerdown") {
+        tappingSend = Boolean(
+          submit && !submit.disabled && submit.contains(target),
+        );
+      }
+      if (tappingSend && submit?.contains(target)) return;
+      if (event.type === "focusin" && target === document.body) return;
+      if (!menu.current?.contains(target) && !trigger.current?.contains(target))
+        setOpen(false);
+    }
+    // A tap on the primary action dismisses an open popup. Only a new tap can send.
+    function closeWithoutSending(event: Event) {
+      if (button?.getClientRects().length) event.preventDefault();
+      setOpen(false);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      restoreFocus();
+    }
+    submit?.addEventListener("click", closeWithoutSending);
+    document.addEventListener("input", dismissOutside, true);
+    document.addEventListener("pointerdown", dismissOutside, true);
+    document.addEventListener("focusin", dismissOutside, true);
+    document.addEventListener("keydown", escape, true);
+    return () => {
+      visibility.disconnect();
+      submit?.removeEventListener("click", closeWithoutSending);
+      document.removeEventListener("input", dismissOutside, true);
+      document.removeEventListener("pointerdown", dismissOutside, true);
+      document.removeEventListener("focusin", dismissOutside, true);
+      document.removeEventListener("keydown", escape, true);
+    };
+  }, [open]);
+  return { menuId, trigger, menu, open, setOpen, restoreFocus };
 }
