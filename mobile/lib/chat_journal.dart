@@ -187,6 +187,8 @@ class ChatJournal extends ChangeNotifier {
   String text = '';
   String? importedLegacyId;
   PendingChatMessage? pending;
+  bool get hasNewerDraft =>
+      pending != null && pending!.draftRevision != _revision;
   Future<void>? _opening;
 
   Future<void> open() => ready

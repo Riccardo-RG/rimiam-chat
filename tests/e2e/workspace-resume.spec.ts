@@ -4,6 +4,7 @@ import {
   fillWorkspaceName,
   openMessageComposer,
   reloadWithSession,
+  typeNewDraft,
 } from "./helpers";
 
 test("one opening snapshot, one Home read and safe recovery from a damaged local draft", async ({
@@ -25,7 +26,7 @@ test("one opening snapshot, one Home read and safe recovery from a damaged local
   expect.soft(homeReads).toBe(1);
   await page.getByRole("button", { name: "Crea spazio", exact: true }).click();
   const message = await openMessageComposer(page);
-  await message.fill("La riunione del gruppo");
+  await typeNewDraft(message, "La riunione del gruppo");
   await expect(page.locator(".connection-notice")).toBeHidden();
   const key = await page.evaluate(() =>
     Object.keys(sessionStorage).find(
@@ -49,7 +50,13 @@ test("one opening snapshot, one Home read and safe recovery from a damaged local
   await page.evaluate((key) => sessionStorage.setItem(key, "null"), key!);
   await reloadWithSession(page);
   await expect(message).toHaveValue("", { timeout: 5000 });
-  await message.fill("Riparto da qui");
+  await typeNewDraft(message, "Riparto da qui");
+  expect(
+    await page.evaluate(
+      (key) => JSON.parse(sessionStorage.getItem(key) ?? "null")?.text,
+      key!,
+    ),
+  ).toBe("Riparto da qui");
   await reloadWithSession(page);
   await expect(message).toHaveValue("Riparto da qui");
   expect(failures).toEqual([]);

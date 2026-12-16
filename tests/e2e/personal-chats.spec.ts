@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { test, expect } from "@playwright/test";
-import { openWithSession, register, reloadWithSession } from "./helpers";
+import {
+  openWithSession,
+  register,
+  reloadWithSession,
+  typeNewDraft,
+} from "./helpers";
 test("opens a fresh personal conversation, resumes the right thread, reopens a searched exchange, and keeps workspace consultation explicit", async ({
   page,
 }) => {
@@ -18,7 +23,7 @@ test("opens a fresh personal conversation, resumes the right thread, reopens a s
     page.getByRole("button", { name: "Nuova conversazione" }),
   ).toBeVisible();
   const first = new URL(page.url()).searchParams.get("workspace")!;
-  await message.fill("Preventivo per il laboratorio");
+  await typeNewDraft(message, "Preventivo per il laboratorio");
   await send.click();
   const timeline = page.getByRole("log", { name: "Messaggi con Emme" });
   await expect(timeline).toContainText("Preventivo per il laboratorio");
@@ -50,7 +55,7 @@ test("opens a fresh personal conversation, resumes the right thread, reopens a s
   await expect
     .poll(() => new URL(page.url()).searchParams.get("workspace"))
     .toBe(second);
-  await message.fill("Riprendi il preventivo di ieri");
+  await typeNewDraft(message, "Riprendi il preventivo di ieri");
   await send.click();
   const history = page.getByRole("region", { name: "Cronologia personale" });
   await expect(history.getByRole("searchbox")).toHaveValue("preventivo");
@@ -74,7 +79,8 @@ test("opens a fresh personal conversation, resumes the right thread, reopens a s
   );
   await page.getByRole("button", { name: "Termina", exact: true }).click();
   await expect(page.getByText("Stai consultando")).toHaveCount(0);
-  await message.fill(
+  await typeNewDraft(
+    message,
     "Fai una ricerca approfondita su strumenti per piccoli team",
   );
   await send.click();

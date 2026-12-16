@@ -3395,8 +3395,9 @@ body {
     height: 28px;
   }
   .workspace-header-tools {
+    container: workspace-tools / inline-size;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, max-content) minmax(44px, 1fr) auto auto;
     grid-column: 1 / -1;
     grid-row: 2;
     align-items: center;
@@ -3418,6 +3419,10 @@ body {
     position: relative;
     min-height: 44px;
     font-size: var(--type-caption);
+  }
+  .workspace-tabs nav {
+    min-width: 0;
+    flex-wrap: wrap;
   }
   .workspace-header-actions {
     grid-column: 3;
@@ -3619,6 +3624,12 @@ body {
 @media (max-width: 440px) {
   .workspace-tabs nav > button {
     padding-inline: 10px 8px;
+  }
+}
+/* Leave room for search, activity and notifications even with larger text. */
+@container workspace-tools (max-width: calc(172px + 6.5rem)) {
+  .workspace-tabs nav > button {
+    padding-inline: 4px;
   }
 }
 .space-exit-actions button {

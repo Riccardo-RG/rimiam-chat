@@ -44,6 +44,83 @@ class GuideApi extends RimiamApi {
 }
 
 void main() {
+  testWidgets(
+    'a capo i comandi restano insieme e Salta lascia la Home in vista',
+    (t) async {
+      final api = GuideApi();
+      addTearDown(api.close);
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(393, 851);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        MaterialApp(
+          home: ConversationsHome(
+            api: api,
+            open: (_, _) async {},
+            contacts: () async {},
+            personal: () async {},
+            logout: () async {},
+            createSpace: () async {},
+            enterSpace: (_, _) async {},
+            agenda: const SizedBox(height: 700),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final skip = find.text('Salta');
+      final tour = find.text('Fammi vedere');
+      // At 600 dp the wider Flutter test font leaves room beside the title
+      // only for Skip, like the default Android font at 393 dp.
+      for (final width in [600.0, 393.0]) {
+        t.view.physicalSize = Size(width, 851);
+        await t.pumpAndSettle();
+        expect(t.getCenter(skip).dy, closeTo(t.getCenter(tour).dy, 1));
+      }
+      final top = t.getTopLeft(find.byType(GuideInvitation)).dy;
+      await t.tap(skip);
+      await t.pumpAndSettle();
+      expect(tour, findsNothing);
+      for (final label in ['I tuoi spazi', 'Nuovo']) {
+        expect(t.getTopLeft(find.text(label)).dy, greaterThanOrEqualTo(top));
+      }
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'caratteri grandi su schermo stretto mantengono le azioni raggiungibili',
+    (t) async {
+      final api = GuideApi();
+      addTearDown(api.close);
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(320, 568);
+      addTearDown(t.view.reset);
+      bool started = false;
+      await t.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+            child: Scaffold(
+              body: ListView(
+                children: [
+                  GuideInvitation(api: api, start: () => started = true),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Salta').hitTestable(), findsOneWidget);
+      final tour = find.text('Fammi vedere');
+      expect(tour.hitTestable(), findsOneWidget);
+      await t.tap(tour);
+      await t.pumpAndSettle();
+      expect(started, isTrue);
+      expect(t.takeException(), isNull);
+    },
+  );
+
   testWidgets('a failed skip is retryable; a confirmed skip survives remount', (
     t,
   ) async {

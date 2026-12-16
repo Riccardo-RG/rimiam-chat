@@ -95,7 +95,20 @@ test("optional notifications recover without asking permission or blocking logou
   await expect(
     page.getByRole("button", { name: "Crea un account", exact: true }),
   ).toBeVisible();
-  const session = await page.request.get("/api/auth/get-session");
+  // The independent logout check shares the local rate limit with the
+  // preceding accounts. Only retry this GET, never the sign-out action.
+  const checkSession = () => page.request.get("/api/auth/get-session");
+  let session = await checkSession();
+  if (session.status() === 429) {
+    const headers = session.headers();
+    const seconds = Number(headers["retry-after"] ?? headers["x-retry-after"]);
+    expect(seconds).toBeGreaterThanOrEqual(0);
+    expect(seconds).toBeLessThanOrEqual(120);
+    const wait = (seconds + 1) * 1000;
+    test.setTimeout(test.info().timeout + wait);
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    session = await checkSession();
+  }
   expect(session.ok()).toBe(true);
   expect(await session.json()).toBeNull();
 });

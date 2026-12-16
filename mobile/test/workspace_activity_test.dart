@@ -8,6 +8,7 @@ import '../lib/workspace_governance.dart';
 import '../lib/topic_conversation.dart';
 import '../lib/api.dart';
 import 'chat_send_helper.dart';
+import 'chat_keyboard_helper.dart';
 import 'assistant_settings_test.dart' show config;
 import 'workspace_governance_test.dart' show Api, Vault;
 
@@ -159,6 +160,40 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  for (final (width, height, keyboard, scale) in writingViewports) {
+    testWidgets('short viewport topic $width × $height with keyboard', (
+      t,
+    ) async {
+      final api = ActivityApi();
+      addTearDown(api.close);
+      await openWritingChat(
+        t,
+        Size(width, height),
+        scale,
+        TopicConversationPage(
+          api: api,
+          workspaceId: 'space',
+          topicId: 't',
+          vault: Vault(),
+        ),
+      );
+      final editor = find.byType(TextField);
+      await t.enterText(editor, 'Prima riga\nSeconda riga');
+      t.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      for (final target in [sendButton, sendChoices, editor]) {
+        checkWritingTarget(t, target, height - keyboard);
+      }
+      await t.tap(sendButton);
+      await t.pumpAndSettle();
+      expect(
+        api.posts.single['command']['content'],
+        'Prima riga\nSeconda riga',
+      );
+      await t.pumpWidget(const SizedBox());
+    });
+  }
   testWidgets(
     'topic assistant only selects, persists, and sends once on confirmation',
     (t) async {
@@ -269,7 +304,9 @@ void main() {
         await t.pumpWidget(const SizedBox());
         await topic(t, api, vault);
         expect(find.text('Invia'), findsNothing);
-        await t.tap(find.text('Verifica invio'));
+        expect(find.text('Invio da verificare.'), findsOneWidget);
+        expect(api.posts, hasLength(1));
+        await t.tap(find.text('Verifica e riprova'));
         await t.pumpAndSettle();
         expect(api.posts, hasLength(lostReceipt ? 1 : 2));
         expect(api.posts.first, api.posts.last);

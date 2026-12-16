@@ -69,8 +69,13 @@ jobs:
         run: npx playwright install --with-deps chromium webkit
       - name: Two-person Web smoke
         run: npm run test:e2e -- tests/e2e/slice01.spec.ts tests/e2e/command-recovery.spec.ts
-      - name: Two-member chat and explicit Emme replies on Chromium and WebKit
-        run: npm run test:e2e -- chat-mobile-send.spec.ts message-question.spec.ts --browser=all --project=chromium --project=webkit
+      - name: Chat, enlarged text and explicit Emme replies on Chromium and WebKit
+        run: npm run test:e2e -- chat-mobile-send.spec.ts chat-large-text.spec.ts message-question.spec.ts --browser=all --project=chromium --project=webkit
+      - name: Lost receipts and offline drafts on Chromium and WebKit
+        env:
+          MIRIAM_E2E_PORT: "3101"
+          MIRIAM_E2E_SERVER: build
+        run: npm run test:e2e -- direct-chat.spec.ts web-release.spec.ts --grep "checks a lost receipt|offline gate identifies" --browser=all --project=chromium --project=webkit
       - name: Build the actual deployable image
         run: docker build --tag rimiam-ci:${{ github.sha }} .
       - name: Verify isolated runtime document extraction

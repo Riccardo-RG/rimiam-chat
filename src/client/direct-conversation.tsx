@@ -7,7 +7,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { auth } from "./auth-client";
-import { api, errorText } from "./api";
+import { api, errorText, isUnconfirmedSend } from "./api";
 import { observeVisibleReads } from "./visible-reads";
 import type { DirectView, DirectInput } from "../contracts/direct-chat";
 import { WorkspaceCreation } from "./workspace-create";
@@ -97,7 +97,8 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
     [quote, setQuote] = useState<string | null>(
       typeof saved?.quote === "string" ? saved.quote : null,
     ),
-    [sendError, setSendError] = useState("");
+    [sendError, setSendError] = useState(""),
+    [unconfirmed, setUnconfirmed] = useState(!!saved?.attempt);
   const page = useRef<HTMLElement>(null);
   const recapHeading = useRef<HTMLHeadingElement>(null);
   const recapTrigger = useRef<HTMLButtonElement>(null);
@@ -215,8 +216,10 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
     }
   }
   async function send() {
-    if (active.current || (!text.trim() && !files.length)) return;
-    if (draftQuote?.deleted) {
+    if (active.current || !queue.ready || queue.preparing) return;
+    const checking = unconfirmed && pending.current;
+    if (!checking && !text.trim() && !files.length) return;
+    if (!checking && draftQuote?.deleted) {
       setSendError(
         uiText(
           "Rimuovi la citazione del messaggio eliminato prima di inviare.",
@@ -227,6 +230,7 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
     active.current = true;
     setBusy(true);
     setSendError("");
+    let posted = false;
     try {
       const attachments = await Promise.all(
         files.map((f) => encodeAttachment(f.file)),
@@ -246,22 +250,70 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
       )
         .map((n) => n.toString(16).padStart(2, "0"))
         .join("");
+      if (checking) {
+        // A direct message uses its client ID as its server ID. A check must
+        // never send anything, including a newer draft edited in the meantime.
+        const num = ++attempt.current;
+        const current = await api<DirectView>(apiPath);
+        if (!live.current) return;
+        if (current.me !== actor || current.id !== id)
+          throw new Error("AUTH_CONTEXT_CHANGED");
+        if (num === attempt.current) {
+          setView(current);
+          setError("");
+        }
+        const found = current.messages.some(
+          (m) => m.id === checking.id && m.authorId === actor,
+        );
+        setUnconfirmed(false);
+        if (found) {
+          pending.current = null;
+          if (checking.signature === digest) {
+            saveDraft("", null);
+            queue.clearSent(files);
+            scroll.followLatest();
+          } else saveDraft(text, quote);
+        } else {
+          // Keep the original ID for an explicit retry of this exact payload.
+          setSendError(
+            uiText("Il messaggio non risulta in chat. Puoi riprovare."),
+          );
+        }
+        return;
+      }
       if (pending.current?.signature !== digest)
         pending.current = { id: crypto.randomUUID(), signature: digest };
       saveDraft(text, quote);
-      await api(apiPath, {
+      posted = true;
+      const result = await api<{ messageId: string }>(apiPath, {
         type: "send",
         id: pending.current.id,
         expectedActorId: actor,
         ...message,
       });
+      if (result?.messageId !== pending.current.id)
+        throw new Error("INVALID_RECEIPT");
       pending.current = null;
       saveDraft("", null);
       queue.clearSent(files);
       scroll.followLatest();
       await read();
     } catch (e) {
-      setSendError(uiText("Invio non riuscito · {0}", String(errorText(e))));
+      if (checking) {
+        setSendError(
+          isUnconfirmedSend(e)
+            ? uiText("Verifica non riuscita. Riprova tra poco.")
+            : errorText(e),
+        );
+      } else if (posted && isUnconfirmedSend(e)) {
+        setUnconfirmed(true);
+      } else {
+        if (posted) {
+          pending.current = null;
+          saveDraft(text, quote);
+        }
+        setSendError(uiText("Invio non riuscito · {0}", String(errorText(e))));
+      }
     } finally {
       active.current = false;
       setBusy(false);
@@ -568,6 +620,7 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
                       <button
                         className="quiet"
                         type="button"
+                        disabled={busy}
                         onClick={() => {
                           saveDraft(text, m.id);
                           composer.current?.focus();
@@ -609,6 +662,13 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
           </div>
           <form
             className={styles.compose}
+            data-chat-state={
+              busy || unconfirmed
+                ? "pending"
+                : text.trim() || files.length
+                  ? "draft"
+                  : undefined
+            }
             ref={writingForm}
             {...interaction}
             onSubmit={(e) => {
@@ -625,6 +685,7 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
                 <button
                   type="button"
                   className="quiet"
+                  disabled={busy}
                   onClick={() => saveDraft(text, null)}
                 >
                   {uiText("Rimuovi citazione")}
@@ -662,13 +723,31 @@ function DirectRoom({ id, actor }: { id: string; actor: string }) {
               <button
                 type="submit"
                 data-primary-send
-                data-composer-action
-                disabled={busy || (!text.trim() && !files.length)}
+                data-composer-action={unconfirmed ? undefined : true}
+                disabled={
+                  busy ||
+                  !queue.ready ||
+                  queue.preparing ||
+                  (!unconfirmed && !text.trim() && !files.length)
+                }
               >
-                {sendError ? uiText("Riprova") : uiText("Invia")}
+                {unconfirmed
+                  ? busy
+                    ? uiText("Verifica…")
+                    : uiText("Verifica esito")
+                  : sendError
+                    ? uiText("Riprova")
+                    : uiText("Invia")}
               </button>
             </div>
             {sendError && <p role="alert">{sendError}</p>}
+            {unconfirmed && !busy && !sendError && (
+              <p role="status">
+                {uiText(
+                  "Invio da verificare. Il messaggio potrebbe essere già arrivato.",
+                )}
+              </p>
+            )}
             {showDirectAssistantHint(text) && (
               <p role="status">
                 {uiText(

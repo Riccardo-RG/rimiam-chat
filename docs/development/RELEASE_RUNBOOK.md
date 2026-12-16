@@ -20,6 +20,8 @@ From the checkout with a local `.env`:
 
 ```sh
 npm run release:preflight
+# Include a seven-day snapshot for an authorized operator:
+npm run release:preflight -- --operations
 # Inspect the isolated local test database instead:
 npm run release:preflight -- --test-database
 ```
@@ -29,6 +31,12 @@ The [CLI](../../scripts/release-preflight.ts) opens a PostgreSQL **REPEATABLE RE
 Non-loopback database URLs are rejected unless `--allow-remote-read` is supplied. That flag acknowledges an **already authorized** remote inspection; it is not permission by itself. Use an approved read-only database account/connection, supply configuration securely outside Git, and run the same command with the flag. `--test-database` only selects local `miriam_test` and cannot be used against a remote database. Do not paste credentials into command history or reports.
 
 Exit `0` means evidence was collected with matching known project migrations and available inspected relations; it **does not mean safe to activate**. Exit `2` indicates pending/mismatched/unknown migrations or unavailable inspected relations. Exit `1` means inspection did not complete. Better Auth/Graphile migration compatibility, provider credential validity/expiry, backup recovery and billing require separate checks.
+
+### Reading the operational snapshot
+
+- **Current queue.** For each registered task, `oldest_due_seconds` measures how long the oldest unlocked, runnable job has waited since its scheduled time. It is null with no such jobs. A locked final attempt counts as running. Only unlocked jobs with no attempts left count as exhausted. The recent bucket uses the later of Graphile's update and schedule timestamps in the last 24 hours or later. Backoff can move the schedule into the future. Compare snapshots before and after deployment because the queue does not record an exact failure time or release.
+- **Shared AI usage.** The optional `--operations` section covers attempts started in the last 168 hours, across shared spaces including retained history. Each `space_code` is the first 16 hex digits of a SHA-256 digest of the space UUID, stable across snapshots. Keep the report private. The total includes only the [instrumented Conversation and Active Work calls](BETA_FEEDBACK.md). Check `priced_attempts`, `missing_tokens` and `unresolved` against `attempts`. Token sums and estimated USD subtotals are exact decimal strings for recorded values and null if wholly unknown. Verify actual spending with the provider.
+- **Response times.** Read the sample counts alongside the median and 95th percentile in milliseconds. Returned calls measure provider request duration. Published chat replies measure time from a human message to its stored reply, including retries. The first-input measurement covers the interval from interpretation creation to the earliest recorded first round, including queueing and preparation. The reply window uses publication time. It omits unanswered turns, excludes device rendering and cannot measure time to first streamed token.
 
 ## 3. Review what startup can resume
 

@@ -131,6 +131,12 @@
 .compose {
   padding-bottom: env(safe-area-inset-bottom);
 }
+.compose > p:is([role="status"], [role="alert"]) {
+  margin: 0.3rem 0;
+  line-height: 1.4;
+  font-size: var(--type-caption);
+  overflow-wrap: anywhere;
+}
 @media (max-width: 760px) {
   .compose > div {
     display: grid;

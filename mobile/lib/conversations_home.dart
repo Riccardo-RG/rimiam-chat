@@ -431,10 +431,93 @@ class _ConversationsHomeState extends State<ConversationsHome>
       _directIssue,
       _inviteIssue,
     ].nonNulls.map((s) => uiText(context, s)).join(' ');
+    final size = MediaQuery.sizeOf(context);
+    final compact =
+        size.height <= 460 &&
+        size.width - MediaQuery.viewPaddingOf(context).horizontal >= 540 &&
+        MediaQuery.textScalerOf(context).scale(14) <= 17;
+    final heading = Semantics(
+      header: true,
+      child: Text(
+        uiText(context, 'I tuoi spazi'),
+        style:
+            (compact || size.width < 360
+                    ? theme.textTheme.titleLarge
+                    : theme.textTheme.headlineSmall)
+                ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -.7),
+      ),
+    );
+    final actions = <Widget>[
+      if (entries.isNotEmpty)
+        IconButton(
+          tooltip: uiText(context, 'Cerca persone e spazi'),
+          icon: const Icon(Icons.search),
+          onPressed: () => setState(() => _query = ''),
+        ),
+      FilledButton.icon(
+        onPressed: _newConversation,
+        icon: const Icon(Icons.add, size: 18),
+        label: Text(uiText(context, 'Nuovo')),
+      ),
+    ];
+    final filters = !_first && entries.isNotEmpty
+        ? Semantics(
+            container: true,
+            label: uiText(context, 'Filtra le conversazioni'),
+            child: Wrap(
+              spacing: 6,
+              children: [
+                for (final item in _ConversationFilter.values)
+                  ChoiceChip(
+                    showCheckmark: false,
+                    shape: const StadiumBorder(),
+                    side: BorderSide(
+                      color: _filter == item
+                          ? theme.colorScheme.onSurface
+                          : theme.colorScheme.outlineVariant,
+                    ),
+                    selectedColor: theme.colorScheme.onSurface,
+                    backgroundColor: theme.colorScheme.surface,
+                    labelPadding: EdgeInsets.symmetric(
+                      horizontal: MediaQuery.sizeOf(context).width < 370
+                          ? 2
+                          : 5,
+                    ),
+                    labelStyle:
+                        (MediaQuery.sizeOf(context).width < 370
+                                ? theme.textTheme.labelMedium
+                                : theme.textTheme.labelLarge)
+                            ?.copyWith(
+                              color: _filter == item
+                                  ? theme.colorScheme.surface
+                                  : theme.colorScheme.onSurfaceVariant,
+                            ),
+                    visualDensity: VisualDensity.compact,
+                    label: Text(
+                      [
+                        uiText(context, item.label),
+                        if (item == _ConversationFilter.unread && unread > 0)
+                          unread,
+                        if (item == _ConversationFilter.mentions &&
+                            mentions > 0)
+                          mentions,
+                      ].join('  '),
+                    ),
+                    selected: _filter == item,
+                    onSelected: (_) => setState(() => _filter = item),
+                  ),
+              ],
+            ),
+          )
+        : null;
     return Scaffold(
       appBar: AppBar(
         title: PersonalNavTitle('rimiam', brand: true),
         actions: [
+          if (compact && _query == null) ...[
+            ...actions,
+            const SizedBox(width: 8),
+          ],
           IconButton(
             tooltip: uiText(context, 'Il mio profilo'),
             icon: const Icon(Icons.account_circle_outlined),
@@ -466,7 +549,7 @@ class _ConversationsHomeState extends State<ConversationsHome>
             child: RefreshIndicator(
               onRefresh: _refreshDraftsAndHome,
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                padding: EdgeInsets.fromLTRB(16, compact ? 2 : 8, 16, 24),
                 physics: const AlwaysScrollableScrollPhysics(),
                 children: [
                   if (!_first && _invites.isEmpty)
@@ -494,37 +577,15 @@ class _ConversationsHomeState extends State<ConversationsHome>
                     )
                   else
                     Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Expanded(
-                          child: Semantics(
-                            header: true,
-                            child: Text(
-                              uiText(context, 'I tuoi spazi'),
-                              style:
-                                  (MediaQuery.sizeOf(context).width < 360
-                                          ? theme.textTheme.titleLarge
-                                          : theme.textTheme.headlineSmall)
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: -.7,
-                                      ),
-                            ),
-                          ),
-                        ),
-                        if (entries.isNotEmpty)
-                          IconButton(
-                            tooltip: uiText(context, 'Cerca persone e spazi'),
-                            icon: const Icon(Icons.search),
-                            onPressed: () => setState(() => _query = ''),
-                          ),
-                        FilledButton.icon(
-                          onPressed: _newConversation,
-                          icon: const Icon(Icons.add, size: 18),
-                          label: Text(uiText(context, 'Nuovo')),
-                        ),
+                        Expanded(child: heading),
+                        if (compact && filters != null)
+                          Flexible(flex: 3, child: filters),
+                        if (!compact) ...actions,
                       ],
                     ),
-                  const SizedBox(height: 8),
+                  if (!compact || _query != null) const SizedBox(height: 8),
                   if (_first)
                     StudioLoading(
                       label: uiText(context, 'Caricamento dei tuoi spazi…'),
@@ -558,59 +619,7 @@ class _ConversationsHomeState extends State<ConversationsHome>
                         child: Text(uiText(context, 'Riprova')),
                       ),
                     ),
-                  if (!_first && entries.isNotEmpty)
-                    Semantics(
-                      container: true,
-                      label: uiText(context, 'Filtra le conversazioni'),
-                      child: Wrap(
-                        spacing: 6,
-                        children: [
-                          for (final item in _ConversationFilter.values)
-                            ChoiceChip(
-                              showCheckmark: false,
-                              shape: const StadiumBorder(),
-                              side: BorderSide(
-                                color: _filter == item
-                                    ? theme.colorScheme.onSurface
-                                    : theme.colorScheme.outlineVariant,
-                              ),
-                              selectedColor: theme.colorScheme.onSurface,
-                              backgroundColor: theme.colorScheme.surface,
-                              labelPadding: EdgeInsets.symmetric(
-                                horizontal:
-                                    MediaQuery.sizeOf(context).width < 370
-                                    ? 2
-                                    : 5,
-                              ),
-                              labelStyle:
-                                  (MediaQuery.sizeOf(context).width < 370
-                                          ? theme.textTheme.labelMedium
-                                          : theme.textTheme.labelLarge)
-                                      ?.copyWith(
-                                        color: _filter == item
-                                            ? theme.colorScheme.surface
-                                            : theme
-                                                  .colorScheme
-                                                  .onSurfaceVariant,
-                                      ),
-                              visualDensity: VisualDensity.compact,
-                              label: Text(
-                                [
-                                  uiText(context, item.label),
-                                  if (item == _ConversationFilter.unread &&
-                                      unread > 0)
-                                    unread,
-                                  if (item == _ConversationFilter.mentions &&
-                                      mentions > 0)
-                                    mentions,
-                                ].join('  '),
-                              ),
-                              selected: _filter == item,
-                              onSelected: (_) => setState(() => _filter = item),
-                            ),
-                        ],
-                      ),
-                    ),
+                  if ((!compact || _query != null) && filters != null) filters,
                   if (!_first && grouped.isEmpty && issue.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 18),
@@ -638,7 +647,12 @@ class _ConversationsHomeState extends State<ConversationsHome>
                     ),
                   for (final day in grouped.entries) ...[
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(2, 14, 0, 3),
+                      padding: EdgeInsets.fromLTRB(
+                        2,
+                        compact ? 4 : 14,
+                        0,
+                        compact ? 1 : 3,
+                      ),
                       child: Semantics(
                         header: true,
                         child: Text(
@@ -650,7 +664,7 @@ class _ConversationsHomeState extends State<ConversationsHome>
                       ),
                     ),
                     for (final room in day.value)
-                      _conversationRow(context, room),
+                      _conversationRow(context, room, compact: compact),
                   ],
                   const SizedBox(height: 18),
                   _personalActions(context),
@@ -775,7 +789,11 @@ class _ConversationsHomeState extends State<ConversationsHome>
     );
   }
 
-  Widget _conversationRow(BuildContext context, Conversation room) {
+  Widget _conversationRow(
+    BuildContext context,
+    Conversation room, {
+    required bool compact,
+  }) {
     final theme = Theme.of(context), colors = theme.colorScheme;
     final photo = _spacePhotos[room.id];
     final path = room.direct
@@ -819,7 +837,8 @@ class _ConversationsHomeState extends State<ConversationsHome>
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
             child: Text(
               '${room.unread}',
-              semanticsLabel: uiText(context, '{0} non letti', [room.unread]),
+              semanticsLabel:
+                  "${uiText(context, 'Da leggere')}, ${room.unread}",
               style: theme.textTheme.labelSmall?.copyWith(
                 color: colors.surface,
                 fontWeight: FontWeight.w700,
@@ -899,7 +918,7 @@ class _ConversationsHomeState extends State<ConversationsHome>
       child: InkWell(
         onTap: () => _visit(() => widget.open(room, null)),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          padding: EdgeInsets.symmetric(vertical: compact ? 6 : 12),
           child: Row(
             children: [
               ExcludeSemantics(

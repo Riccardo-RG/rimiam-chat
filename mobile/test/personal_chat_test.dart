@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../lib/api.dart';
 import '../lib/chat_journal.dart';
 import '../lib/personal_chat.dart';
+import 'chat_keyboard_helper.dart';
 
 typedef _Map = Map<String, dynamic>;
 
@@ -326,6 +327,33 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  for (final (width, height, keyboard, scale) in writingViewports) {
+    testWidgets('short viewport personal $width × $height with keyboard', (
+      t,
+    ) async {
+      await openWritingChat(
+        t,
+        Size(width, height),
+        scale,
+        PersonalChatPage(api: api, vault: vault),
+      );
+      final editor = find.byType(TextField);
+      await t.enterText(
+        editor,
+        'Prima riga\nSeconda riga\nTerza riga\nQuarta riga',
+      );
+      t.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      final send = find.widgetWithIcon(IconButton, Icons.send);
+      checkWritingTarget(t, send, height - keyboard);
+      checkWritingTarget(t, editor, height - keyboard);
+      await t.tap(send);
+      await t.pumpAndSettle();
+      expect(db.sends, 1);
+      await close(t);
+    });
+  }
   testWidgets(
     'Tu ed Emme riapre lo stesso diario anche cambiando conversazione',
     (t) async {
@@ -465,16 +493,46 @@ void main() {
     },
   );
   testWidgets(
+    'a pending personal send never squeezes the composer at 200 percent',
+    (t) async {
+      await openWritingChat(
+        t,
+        const Size(320, 568),
+        2,
+        PersonalChatPage(api: api, vault: vault),
+      );
+      db.loseSend = true;
+      await t.enterText(find.byType(TextField), 'Questa domanda');
+      t.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Invia'));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      expect(db.receiptReads, 0);
+      final retry = find.widgetWithText(TextButton, 'Verifica e riprova');
+      checkWritingTarget(t, retry, 288);
+      expect(t.getSize(find.byType(TextField)).width, greaterThan(200));
+      await t.tap(retry);
+      await t.pumpAndSettle();
+      expect(db.receiptReads, 1);
+      expect(db.sends, 1);
+      await close(t);
+    },
+  );
+  testWidgets(
     'smarrimento della ricevuta, riavvio e verifica mantengono una sola domanda',
     (t) async {
       await show(t);
       db.loseSend = true;
       await send(t, 'Prima domanda');
       expect(db.sends, 1);
-      expect(find.text('Verifica invio'), findsOneWidget);
+      expect(find.text('Invio da verificare.'), findsOneWidget);
+      expect(find.text('Verifica e riprova'), findsOneWidget);
       await close(t);
       await show(t, _Api(db, 'alice'));
-      await t.tap(find.text('Verifica invio'));
+      expect(find.text('Invio da verificare.'), findsOneWidget);
+      expect(db.receiptReads, 0);
+      await t.tap(find.text('Verifica e riprova'));
       await t.pumpAndSettle();
       expect(db.receiptReads, 1);
       expect(db.sends, 1);
@@ -559,7 +617,7 @@ void main() {
       await send(t, 'Qual è il contesto?');
       await close(t);
       await show(t, _Api(db, 'alice'));
-      await t.tap(find.text('Verifica invio'));
+      await t.tap(find.text('Verifica e riprova'));
       await t.pumpAndSettle();
       expect(db.asks, 1);
       expect(db.sends, 0);

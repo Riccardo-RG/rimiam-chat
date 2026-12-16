@@ -18,7 +18,7 @@ import {
   type ReferenceDetail,
 } from "@/contracts/activity";
 import { addressMiriam, isAssistantAddress } from "../shared/miriam-address";
-import { api, errorText } from "./api";
+import { api, errorText, isUnconfirmedSend } from "./api";
 import { assistantRequestFailures } from "../shared/assistant-request-failures";
 import { AssistantRequestFeedback } from "./assistant-request-feedback";
 import { usePersonalReading } from "./personal-reading";
@@ -521,7 +521,13 @@ export function PersonalUtilities({
       scroll.followLatest();
     } catch (cause) {
       setPending({ ...request, command: request.command });
-      setSendError(errorText(cause));
+      setSendError(
+        isUnconfirmedSend(cause)
+          ? uiText(
+              "Il messaggio potrebbe essere già arrivato. Usa «Verifica esito».",
+            )
+          : errorText(cause),
+      );
     } finally {
       inFlight.current = false;
       setSendingId(null);
@@ -868,6 +874,13 @@ export function PersonalUtilities({
             </div>
             <form
               className={styles.compose}
+              data-chat-state={
+                sending || pending
+                  ? "pending"
+                  : draft.trim()
+                    ? "draft"
+                    : undefined
+              }
               ref={writingForm}
               {...interaction}
               onSubmit={(e) => {

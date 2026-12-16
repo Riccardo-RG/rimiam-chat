@@ -13,6 +13,7 @@ import 'legacy_mobile_data.dart';
 import 'legacy_recovery.dart';
 import 'chat_journal.dart';
 import 'chat_reply.dart';
+import 'chat_viewport.dart';
 import 'direct_recap.dart';
 import 'direct_view.dart';
 import 'journey.dart';
@@ -139,15 +140,15 @@ class _DirectConversationState extends State<DirectConversation>
           _restoring = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
-            if (_scroll.hasClients && offset != 0) {
-              final p = _scroll.position;
-              _scroll.jumpTo(
-                (-offset)
-                    .toDouble()
-                    .clamp(p.minScrollExtent, p.maxScrollExtent)
-                    .toDouble(),
-              );
-            }
+            restoreConversationPosition(
+              _scroll,
+              _built,
+              _viewport,
+              firstId: rows.firstOrNull?['id'] as String?,
+              lastId: rows.lastOrNull?['id'] as String?,
+              bottom: _alignBottom,
+              offset: offset,
+            );
             _restoring = false;
             _scheduleRead();
             WidgetsBinding.instance.scheduleFrame();
@@ -249,7 +250,8 @@ class _DirectConversationState extends State<DirectConversation>
   }
 
   void _scheduleRead() {
-    if (!mounted || _checkScheduled) return;
+    // Restoration schedules a fresh pass after the viewport has repainted.
+    if (!mounted || _restoring || _checkScheduled) return;
     _checkScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkScheduled = false;
@@ -523,9 +525,7 @@ class _DirectConversationState extends State<DirectConversation>
         : _messages.indexWhere((m) => m['id'] == _pivotId);
     final pivot = index < 0 ? _messages.length : index + (_alignBottom ? 1 : 0);
     final quote = _byId[j?.quoteId];
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    final compactWriting =
-        keyboard > 0 && MediaQuery.sizeOf(context).height - keyboard < 260;
+    final compactWriting = compactWritingSpace(context);
     return Scaffold(
       appBar: compactWriting && !_searchOpen
           ? null
@@ -576,9 +576,9 @@ class _DirectConversationState extends State<DirectConversation>
               ],
             ),
       body: SafeArea(
-        top: false,
-        child: Column(
-          children: [
+        top: compactWriting && !_searchOpen,
+        child: ChatViewport(
+          header: [
             if (_error.isNotEmpty)
               ListTile(
                 title: Text(uiText(context, _error)),
@@ -588,66 +588,63 @@ class _DirectConversationState extends State<DirectConversation>
                 ),
               ),
             if (v == null && _error.isEmpty) const LinearProgressIndicator(),
-            Expanded(
-              child: SizedBox.expand(
-                key: _viewport,
-                child: v == null
-                    ? const SizedBox()
-                    : _messages.isEmpty
-                    ? Center(
-                        child: Text(
-                          uiText(context, 'Scrivi il primo messaggio a {0}.', [
-                            peer,
-                          ]),
+          ],
+          timeline: SizedBox.expand(
+            key: _viewport,
+            child: v == null
+                ? const SizedBox()
+                : _messages.isEmpty
+                ? Center(
+                    child: Text(
+                      uiText(context, 'Scrivi il primo messaggio a {0}.', [
+                        peer,
+                      ]),
+                    ),
+                  )
+                : Stack(
+                    children: [
+                      NotificationListener<ScrollNotification>(
+                        onNotification: (n) {
+                          if (n is ScrollUpdateNotification &&
+                              n.dragDetails != null)
+                            _userScrolled = true;
+                          if (n is ScrollEndNotification) _scheduleRead();
+                          return false;
+                        },
+                        child: CustomScrollView(
+                          controller: _scroll,
+                          center: _center,
+                          anchor: _alignBottom ? 1 : 0,
+                          slivers: [
+                            SliverList.builder(
+                              itemCount: pivot,
+                              itemBuilder: (context, i) =>
+                                  _row(_messages[pivot - i - 1]),
+                            ),
+                            SliverList.builder(
+                              key: _center,
+                              itemCount: _messages.length - pivot,
+                              itemBuilder: (context, i) =>
+                                  _row(_messages[pivot + i]),
+                            ),
+                          ],
                         ),
-                      )
-                    : Stack(
-                        children: [
-                          NotificationListener<ScrollNotification>(
-                            onNotification: (n) {
-                              if (n is ScrollUpdateNotification &&
-                                  n.dragDetails != null)
-                                _userScrolled = true;
-                              if (n is ScrollEndNotification) _scheduleRead();
-                              return false;
-                            },
-                            child: CustomScrollView(
-                              controller: _scroll,
-                              center: _center,
-                              anchor: _alignBottom ? 1 : 0,
-                              slivers: [
-                                SliverList.builder(
-                                  itemCount: pivot,
-                                  itemBuilder: (context, i) =>
-                                      _row(_messages[pivot - i - 1]),
-                                ),
-                                SliverList.builder(
-                                  key: _center,
-                                  itemCount: _messages.length - pivot,
-                                  itemBuilder: (context, i) =>
-                                      _row(_messages[pivot + i]),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (_away && !compactWriting)
-                            Positioned(
-                              right: 8,
-                              bottom: 4,
-                              child: TextButton.icon(
-                                onPressed: () => _jump(null),
-                                icon: const Icon(
-                                  Icons.arrow_downward,
-                                  size: 16,
-                                ),
-                                label: Text(uiText(context, 'Vai in fondo')),
-                              ),
-                            ),
-                        ],
                       ),
-              ),
-            ),
-            if (v != null && j != null && j.ready && !compactWriting)
+                      if (_away && !compactWriting)
+                        Positioned(
+                          right: 8,
+                          bottom: 4,
+                          child: TextButton.icon(
+                            onPressed: () => _jump(null),
+                            icon: const Icon(Icons.arrow_downward, size: 16),
+                            label: Text(uiText(context, 'Vai in fondo')),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+          composer: [
+            if (v != null && j != null && j.ready)
               LegacyRecoveryPanel(
                 api: widget.api,
                 scope: LegacyScope.direct(widget.id),
@@ -687,11 +684,6 @@ class _DirectConversationState extends State<DirectConversation>
                         ],
                       ),
                     if (j.attachmentProblem != null) Text(j.attachmentProblem!),
-                    if (j.pending != null && !j.sending)
-                      TextButton(
-                        onPressed: _send,
-                        child: Text(uiText(context, 'Verifica e riprova')),
-                      ),
                     ValueListenableBuilder<TextEditingValue>(
                       valueListenable: _editor,
                       builder: (context, value, child) {
@@ -719,17 +711,14 @@ class _DirectConversationState extends State<DirectConversation>
                                     focusNode: _focus,
                                     onChanged: j.edit,
                                     minLines: 1,
-                                    maxLines:
-                                        MediaQuery.sizeOf(context).height -
-                                                MediaQuery.viewInsetsOf(context)
-                                                    .bottom <
-                                            260
-                                        ? 2
-                                        : 4,
+                                    maxLines: compactWriting ? 2 : 4,
                                     textInputAction: TextInputAction.newline,
                                     maxLength: 12000,
                                     decoration: InputDecoration(
                                       isDense: true,
+                                      constraints: compactWriting
+                                          ? compactInlineChatField
+                                          : null,
                                       hintText: uiText(
                                         context,
                                         'Messaggio privato',
@@ -774,6 +763,11 @@ class _DirectConversationState extends State<DirectConversation>
                                 ),
                               ],
                             ),
+                            if (j.pending != null && !j.sending)
+                              PendingChatSend(
+                                onCheck: _send,
+                                newerDraft: j.hasNewerDraft,
+                              ),
                           ],
                         );
                       },

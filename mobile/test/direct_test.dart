@@ -8,6 +8,7 @@ import '../lib/api.dart';
 import '../lib/chat_journal.dart';
 import '../lib/direct_contacts.dart';
 import '../lib/direct_conversation.dart';
+import 'chat_keyboard_helper.dart';
 
 class _Vault implements DraftVault {
   final records = <String, String>{};
@@ -191,6 +192,38 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  for (final (width, height, keyboard, scale) in writingViewports) {
+    testWidgets('short viewport direct $width × $height with keyboard', (
+      t,
+    ) async {
+      final api = _Api();
+      addTearDown(api.close);
+      await openWritingChat(
+        t,
+        Size(width, height),
+        scale,
+        DirectConversation(
+          api: api,
+          id: _Api.chat,
+          name: 'Matteo',
+          vault: _Vault(),
+        ),
+      );
+      final editor = find.byKey(const Key('direct-composer'));
+      const text = '@Emme\nSeconda riga\nTerza riga\nQuarta riga';
+      await t.enterText(editor, text);
+      t.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      final send = find.widgetWithIcon(IconButton, Icons.arrow_upward);
+      checkWritingTarget(t, send, height - keyboard);
+      checkWritingTarget(t, editor, height - keyboard);
+      await t.tap(send);
+      await t.pumpAndSettle();
+      expect(api.posts.singleWhere((p) => p['type'] == 'send')['text'], text);
+      await t.pumpWidget(const SizedBox());
+    });
+  }
   testWidgets(
     'direct search remains open above the keyboard, refreshes withdrawals and jumps without losing the draft',
     (t) async {
@@ -480,6 +513,26 @@ void main() {
     },
   );
   testWidgets(
+    'a bottom bookmark leaves no new direct message hidden in a short chat',
+    (t) async {
+      final api = _Api()
+        ..anchor = _Api.messageId(1)
+        ..atBottom = true;
+      addTearDown(api.close);
+      for (var i = 0; i < 3; i++) {
+        api.rows.add(api.message(i));
+      }
+      api.unread.add(_Api.messageId(2));
+      await open(t, api, _Vault());
+      final timeline = t.getRect(find.byType(CustomScrollView));
+      for (var i = 0; i < 3; i++) {
+        expect(t.getRect(find.text('Revisione $i')).overlaps(timeline), isTrue);
+      }
+      expect(api.unread, isEmpty);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
     'returning to a direct chat restores the old last exchange even after new messages arrive',
     (t) async {
       final api = _Api();
@@ -597,6 +650,7 @@ void main() {
         await t.tap(find.byTooltip('Invia a Matteo'));
         await t.pumpAndSettle();
         final original = api.posts.singleWhere((p) => p['type'] == 'send');
+        expect(find.text('Invio da verificare.'), findsOneWidget);
         await t.enterText(input, 'Bozza successiva');
         await t.pumpAndSettle();
         await t.pumpWidget(const SizedBox());
@@ -606,6 +660,7 @@ void main() {
         expect(t.widget<TextField>(input).controller!.text, 'Bozza successiva');
         expect(next.posts.where((c) => c['type'] == 'send'), isEmpty);
         expect(disk.records.keys.single, startsWith('rimiam.direct.v1.'));
+        expect(find.text('Invio precedente'), findsOneWidget);
         await t.tap(find.text('Verifica e riprova'));
         await t.pumpAndSettle();
         final sent = next.posts.where((c) => c['type'] == 'send');
@@ -615,6 +670,7 @@ void main() {
           hasLength(1),
         );
         expect(t.widget<TextField>(input).controller!.text, 'Bozza successiva');
+        expect(find.text('Invio precedente'), findsNothing);
         await t.pumpWidget(const SizedBox());
         api.close();
         next.close();

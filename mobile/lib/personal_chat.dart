@@ -21,6 +21,7 @@ import 'assistant_request_feedback.dart';
 import 'legacy_mobile_data.dart';
 import 'legacy_recovery.dart';
 import 'chat_journal.dart';
+import 'chat_viewport.dart';
 import 'journey.dart';
 import 'message_sources.dart';
 import 'studio_theme.dart';
@@ -329,69 +330,76 @@ class _PersonalChatPageState extends State<PersonalChatPage>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: PersonalNavTitle(
-        _history
-            ? uiText(context, 'Conversazioni')
-            : uiText(context, 'Tu ed Emme'),
-      ),
-      actions: [
-        if (MediaQuery.sizeOf(context).width < 480)
-          StudioToolsMenu(
-            tooltip: uiText(context, 'Strumenti'),
-            enabled: _valid,
-
-            onSelected: (value) {
-              if (value == 'diary') _diary();
-              if (value == 'research' && _thread != null) _research(_thread!);
-            },
-            tools: [
-              StudioTool(
-                'diary',
-                uiText(context, 'Diario personale'),
-                Icons.menu_book_outlined,
-              ),
-              if (!_history && _thread != null)
-                StudioTool(
-                  'research',
-                  uiText(context, 'Ricerca privata'),
-                  Icons.travel_explore_outlined,
-                  enabled: !_opening,
-                ),
-            ],
-          )
-        else ...[
-          IconButton(
-            tooltip: uiText(context, 'Diario personale'),
-            icon: const Icon(Icons.menu_book_outlined),
-            onPressed: _valid ? _diary : null,
-          ),
-          if (_thread case final String thread when !_history && _valid)
-            IconButton(
-              tooltip: uiText(context, 'Ricerca privata'),
-              icon: const Icon(Icons.travel_explore),
-              onPressed: _opening ? null : () => _research(thread),
+    appBar: !_history && compactWritingSpace(context)
+        ? null
+        : AppBar(
+            title: PersonalNavTitle(
+              _history
+                  ? uiText(context, 'Conversazioni')
+                  : uiText(context, 'Tu ed Emme'),
             ),
-        ],
-        if (!_history)
-          IconButton(
-            tooltip: uiText(context, 'Conversazioni precedenti'),
-            icon: const Icon(Icons.history),
-            onPressed: _opening ? null : () => setState(() => _history = true),
+            actions: [
+              if (MediaQuery.sizeOf(context).width < 480)
+                StudioToolsMenu(
+                  tooltip: uiText(context, 'Strumenti'),
+                  enabled: _valid,
+
+                  onSelected: (value) {
+                    if (value == 'diary') _diary();
+                    if (value == 'research' && _thread != null)
+                      _research(_thread!);
+                  },
+                  tools: [
+                    StudioTool(
+                      'diary',
+                      uiText(context, 'Diario personale'),
+                      Icons.menu_book_outlined,
+                    ),
+                    if (!_history && _thread != null)
+                      StudioTool(
+                        'research',
+                        uiText(context, 'Ricerca privata'),
+                        Icons.travel_explore_outlined,
+                        enabled: !_opening,
+                      ),
+                  ],
+                )
+              else ...[
+                IconButton(
+                  tooltip: uiText(context, 'Diario personale'),
+                  icon: const Icon(Icons.menu_book_outlined),
+                  onPressed: _valid ? _diary : null,
+                ),
+                if (_thread case final String thread when !_history && _valid)
+                  IconButton(
+                    tooltip: uiText(context, 'Ricerca privata'),
+                    icon: const Icon(Icons.travel_explore),
+                    onPressed: _opening ? null : () => _research(thread),
+                  ),
+              ],
+              if (!_history)
+                IconButton(
+                  tooltip: uiText(context, 'Conversazioni precedenti'),
+                  icon: const Icon(Icons.history),
+                  onPressed: _opening
+                      ? null
+                      : () => setState(() => _history = true),
+                ),
+              if (_history)
+                IconButton(
+                  tooltip: uiText(context, 'Torna alla conversazione'),
+                  icon: const Icon(Icons.chat_outlined),
+                  onPressed: _opening
+                      ? null
+                      : () => setState(() => _history = false),
+                ),
+              IconButton(
+                tooltip: uiText(context, 'Nuova conversazione'),
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: _opening ? null : () => _open(fresh: true),
+              ),
+            ],
           ),
-        if (_history)
-          IconButton(
-            tooltip: uiText(context, 'Torna alla conversazione'),
-            icon: const Icon(Icons.chat_outlined),
-            onPressed: _opening ? null : () => setState(() => _history = false),
-          ),
-        IconButton(
-          tooltip: uiText(context, 'Nuova conversazione'),
-          icon: const Icon(Icons.edit_outlined),
-          onPressed: _opening ? null : () => _open(fresh: true),
-        ),
-      ],
-    ),
     body: SafeArea(
       child: Column(
         children: [
@@ -415,6 +423,7 @@ class _PersonalChatPageState extends State<PersonalChatPage>
             Expanded(
               child: _Conversation(
                 key: ValueKey(_thread),
+                compactWriting: compactWritingSpace(context),
                 api: widget.api,
                 actor: _actor,
                 thread: _thread!,
@@ -571,6 +580,7 @@ class _TurnSources extends StatelessWidget {
 class _Conversation extends StatefulWidget {
   const _Conversation({
     super.key,
+    required this.compactWriting,
     required this.api,
     required this.actor,
     required this.thread,
@@ -581,6 +591,7 @@ class _Conversation extends StatefulWidget {
   final String actor, thread;
   final DraftVault vault;
   final Future<void> Function(String) openResearch;
+  final bool compactWriting;
   @override
   State<_Conversation> createState() => _ConversationState();
 }
@@ -783,7 +794,9 @@ class _ConversationState extends State<_Conversation> {
               ? 'La domanda supera il limite di caratteri.'
               : d.storageFailed
               ? 'Impossibile salvare la domanda sul dispositivo. Riprova prima di chiudere.'
-              : 'Invio da verificare. La domanda è salvata.',
+              : d.pending == null
+              ? groupIssue(e)
+              : null,
         );
         if (_denied(e)) await _load();
       }
@@ -1108,8 +1121,8 @@ class _ConversationState extends State<_Conversation> {
         );
     }
     final byResearch = {for (final r in _research) r['messageId']: r};
-    return Column(
-      children: [
+    return ChatViewport(
+      header: [
         if (_loadError != null)
           ListTile(
             title: Text(_loadError!),
@@ -1221,210 +1234,206 @@ class _ConversationState extends State<_Conversation> {
               ),
             ],
           ),
-        Expanded(
-          child: _authorized && _messages.isEmpty
-              ? Center(
-                  child: Text(uiText(context, 'Cosa vuoi chiedere a Emme?')),
-                )
-              : _PersonalTimeline(
-                  controller: _scroll,
-                  anchor: _messages.indexWhere((m) => m['id'] == _anchor),
-                  itemCount: _messages.length,
-                  itemBuilder: (context, i) {
-                    final m = _messages[i],
-                        id = m['id'],
-                        emme = m['actor_kind'] == 'miriam',
-                        turn = turns[id];
-                    final ref = m['reference'] as _Json?;
-                    final referred = ref?['kind'] == 'source'
-                        ? byFile[ref?['id']]
-                        : null;
-                    final files = [
-                      if (referred != null &&
-                          referred['filename'] is String &&
-                          referred['shared_message_id'] != id)
-                        referred,
-                      ...?byShare[id],
-                    ];
-                    final citations = messageSources(m, byMessage, byFile);
-                    final research = byResearch[id];
-                    final r = m['purpose'] == 'conversation' && !emme
-                        ? readings[id]
-                        : null;
-                    final attributed =
-                        r != null &&
-                        (r['explicitRequest'] == true ||
-                            r['requestMessageId'] != null ||
-                            m['assistanceContext'] != null ||
-                            _address(m['content'] as String) == m['content']);
-                    final answer = turn?['status'] == 'ready'
-                        ? (turn?['answer'] as String?)
-                        : null;
-                    final status = turn != null
-                        ? (answer != null
-                              ? null
-                              : switch (turn['status']) {
-                                  'pending' => 'Consultazione in corso…',
-                                  'unavailable' => 'La conversazione di origine non è accessibile.',
-                                  _ => 'Risposta non disponibile.',
-                                })
-                        : attributed
-                        ? _status(r)
-                        : null;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 7),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              if (emme)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 5),
-                                  child: ImageIcon(
-                                    emmeIcon,
-                                    size: 16,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .secondary,
-                                  ),
-                                ),
-                              Expanded(
-                                child: Text(
-                                  emme
-                                      ? m['author_name'] as String
-                                      : uiText(context, 'Tu'),
-                                  style: Theme.of(context).textTheme.labelLarge
-                                      ?.copyWith(
-                                        color: emme
-                                            ? Theme.of(context)
-                                                  .colorScheme
-                                                  .secondary
-                                            : null,
-                                      ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (!files.any((f) => f['filename'] == m['content']))
-                            SelectableText(
-                              m['content'] as String,
-                              style: Theme.of(context).textTheme.bodyLarge
-                                  ?.copyWith(
-                                    color: emme
-                                        ? Theme.of(context)
-                                              .colorScheme
-                                              .secondary
-                                        : null,
-                                  ),
-                            ),
-                          for (final f in files)
-                            ReceivedAttachment(
-                              api: widget.api,
-                              path:
-                                  '$_workspace/source-file?id=${Uri.encodeQueryComponent(f['id'] as String)}',
-                              filename: f['filename'] as String,
-                              withdrawn: f['withdrawn'] == true,
-                              mediaType: f['media_type'] as String?,
-                              onMessage: () => _jump(id as String),
-                            ),
-                          if (citations.isNotEmpty)
-                            MessageSources(
-                              entries: citations,
-                              open: _ownReference,
-                            ),
-                          if (m['reminder'] is _Json)
-                            WorkspaceChatActionLine(
-                              api: widget.api,
-                              workspace: widget.thread,
-                              messageId: id as String,
-                              authorId: m['author_id'] as String?,
-                              canWrite: _canWrite,
-                              reminder: m['reminder'] as _Json,
-                              vault: widget.vault,
-                              refresh: _load,
-                            ),
-                          if (research != null)
-                            TextButton.icon(
-                              icon: const Icon(Icons.travel_explore, size: 17),
-                              label: Text(
-                                uiText(
-                                  context,
-                                  research['status'] == 'ready'
-                                      ? 'Ricerca pronta'
-                                      : 'Dettagli ricerca',
-                                ),
-                              ),
-                              onPressed: () =>
-                                  widget.openResearch(research['id'] as String),
-                            ),
-                          if (answer != null) ...[
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                ImageIcon(
+      ],
+      timeline: ClipRect(
+        child: _authorized && _messages.isEmpty
+            ? Center(child: Text(uiText(context, 'Cosa vuoi chiedere a Emme?')))
+            : _PersonalTimeline(
+                controller: _scroll,
+                anchor: _messages.indexWhere((m) => m['id'] == _anchor),
+                itemCount: _messages.length,
+                itemBuilder: (context, i) {
+                  final m = _messages[i],
+                      id = m['id'],
+                      emme = m['actor_kind'] == 'miriam',
+                      turn = turns[id];
+                  final ref = m['reference'] as _Json?;
+                  final referred = ref?['kind'] == 'source'
+                      ? byFile[ref?['id']]
+                      : null;
+                  final files = [
+                    if (referred != null &&
+                        referred['filename'] is String &&
+                        referred['shared_message_id'] != id)
+                      referred,
+                    ...?byShare[id],
+                  ];
+                  final citations = messageSources(m, byMessage, byFile);
+                  final research = byResearch[id];
+                  final r = m['purpose'] == 'conversation' && !emme
+                      ? readings[id]
+                      : null;
+                  final attributed =
+                      r != null &&
+                      (r['explicitRequest'] == true ||
+                          r['requestMessageId'] != null ||
+                          m['assistanceContext'] != null ||
+                          _address(m['content'] as String) == m['content']);
+                  final answer = turn?['status'] == 'ready'
+                      ? (turn?['answer'] as String?)
+                      : null;
+                  final status = turn != null
+                      ? (answer != null
+                            ? null
+                            : switch (turn['status']) {
+                                'pending' => 'Consultazione in corso…',
+                                'unavailable' => 'La conversazione di origine non è accessibile.',
+                                _ => 'Risposta non disponibile.',
+                              })
+                      : attributed
+                      ? _status(r)
+                      : null;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            if (emme)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 5),
+                                child: ImageIcon(
                                   emmeIcon,
                                   size: 16,
                                   color: Theme.of(context)
                                       .colorScheme
                                       .secondary,
                                 ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  uiText(context, 'Emme · Solo tu'),
-                                  style: Theme.of(context).textTheme.labelLarge,
-                                ),
-                              ],
-                            ),
-                            SelectableText(
-                              answer,
-                              style: Theme.of(context).textTheme.bodyLarge
-                                  ?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .secondary,
-                                  ),
-                            ),
-                            _TurnSources(
-                              key: ValueKey(turn!['id']),
-                              entries: groupRows(turn['references']),
-                              open: (ref) => _source(turn, ref),
+                              ),
+                            Expanded(
+                              child: Text(
+                                emme
+                                    ? m['author_name'] as String
+                                    : uiText(context, 'Tu'),
+                                style: Theme.of(context).textTheme.labelLarge
+                                    ?.copyWith(
+                                      color: emme
+                                          ? Theme.of(context)
+                                                .colorScheme
+                                                .secondary
+                                          : null,
+                                    ),
+                              ),
                             ),
                           ],
-                          if (status != null)
-                            Text(
-                              uiText(context, status),
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          if (turn != null && _canRetryTurn(turn))
-                            TextButton(
-                              onPressed: editable && !_acting
-                                  ? () => _retryTurn(turn)
-                                  : null,
-                              child: Text(
-                                uiText(context, 'Riprova consultazione'),
+                        ),
+                        if (!files.any((f) => f['filename'] == m['content']))
+                          SelectableText(
+                            m['content'] as String,
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(
+                                  color: emme
+                                      ? Theme.of(context).colorScheme.secondary
+                                      : null,
+                                ),
+                          ),
+                        for (final f in files)
+                          ReceivedAttachment(
+                            api: widget.api,
+                            path:
+                                '$_workspace/source-file?id=${Uri.encodeQueryComponent(f['id'] as String)}',
+                            filename: f['filename'] as String,
+                            withdrawn: f['withdrawn'] == true,
+                            mediaType: f['media_type'] as String?,
+                            onMessage: () => _jump(id as String),
+                          ),
+                        if (citations.isNotEmpty)
+                          MessageSources(
+                            entries: citations,
+                            open: _ownReference,
+                          ),
+                        if (m['reminder'] is _Json)
+                          WorkspaceChatActionLine(
+                            api: widget.api,
+                            workspace: widget.thread,
+                            messageId: id as String,
+                            authorId: m['author_id'] as String?,
+                            canWrite: _canWrite,
+                            reminder: m['reminder'] as _Json,
+                            vault: widget.vault,
+                            refresh: _load,
+                          ),
+                        if (research != null)
+                          TextButton.icon(
+                            icon: const Icon(Icons.travel_explore, size: 17),
+                            label: Text(
+                              uiText(
+                                context,
+                                research['status'] == 'ready'
+                                    ? 'Ricerca pronta'
+                                    : 'Dettagli ricerca',
                               ),
                             ),
-                          if (status != null &&
-                              turn == null &&
-                              r?['status'] == 'failed' &&
-                              assistantFailureReason(r?['error_code']) !=
-                                  AssistantFailureReason.other)
-                            TextButton(
-                              onPressed: _allowed && !_acting
-                                  ? () => _retry(r!['id'] as String)
-                                  : null,
-                              child: Text(
-                                uiText(context, 'Riprova questa richiesta'),
+                            onPressed: () =>
+                                widget.openResearch(research['id'] as String),
+                          ),
+                        if (answer != null) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              ImageIcon(
+                                emmeIcon,
+                                size: 16,
+                                color: Theme.of(context).colorScheme.secondary,
                               ),
-                            ),
+                              const SizedBox(width: 5),
+                              Text(
+                                uiText(context, 'Emme · Solo tu'),
+                                style: Theme.of(context).textTheme.labelLarge,
+                              ),
+                            ],
+                          ),
+                          SelectableText(
+                            answer,
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .secondary,
+                                ),
+                          ),
+                          _TurnSources(
+                            key: ValueKey(turn!['id']),
+                            entries: groupRows(turn['references']),
+                            open: (ref) => _source(turn, ref),
+                          ),
                         ],
-                      ),
-                    );
-                  },
-                ),
-        ),
-        if (_actionError != null) Text(_actionError!),
+                        if (status != null)
+                          Text(
+                            uiText(context, status),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        if (turn != null && _canRetryTurn(turn))
+                          TextButton(
+                            onPressed: editable && !_acting
+                                ? () => _retryTurn(turn)
+                                : null,
+                            child: Text(
+                              uiText(context, 'Riprova consultazione'),
+                            ),
+                          ),
+                        if (status != null &&
+                            turn == null &&
+                            r?['status'] == 'failed' &&
+                            assistantFailureReason(r?['error_code']) !=
+                                AssistantFailureReason.other)
+                          TextButton(
+                            onPressed: _allowed && !_acting
+                                ? () => _retry(r!['id'] as String)
+                                : null,
+                            child: Text(
+                              uiText(context, 'Riprova questa richiesta'),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+      ),
+      composer: [
+        if (_actionError != null) Text(uiText(context, _actionError!)),
         if (d?.storageFailed == true)
           TextButton(
             onPressed: () async {
@@ -1452,9 +1461,13 @@ class _ConversationState extends State<_Conversation> {
                   child: TextField(
                     controller: _editor,
                     enabled: editable,
-                    maxLines: 4,
+                    maxLines: widget.compactWriting ? 2 : 4,
                     minLines: 1,
                     decoration: InputDecoration(
+                      isDense: widget.compactWriting,
+                      constraints: widget.compactWriting
+                          ? compactInlineChatField
+                          : null,
                       labelText: uiText(context, 'Messaggio privato'),
                     ),
                     onChanged: (text) {
@@ -1468,12 +1481,7 @@ class _ConversationState extends State<_Conversation> {
                     },
                   ),
                 ),
-                if (d?.pending != null && !_sending)
-                  TextButton(
-                    onPressed: _allowed ? _send : null,
-                    child: Text(uiText(context, 'Verifica invio')),
-                  )
-                else
+                if (d?.pending == null || _sending)
                   IconButton(
                     tooltip: uiText(context, 'Invia'),
                     icon: const Icon(Icons.send),
@@ -1485,6 +1493,8 @@ class _ConversationState extends State<_Conversation> {
               ],
             ),
           ),
+        if (_authorized && d?.pending != null && !_sending)
+          PendingChatSend(onCheck: _allowed && !_acting ? _send : null),
       ],
     );
   }

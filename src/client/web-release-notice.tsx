@@ -41,6 +41,7 @@ function ReleaseGate({
   const { t: uiText } = useUiLanguage();
   const [phase, setPhase] = useState<Phase>("checking"),
     [opened, setOpened] = useState(false);
+  const [chatState, setChatState] = useState<"draft" | "pending" | null>(null);
   const dialog = useRef<HTMLDialogElement>(null),
     surface = useRef<HTMLDivElement>(null);
   const retry = useRef<() => void>(() => {}),
@@ -59,6 +60,17 @@ function ReleaseGate({
           new CustomEvent("miriam:microphone", { detail: "release" }),
         );
       phaseNow = next;
+      if (next === "offline") {
+        // The modal hides the chat while locked. Read only the state, never
+        // draft text, and give an unconfirmed send priority over a draft.
+        setChatState(
+          surface.current?.querySelector('[data-chat-state="pending"]')
+            ? "pending"
+            : surface.current?.querySelector('[data-chat-state="draft"]')
+              ? "draft"
+              : null,
+        );
+      }
       document.documentElement.dataset.releaseGate =
         next === "current" ? "open" : "locked";
       if (surface.current) surface.current.inert = next !== "current";
@@ -96,7 +108,7 @@ function ReleaseGate({
         ) ||
         Number(document.documentElement.dataset.releaseWrites) > 0 ||
         !!document.querySelector(
-          '[aria-label="Allegati in ordine di invio"], audio[src^="blob:"], [aria-busy="true"]',
+          '[data-chat-state], [aria-label="Allegati in ordine di invio"], audio[src^="blob:"], [aria-busy="true"]',
         );
       set("update");
       if (!changedForm) navigate();
@@ -232,6 +244,7 @@ function ReleaseGate({
         ref={dialog}
         className={styles.notice}
         aria-labelledby="release-title"
+        aria-describedby={phase === "offline" ? "release-status" : undefined}
         onCancel={(e) => e.preventDefault()}
       >
         <h2 id="release-title" aria-live="polite">
@@ -243,10 +256,18 @@ function ReleaseGate({
         </h2>
         {phase === "offline" && (
           <>
-            <p>
-              {uiText(
-                "RIMIAM riprenderà appena sarà possibile verificare la versione online.",
-              )}
+            <p id="release-status" role="status">
+              {chatState === "pending"
+                ? uiText(
+                    "Invio da verificare. Quando torni online, controlla l’esito prima di riprovare.",
+                  )
+                : chatState === "draft"
+                  ? uiText(
+                      "La bozza resta in questa scheda. Quando torni online, scegli tu se inviarla.",
+                    )
+                  : uiText(
+                      "RIMIAM riprenderà appena sarà possibile verificare la versione online.",
+                    )}
             </p>
             <button type="button" onClick={() => retry.current()}>
               {uiText("Riprova")}

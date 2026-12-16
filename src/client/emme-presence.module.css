@@ -243,8 +243,21 @@
     background: var(--white);
   }
 }
-@media (max-width: 364px),
-  (min-width: 761px) and (max-width: 1050px) and (max-height: 500px) {
+@container workspace-tools (max-width: calc(164px + 11.25rem)) {
+  .buttonText {
+    display: none;
+  }
+  .presence button.avatar {
+    width: 44px;
+    padding-inline: 0;
+    gap: 3px;
+  }
+  .unavailableMark {
+    max-width: 15px;
+    max-height: 15px;
+  }
+}
+@media (min-width: 761px) and (max-width: 1050px) and (max-height: 500px) {
   .buttonText {
     display: none;
   }

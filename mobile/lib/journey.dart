@@ -10,6 +10,7 @@ import 'answer_recipients.dart';
 import 'message_sources.dart';
 import 'message_deletion.dart';
 import 'chat_message_layout.dart';
+import 'chat_viewport.dart';
 import 'chat_reply.dart';
 import 'diary.dart';
 import 'message_diary.dart';
@@ -1656,6 +1657,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
 
   Widget _composerActions({
     required ChatJournal journal,
+    required double visibleHeight,
     required bool asking,
     required bool privateDocument,
     required bool referencesAvailable,
@@ -1664,6 +1666,12 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: _editor,
       builder: (context, value, child) {
+        if (!_sending && journal.pending != null) {
+          return PendingChatSend(
+            onCheck: _send,
+            newerDraft: journal.hasNewerDraft,
+          );
+        }
         final empty = value.text.trim().isEmpty;
         final canSend =
             enabled &&
@@ -1698,6 +1706,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
               ),
             Expanded(
               child: ChatSendButton(
+                visibleHeight: visibleHeight,
                 editorFocus: _focus,
                 asking: asking,
                 connection: _connection,
@@ -1729,9 +1738,7 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
     }
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final availableHeight =
-        MediaQuery.sizeOf(context).height -
-        MediaQuery.viewInsetsOf(context).bottom;
+    final availableHeight = chatVisibleHeight(context);
     final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
     final short =
         availableHeight < 300 * textScale ||
@@ -1758,243 +1765,257 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
           ),
       jump: (id) => _timeline.currentState?.showMessage(id),
     );
+    final writing = compactWritingSpace(context) && !_searchOpen;
     final chat = Scaffold(
       resizeToAvoidBottomInset: true,
-      appBar: AppBar(
-        titleSpacing: Navigator.canPop(context) && compact ? 4 : 16,
-        leadingWidth: compact ? 48 : null,
-        title: Tooltip(
-          message: uiText(context, 'Persone e accesso'),
-          child: InkWell(
-            onTap: _sameVisit(_accessEpoch) && !_personal
-                ? () => _openTool('people')
-                : null,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    child: Text(
-                      _name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontSize: compact ? 20 : 22,
-                        letterSpacing: -.55,
-                        fontWeight: FontWeight.w700,
-                        color: workspaceTitleAccent(context),
-                      ),
+      appBar: writing
+          ? null
+          : AppBar(
+              titleSpacing: Navigator.canPop(context) && compact ? 4 : 16,
+              leadingWidth: compact ? 48 : null,
+              title: Tooltip(
+                message: uiText(context, 'Persone e accesso'),
+                child: InkWell(
+                  onTap: _sameVisit(_accessEpoch) && !_personal
+                      ? () => _openTool('people')
+                      : null,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            _name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontSize: compact ? 20 : 22,
+                              letterSpacing: -.55,
+                              fontWeight: FontWeight.w700,
+                              color: workspaceTitleAccent(context),
+                            ),
+                          ),
+                        ),
+                        if (_sameVisit(_accessEpoch) && !_personal)
+                          const Icon(Icons.expand_more, size: 17),
+                      ],
                     ),
                   ),
-                  if (_sameVisit(_accessEpoch) && !_personal)
-                    const Icon(Icons.expand_more, size: 17),
-                ],
+                ),
               ),
-            ),
-          ),
-        ),
-        actions: [
-          if (short && _sameVisit(_accessEpoch)) search,
-          if (_active && _revision != null && widget.api.actorId == _actor)
-            WorkspacePresence(
-              api: widget.api,
-              workspace: widget.workspaceId,
-              revision: _revision!,
-              assistant: _assistantName,
-              openWork: (id) => _openTool('analyses', workId: id),
-              readingStates: _readingStates,
-              unconfigured: _connection.settings != null && !_connection.ready,
-              openContext: () => _openTool('context'),
-            ),
-          if (short && !compact)
-            IconButton(
-              onPressed: _openCollection,
-              tooltip: uiText(context, 'Condivisi'),
-              icon: const Icon(Icons.folder_outlined),
-            ),
-          StudioToolsMenu(
-            tooltip: uiText(context, 'Strumenti dello spazio'),
+              actions: [
+                if (short && _sameVisit(_accessEpoch)) search,
+                if (_active &&
+                    _revision != null &&
+                    widget.api.actorId == _actor)
+                  WorkspacePresence(
+                    api: widget.api,
+                    workspace: widget.workspaceId,
+                    revision: _revision!,
+                    assistant: _assistantName,
+                    openWork: (id) => _openTool('analyses', workId: id),
+                    readingStates: _readingStates,
+                    unconfigured:
+                        _connection.settings != null && !_connection.ready,
+                    openContext: () => _openTool('context'),
+                  ),
+                if (short && !compact)
+                  IconButton(
+                    onPressed: _openCollection,
+                    tooltip: uiText(context, 'Condivisi'),
+                    icon: const Icon(Icons.folder_outlined),
+                  ),
+                StudioToolsMenu(
+                  tooltip: uiText(context, 'Strumenti dello spazio'),
 
-            onSelected: (name) => name == 'reload-milestones'
-                ? _readMilestones()
-                : _openTool(name),
-            tools: [
-              if (short && compact)
-                StudioTool(
-                  'documents',
-                  uiText(context, 'Condivisi'),
-                  Icons.folder_outlined,
-                ),
-              if (_milestonesFailed)
-                StudioTool(
-                  'reload-milestones',
-                  uiText(context, 'Ricarica attività'),
-                  Icons.refresh_rounded,
-                ),
-              StudioTool(
-                'tasks',
-                uiText(context, 'In programma'),
-                Icons.event_available_outlined,
-              ),
-              StudioTool(
-                'context',
-                uiText(context, 'Contesto condiviso'),
-                Icons.layers_outlined,
-              ),
-              StudioTool(
-                'diary',
-                uiText(context, 'Diario dello spazio'),
-                Icons.menu_book_outlined,
-              ),
-              StudioTool(
-                'goal',
-                uiText(context, 'Direzione'),
-                Icons.explore_outlined,
-              ),
-              StudioTool(
-                'questions',
-                uiText(context, 'Domande aperte'),
-                Icons.help_outline_rounded,
-              ),
-              StudioTool(
-                'activity',
-                uiText(context, 'Attività e argomenti'),
-                Icons.checklist_rounded,
-              ),
-              null,
-              StudioTool(
-                'analyses',
-                uiText(context, 'Analisi di Emme'),
-                Icons.insights_rounded,
-              ),
-              StudioTool(
-                'research',
-                uiText(context, 'Ricerca sul web'),
-                Icons.travel_explore_outlined,
-              ),
-              StudioTool(
-                'calendar',
-                uiText(context, 'Calendario'),
-                Icons.calendar_today_outlined,
-              ),
-              StudioTool(
-                'email',
-                uiText(context, 'Posta'),
-                Icons.mail_outline_rounded,
-              ),
-              null,
-              StudioTool(
-                'people',
-                uiText(context, 'Persone e accesso'),
-                Icons.group_outlined,
-              ),
-              StudioTool(
-                'assistant',
-                uiText(context, 'Configura Emme'),
-                Icons.tune_rounded,
-              ),
-              StudioTool(
-                'notifications',
-                uiText(context, 'Notifiche'),
-                Icons.notifications_none_rounded,
-              ),
-              StudioTool(
-                'voice',
-                uiText(context, 'Messaggi vocali'),
-                Icons.mic_none_rounded,
-              ),
-              StudioTool(
-                'call',
-                uiText(context, 'Chiamata audio'),
-                Icons.phone_outlined,
-              ),
-              null,
-              StudioTool(
-                'guide',
-                uiText(context, 'Guida dello spazio'),
-                Icons.map_outlined,
-              ),
-              StudioTool(
-                'feedback',
-                uiText(context, 'Feedback beta'),
-                Icons.feedback_outlined,
-              ),
-            ],
-          ),
-        ],
-        bottom: short
-            ? null
-            : PreferredSize(
-                preferredSize: const Size.fromHeight(48),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(color: colors.outlineVariant),
+                  onSelected: (name) => name == 'reload-milestones'
+                      ? _readMilestones()
+                      : _openTool(name),
+                  tools: [
+                    if (short && compact)
+                      StudioTool(
+                        'documents',
+                        uiText(context, 'Condivisi'),
+                        Icons.folder_outlined,
+                      ),
+                    if (_milestonesFailed)
+                      StudioTool(
+                        'reload-milestones',
+                        uiText(context, 'Ricarica attività'),
+                        Icons.refresh_rounded,
+                      ),
+                    StudioTool(
+                      'tasks',
+                      uiText(context, 'In programma'),
+                      Icons.event_available_outlined,
                     ),
-                  ),
-                  child: Row(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Semantics(
-                          selected: true,
-                          child: Row(
-                            children: [
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: colors.primary,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const SizedBox.square(dimension: 5),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                uiText(context, 'Chat'),
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.primary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: TextButton.icon(
-                            onPressed: _openCollection,
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                              ),
-                            ),
-                            icon: const Icon(Icons.folder_outlined, size: 18),
-                            label: Text(
-                              uiText(context, 'Condivisi'),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (_sameVisit(_accessEpoch)) search,
-                      const SizedBox(width: 4),
-                    ],
-                  ),
+                    StudioTool(
+                      'context',
+                      uiText(context, 'Contesto condiviso'),
+                      Icons.layers_outlined,
+                    ),
+                    StudioTool(
+                      'diary',
+                      uiText(context, 'Diario dello spazio'),
+                      Icons.menu_book_outlined,
+                    ),
+                    StudioTool(
+                      'goal',
+                      uiText(context, 'Direzione'),
+                      Icons.explore_outlined,
+                    ),
+                    StudioTool(
+                      'questions',
+                      uiText(context, 'Domande aperte'),
+                      Icons.help_outline_rounded,
+                    ),
+                    StudioTool(
+                      'activity',
+                      uiText(context, 'Attività e argomenti'),
+                      Icons.checklist_rounded,
+                    ),
+                    null,
+                    StudioTool(
+                      'analyses',
+                      uiText(context, 'Analisi di Emme'),
+                      Icons.insights_rounded,
+                    ),
+                    StudioTool(
+                      'research',
+                      uiText(context, 'Ricerca sul web'),
+                      Icons.travel_explore_outlined,
+                    ),
+                    StudioTool(
+                      'calendar',
+                      uiText(context, 'Calendario'),
+                      Icons.calendar_today_outlined,
+                    ),
+                    StudioTool(
+                      'email',
+                      uiText(context, 'Posta'),
+                      Icons.mail_outline_rounded,
+                    ),
+                    null,
+                    StudioTool(
+                      'people',
+                      uiText(context, 'Persone e accesso'),
+                      Icons.group_outlined,
+                    ),
+                    StudioTool(
+                      'assistant',
+                      uiText(context, 'Configura Emme'),
+                      Icons.tune_rounded,
+                    ),
+                    StudioTool(
+                      'notifications',
+                      uiText(context, 'Notifiche'),
+                      Icons.notifications_none_rounded,
+                    ),
+                    StudioTool(
+                      'voice',
+                      uiText(context, 'Messaggi vocali'),
+                      Icons.mic_none_rounded,
+                    ),
+                    StudioTool(
+                      'call',
+                      uiText(context, 'Chiamata audio'),
+                      Icons.phone_outlined,
+                    ),
+                    null,
+                    StudioTool(
+                      'guide',
+                      uiText(context, 'Guida dello spazio'),
+                      Icons.map_outlined,
+                    ),
+                    StudioTool(
+                      'feedback',
+                      uiText(context, 'Feedback beta'),
+                      Icons.feedback_outlined,
+                    ),
+                  ],
                 ),
-              ),
-      ),
+              ],
+              bottom: short
+                  ? null
+                  : PreferredSize(
+                      preferredSize: const Size.fromHeight(48),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(color: colors.outlineVariant),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              child: Semantics(
+                                selected: true,
+                                child: Row(
+                                  children: [
+                                    DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: colors.primary,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const SizedBox.square(
+                                        dimension: 5,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      uiText(context, 'Chat'),
+                                      style: theme.textTheme.titleSmall
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: colors.primary,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: TextButton.icon(
+                                  onPressed: _openCollection,
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.folder_outlined,
+                                    size: 18,
+                                  ),
+                                  label: Text(
+                                    uiText(context, 'Condivisi'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (_sameVisit(_accessEpoch)) search,
+                            const SizedBox(width: 4),
+                          ],
+                        ),
+                      ),
+                    ),
+            ),
       body: SafeArea(
-        top: false,
+        top: writing,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(
               maxWidth: ChatTimelineLayout.wideWidth,
             ),
-            child: Column(
-              children: [
+            child: ChatViewport(
+              header: [
                 if (_revision != null && _savedInSpace != null && !short)
                   Semantics(
                     liveRegion: true,
@@ -2030,418 +2051,403 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                     action: 'Aggiorna',
                     onTap: () => _refresh(force: true),
                   ),
-                Expanded(
-                  child: _revision == null && _loadProblem.isEmpty
-                      ? Center(
-                          child: StudioLoading(
-                            label: uiText(context, 'Caricamento conversazione'),
-                          ),
-                        )
-                      : _messages.isEmpty
-                      ? Center(
-                          child: StudioEmpty(
-                            icon: _loadProblem.isEmpty
-                                ? Icons.forum_outlined
-                                : Icons.cloud_off_outlined,
-                            label: _loadProblem.isEmpty
-                                ? uiText(
-                                    context,
-                                    'Nessun messaggio nello spazio.',
-                                  )
-                                : uiText(
-                                    context,
-                                    'Conversazione non disponibile.',
-                                  ),
-                          ),
-                        )
-                      : ChatTimelineLayout(
+              ],
+              timeline: ClipRect(
+                child: _revision == null && _loadProblem.isEmpty
+                    ? Center(
+                        child: StudioLoading(
+                          label: uiText(context, 'Caricamento conversazione'),
+                        ),
+                      )
+                    : _messages.isEmpty
+                    ? Center(
+                        child: StudioEmpty(
+                          icon: _loadProblem.isEmpty
+                              ? Icons.forum_outlined
+                              : Icons.cloud_off_outlined,
+                          label: _loadProblem.isEmpty
+                              ? uiText(
+                                  context,
+                                  'Nessun messaggio nello spazio.',
+                                )
+                              : uiText(
+                                  context,
+                                  'Conversazione non disponibile.',
+                                ),
+                        ),
+                      )
+                    : ChatTimelineLayout(
+                        api: widget.api,
+                        workspace: widget.workspaceId,
+                        revision: _revision,
+                        builder: (compact, photos) => WorkspaceReadingTimeline(
+                          key: _timeline,
                           api: widget.api,
-                          workspace: widget.workspaceId,
-                          revision: _revision,
-                          builder: (compact, photos) => WorkspaceReadingTimeline(
-                            key: _timeline,
-                            api: widget.api,
-                            actor: _actor,
-                            workspaceId: widget.workspaceId,
-                            ids: _messageIds,
-                            reading: _attention,
-                            onRecap: (anchor) =>
-                                _openTool('recap', messageId: anchor),
-                            initialMessageId: widget.initialMessageId,
-                            onRefresh: () => _refresh(force: true),
-                            row: (context, index) {
-                              final item = _messages[index];
-                              final files =
-                                  _filesByMessage[item.id] ?? const [];
-                              final filenamesOnly =
-                                  files.isNotEmpty &&
-                                  files.every(
-                                    (file) => file['filename'] is String,
-                                  ) &&
-                                  item.content ==
-                                      files
-                                          .map((file) => file['filename'])
-                                          .join(', ');
-                              final steps =
-                                  _handoffs[item.id] ?? const <GroupRecord>[];
-                              final stepsExpanded =
-                                  _expandedStepsMessage == item.id;
-                              final prev = index == 0
-                                  ? null
-                                  : _messages[index - 1];
-                              final startOfDay =
-                                  prev == null ||
-                                  !DateUtils.isSameDay(
-                                    item.sentAt,
-                                    prev.sentAt,
-                                  );
-                              final interval =
-                                  prev != null &&
-                                  !startOfDay &&
-                                  item.sentAt.difference(prev.sentAt) >=
-                                      const Duration(hours: 2);
-                              final continuation =
-                                  prev != null &&
-                                  !startOfDay &&
-                                  !interval &&
-                                  item.purpose != 'followup_reminder' &&
-                                  prev.purpose != 'followup_reminder' &&
-                                  (item.fromEmme &&
-                                          prev.fromEmme &&
-                                          prev.author == item.author ||
-                                      item.human &&
-                                          prev.human &&
-                                          item.authorId != null &&
-                                          prev.authorId == item.authorId);
-                              final local = MaterialLocalizations.of(context);
-                              final padding = EdgeInsetsDirectional.fromSTEB(
-                                16,
-                                continuation ? 0 : 11,
-                                16,
-                                2,
-                              );
-                              final heading = <Widget>[
-                                if (startOfDay || compact && interval)
-                                  Padding(
-                                    padding: const EdgeInsets.only(
-                                      bottom: 10,
-                                      top: 6,
-                                    ),
-                                    child: Stack(
-                                      alignment: Alignment.center,
-                                      children: [
-                                        const Divider(height: 1),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                          ),
-                                          color: colors.surface,
-                                          child: Text(
-                                            compact
-                                                ? [
-                                                    if (startOfDay)
-                                                      chatDayLabel(
-                                                        context,
-                                                        item.sentAt,
-                                                        DateTime.now(),
-                                                      ),
-                                                    local.formatTimeOfDay(
-                                                      TimeOfDay.fromDateTime(
-                                                        item.sentAt,
-                                                      ),
-                                                    ),
-                                                  ].join(' · ')
-                                                : local.formatMediumDate(
-                                                    item.sentAt,
-                                                  ),
-                                            style: theme.textTheme.labelMedium
-                                                ?.copyWith(
-                                                  color:
-                                                      colors.onSurfaceVariant,
-                                                ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                          actor: _actor,
+                          workspaceId: widget.workspaceId,
+                          ids: _messageIds,
+                          reading: _attention,
+                          onRecap: (anchor) =>
+                              _openTool('recap', messageId: anchor),
+                          initialMessageId: widget.initialMessageId,
+                          onRefresh: () => _refresh(force: true),
+                          row: (context, index) {
+                            final item = _messages[index];
+                            final files = _filesByMessage[item.id] ?? const [];
+                            final filenamesOnly =
+                                files.isNotEmpty &&
+                                files.every(
+                                  (file) => file['filename'] is String,
+                                ) &&
+                                item.content ==
+                                    files
+                                        .map((file) => file['filename'])
+                                        .join(', ');
+                            final steps =
+                                _handoffs[item.id] ?? const <GroupRecord>[];
+                            final stepsExpanded =
+                                _expandedStepsMessage == item.id;
+                            final prev = index == 0
+                                ? null
+                                : _messages[index - 1];
+                            final startOfDay =
+                                prev == null ||
+                                !DateUtils.isSameDay(item.sentAt, prev.sentAt);
+                            final interval =
+                                prev != null &&
+                                !startOfDay &&
+                                item.sentAt.difference(prev.sentAt) >=
+                                    const Duration(hours: 2);
+                            final continuation =
+                                prev != null &&
+                                !startOfDay &&
+                                !interval &&
+                                item.purpose != 'followup_reminder' &&
+                                prev.purpose != 'followup_reminder' &&
+                                (item.fromEmme &&
+                                        prev.fromEmme &&
+                                        prev.author == item.author ||
+                                    item.human &&
+                                        prev.human &&
+                                        item.authorId != null &&
+                                        prev.authorId == item.authorId);
+                            final local = MaterialLocalizations.of(context);
+                            final padding = EdgeInsetsDirectional.fromSTEB(
+                              16,
+                              continuation ? 0 : 11,
+                              16,
+                              2,
+                            );
+                            final heading = <Widget>[
+                              if (startOfDay || compact && interval)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: 10,
+                                    top: 6,
                                   ),
-                              ];
-                              if (_isDeleted(item)) {
-                                return Padding(
-                                  padding: padding,
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                  child: Stack(
+                                    alignment: Alignment.center,
                                     children: [
-                                      ...heading,
-                                      if (!continuation)
-                                        _signature(item, compact, photos),
-                                      const DeletedMessage(),
+                                      const Divider(height: 1),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                        ),
+                                        color: colors.surface,
+                                        child: Text(
+                                          compact
+                                              ? [
+                                                  if (startOfDay)
+                                                    chatDayLabel(
+                                                      context,
+                                                      item.sentAt,
+                                                      DateTime.now(),
+                                                    ),
+                                                  local.formatTimeOfDay(
+                                                    TimeOfDay.fromDateTime(
+                                                      item.sentAt,
+                                                    ),
+                                                  ),
+                                                ].join(' · ')
+                                              : local.formatMediumDate(
+                                                  item.sentAt,
+                                                ),
+                                          style: theme.textTheme.labelMedium
+                                              ?.copyWith(
+                                                color: colors.onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ),
                                     ],
                                   ),
-                                );
-                              }
+                                ),
+                            ];
+                            if (_isDeleted(item)) {
                               return Padding(
                                 padding: padding,
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     ...heading,
-                                    SwipeToReply(
-                                      key: ValueKey('reply-${item.id}'),
-                                      reply: swipeReply
-                                          ? () => _swipeReply(item.id)
-                                          : null,
-                                      child: Stack(
-                                        children: [
-                                          ConstrainedBox(
-                                            constraints: const BoxConstraints(
-                                              minHeight: 44,
-                                            ),
-                                            child: Padding(
-                                              padding:
-                                                  const EdgeInsetsDirectional.only(
-                                                    end: 44,
-                                                  ),
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.stretch,
-                                                children: [
-                                                  if (!continuation)
-                                                    _signature(
-                                                      item,
-                                                      compact,
-                                                      photos,
-                                                    ),
-                                                  if (_byId[item.quote]
-                                                      case final original?)
-                                                    ChatQuote(
-                                                      onOpen: () => _timeline
-                                                          .currentState
-                                                          ?.showMessage(
-                                                            original.id,
-                                                          ),
-                                                      label:
-                                                          '${original.author} · ${item.quoteDeleted || _isDeleted(original) ? uiText(context, 'Messaggio eliminato') : original.content}',
-                                                    )
-                                                  else if (item.quoteDeleted)
-                                                    const DeletedMessage(),
-                                                  const SizedBox(height: 2),
-                                                  if (item.reference != null &&
-                                                      (item.purpose ==
-                                                              'goal_event' ||
-                                                          item.purpose ==
-                                                              'workstream_event'))
-                                                    TextButton.icon(
-                                                      icon: Icon(
-                                                        item.purpose ==
-                                                                'goal_event'
-                                                            ? Icons
-                                                                  .flag_outlined
-                                                            : Icons.tag,
-                                                      ),
-                                                      onPressed: () =>
-                                                          _showReference(
-                                                            item.reference!,
-                                                          ),
-                                                      label: Text(item.content),
-                                                    )
-                                                  else if (item
-                                                          .content
-                                                          .isNotEmpty &&
-                                                      !filenamesOnly &&
-                                                      item.taskOffer == null)
-                                                    Text(
-                                                      item.content,
-                                                      style: theme
-                                                          .textTheme
-                                                          .bodyLarge
-                                                          ?.copyWith(
-                                                            color: item.fromEmme
-                                                                ? colors
-                                                                      .secondary
-                                                                : colors
-                                                                      .onSurface,
-                                                          ),
-                                                    ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                          PositionedDirectional(
-                                            top: 0,
-                                            end: 0,
-                                            child: SizedBox.square(
-                                              dimension: 44,
-                                              child: _messageMenu(item),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    if (item.taskOffer != null ||
-                                        item.reminder != null)
-                                      WorkspaceChatActionLine(
-                                        api: widget.api,
-                                        workspace: widget.workspaceId,
-                                        messageId: item.id,
-                                        authorId: item.authorId,
-                                        canWrite: _canPost,
-                                        taskOffer: item.taskOffer,
-                                        reminder: item.reminder,
-                                        vault: widget.vault,
-                                        refresh: () => _refresh(force: true),
-                                      ),
-                                    if (item.reference != null &&
-                                        item.purpose != 'goal_event' &&
-                                        item.purpose != 'workstream_event')
-                                      Align(
-                                        alignment:
-                                            AlignmentDirectional.centerStart,
-                                        child: TextButton.icon(
-                                          onPressed: () =>
-                                              _showReference(item.reference!),
-                                          icon: const Icon(
-                                            Icons.link,
-                                            size: 17,
-                                          ),
-                                          label: Text(
-                                            uiText(context, 'Vedi riferimento'),
-                                          ),
-                                        ),
-                                      ),
-                                    if (item.operation?['workstreamId']
-                                        case final String id)
-                                      Align(
-                                        alignment:
-                                            AlignmentDirectional.centerStart,
-                                        child: TextButton.icon(
-                                          onPressed: () => _openTool(
-                                            'activity',
-                                            topicId: id,
-                                          ),
-                                          icon: const Icon(Icons.tag, size: 17),
-                                          label: Text(
-                                            uiText(
-                                              context,
-                                              'Apri argomento · {0}',
-                                              [item.operation!['title']],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    if (item.sources.isNotEmpty)
-                                      MessageSources(
-                                        entries: item.sources,
-                                        open: _showReference,
-                                      ),
-                                    if (steps.length > 1)
-                                      TextButton.icon(
-                                        icon: Icon(
-                                          stepsExpanded
-                                              ? Icons.expand_less
-                                              : Icons.expand_more,
-                                          size: 18,
-                                        ),
-                                        label: Text(
-                                          '${uiText(context, 'Passi proposti')} · ${steps.length}',
-                                        ),
-                                        onPressed: () => setState(
-                                          () => _expandedStepsMessage =
-                                              stepsExpanded ? null : item.id,
-                                        ),
-                                      ),
-                                    if (steps.length == 1 || stepsExpanded)
-                                      for (final handoff in steps)
-                                        TextButton.icon(
-                                          icon: const Icon(
-                                            Icons.arrow_forward,
-                                            size: 16,
-                                          ),
-                                          label: Text(
-                                            handoff['summary'] as String,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          onPressed: () =>
-                                              _reviewHandoff(handoff),
-                                        ),
-                                    for (final event
-                                        in _milestones[item.id] ??
-                                            const <GroupRecord>[])
-                                      TextButton.icon(
-                                        icon: Icon(
-                                          event['kind'] == 'decision'
-                                              ? Icons.check
-                                              : Icons.fact_check_outlined,
-                                          size: 17,
-                                        ),
-                                        label: Text(
-                                          "${uiText(context, event['kind'] == 'decision' ? 'Decisione adottata' : 'Leggi il confronto completo')} · ${event['conclusion'] ?? event['label']}",
-                                          maxLines: 3,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                        onPressed: () => _openMilestone(event),
-                                      ),
-                                    if (_voiceMessages.contains(item.id))
-                                      TextButton.icon(
-                                        icon: const Icon(
-                                          Icons.headphones_outlined,
-                                        ),
-                                        label: Text(
-                                          uiText(context, 'Apri il vocale'),
-                                        ),
-                                        onPressed: () => _openTool(
-                                          'voice',
-                                          messageId: item.id,
-                                        ),
-                                      ),
-                                    if (_failedRequests[item.id]
-                                        case final failure?)
-                                      AssistantRequestFeedback(
-                                        key: ValueKey((
-                                          _actor,
-                                          widget.workspaceId,
-                                          failure.id,
-                                        )),
-                                        api: widget.api,
-                                        workspace: widget.workspaceId,
-                                        vault: widget.vault,
-                                        failure: failure,
-                                        canWrite: _canPost,
-                                        refresh: () => _refresh(force: true),
-                                      ),
-                                    for (final f in files)
-                                      ReceivedAttachment(
-                                        api: widget.api,
-                                        mediaType: f['media_type'] as String?,
-                                        path:
-                                            '$_path/source-file?id=${Uri.encodeQueryComponent(f['id'] as String)}',
-                                        filename:
-                                            f['filename'] as String? ??
-                                            uiText(context, 'Allegato'),
-                                        onAsk:
-                                            !_canPost || f['withdrawn'] == true
-                                            ? null
-                                            : () => _prepareFileQuestion(
-                                                f['id'] as String,
-                                                f['filename'] as String? ??
-                                                    uiText(context, 'Allegato'),
-                                              ),
-                                        onMessage: () => _timeline.currentState
-                                            ?.showMessage(item.id),
-                                        withdrawn: f['withdrawn'] == true,
-                                      ),
+                                    if (!continuation)
+                                      _signature(item, compact, photos),
+                                    const DeletedMessage(),
                                   ],
                                 ),
                               );
-                            },
-                          ),
+                            }
+                            return Padding(
+                              padding: padding,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ...heading,
+                                  SwipeToReply(
+                                    key: ValueKey('reply-${item.id}'),
+                                    reply: swipeReply
+                                        ? () => _swipeReply(item.id)
+                                        : null,
+                                    child: Stack(
+                                      children: [
+                                        ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            minHeight: 44,
+                                          ),
+                                          child: Padding(
+                                            padding:
+                                                const EdgeInsetsDirectional.only(
+                                                  end: 44,
+                                                ),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.stretch,
+                                              children: [
+                                                if (!continuation)
+                                                  _signature(
+                                                    item,
+                                                    compact,
+                                                    photos,
+                                                  ),
+                                                if (_byId[item.quote]
+                                                    case final original?)
+                                                  ChatQuote(
+                                                    onOpen: () => _timeline
+                                                        .currentState
+                                                        ?.showMessage(
+                                                          original.id,
+                                                        ),
+                                                    label:
+                                                        '${original.author} · ${item.quoteDeleted || _isDeleted(original) ? uiText(context, 'Messaggio eliminato') : original.content}',
+                                                  )
+                                                else if (item.quoteDeleted)
+                                                  const DeletedMessage(),
+                                                const SizedBox(height: 2),
+                                                if (item.reference != null &&
+                                                    (item.purpose ==
+                                                            'goal_event' ||
+                                                        item.purpose ==
+                                                            'workstream_event'))
+                                                  TextButton.icon(
+                                                    icon: Icon(
+                                                      item.purpose ==
+                                                              'goal_event'
+                                                          ? Icons.flag_outlined
+                                                          : Icons.tag,
+                                                    ),
+                                                    onPressed: () =>
+                                                        _showReference(
+                                                          item.reference!,
+                                                        ),
+                                                    label: Text(item.content),
+                                                  )
+                                                else if (item
+                                                        .content
+                                                        .isNotEmpty &&
+                                                    !filenamesOnly &&
+                                                    item.taskOffer == null)
+                                                  Text(
+                                                    item.content,
+                                                    style: theme
+                                                        .textTheme
+                                                        .bodyLarge
+                                                        ?.copyWith(
+                                                          color: item.fromEmme
+                                                              ? colors.secondary
+                                                              : colors
+                                                                    .onSurface,
+                                                        ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        PositionedDirectional(
+                                          top: 0,
+                                          end: 0,
+                                          child: SizedBox.square(
+                                            dimension: 44,
+                                            child: _messageMenu(item),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (item.taskOffer != null ||
+                                      item.reminder != null)
+                                    WorkspaceChatActionLine(
+                                      api: widget.api,
+                                      workspace: widget.workspaceId,
+                                      messageId: item.id,
+                                      authorId: item.authorId,
+                                      canWrite: _canPost,
+                                      taskOffer: item.taskOffer,
+                                      reminder: item.reminder,
+                                      vault: widget.vault,
+                                      refresh: () => _refresh(force: true),
+                                    ),
+                                  if (item.reference != null &&
+                                      item.purpose != 'goal_event' &&
+                                      item.purpose != 'workstream_event')
+                                    Align(
+                                      alignment:
+                                          AlignmentDirectional.centerStart,
+                                      child: TextButton.icon(
+                                        onPressed: () =>
+                                            _showReference(item.reference!),
+                                        icon: const Icon(Icons.link, size: 17),
+                                        label: Text(
+                                          uiText(context, 'Vedi riferimento'),
+                                        ),
+                                      ),
+                                    ),
+                                  if (item.operation?['workstreamId']
+                                      case final String id)
+                                    Align(
+                                      alignment:
+                                          AlignmentDirectional.centerStart,
+                                      child: TextButton.icon(
+                                        onPressed: () =>
+                                            _openTool('activity', topicId: id),
+                                        icon: const Icon(Icons.tag, size: 17),
+                                        label: Text(
+                                          uiText(
+                                            context,
+                                            'Apri argomento · {0}',
+                                            [item.operation!['title']],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  if (item.sources.isNotEmpty)
+                                    MessageSources(
+                                      entries: item.sources,
+                                      open: _showReference,
+                                    ),
+                                  if (steps.length > 1)
+                                    TextButton.icon(
+                                      icon: Icon(
+                                        stepsExpanded
+                                            ? Icons.expand_less
+                                            : Icons.expand_more,
+                                        size: 18,
+                                      ),
+                                      label: Text(
+                                        '${uiText(context, 'Passi proposti')} · ${steps.length}',
+                                      ),
+                                      onPressed: () => setState(
+                                        () => _expandedStepsMessage =
+                                            stepsExpanded ? null : item.id,
+                                      ),
+                                    ),
+                                  if (steps.length == 1 || stepsExpanded)
+                                    for (final handoff in steps)
+                                      TextButton.icon(
+                                        icon: const Icon(
+                                          Icons.arrow_forward,
+                                          size: 16,
+                                        ),
+                                        label: Text(
+                                          handoff['summary'] as String,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        onPressed: () =>
+                                            _reviewHandoff(handoff),
+                                      ),
+                                  for (final event
+                                      in _milestones[item.id] ??
+                                          const <GroupRecord>[])
+                                    TextButton.icon(
+                                      icon: Icon(
+                                        event['kind'] == 'decision'
+                                            ? Icons.check
+                                            : Icons.fact_check_outlined,
+                                        size: 17,
+                                      ),
+                                      label: Text(
+                                        "${uiText(context, event['kind'] == 'decision' ? 'Decisione adottata' : 'Leggi il confronto completo')} · ${event['conclusion'] ?? event['label']}",
+                                        maxLines: 3,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      onPressed: () => _openMilestone(event),
+                                    ),
+                                  if (_voiceMessages.contains(item.id))
+                                    TextButton.icon(
+                                      icon: const Icon(
+                                        Icons.headphones_outlined,
+                                      ),
+                                      label: Text(
+                                        uiText(context, 'Apri il vocale'),
+                                      ),
+                                      onPressed: () => _openTool(
+                                        'voice',
+                                        messageId: item.id,
+                                      ),
+                                    ),
+                                  if (_failedRequests[item.id]
+                                      case final failure?)
+                                    AssistantRequestFeedback(
+                                      key: ValueKey((
+                                        _actor,
+                                        widget.workspaceId,
+                                        failure.id,
+                                      )),
+                                      api: widget.api,
+                                      workspace: widget.workspaceId,
+                                      vault: widget.vault,
+                                      failure: failure,
+                                      canWrite: _canPost,
+                                      refresh: () => _refresh(force: true),
+                                    ),
+                                  for (final f in files)
+                                    ReceivedAttachment(
+                                      api: widget.api,
+                                      mediaType: f['media_type'] as String?,
+                                      path:
+                                          '$_path/source-file?id=${Uri.encodeQueryComponent(f['id'] as String)}',
+                                      filename:
+                                          f['filename'] as String? ??
+                                          uiText(context, 'Allegato'),
+                                      onAsk: !_canPost || f['withdrawn'] == true
+                                          ? null
+                                          : () => _prepareFileQuestion(
+                                              f['id'] as String,
+                                              f['filename'] as String? ??
+                                                  uiText(context, 'Allegato'),
+                                            ),
+                                      onMessage: () => _timeline.currentState
+                                          ?.showMessage(item.id),
+                                      withdrawn: f['withdrawn'] == true,
+                                    ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
-                ),
-                if (_revision != null &&
-                    _canPost &&
-                    _journal?.ready == true &&
-                    MediaQuery.viewInsetsOf(context).bottom == 0)
+                      ),
+              ),
+              composer: [
+                if (_revision != null && _canPost && _journal?.ready == true)
                   LegacyRecoveryPanel(
                     api: widget.api,
                     scope: LegacyScope.workspace(widget.workspaceId),
@@ -2469,7 +2475,9 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                   ),
                 if (_canPost && _journal?.ready == true)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+                    padding: writing
+                        ? const EdgeInsets.symmetric(horizontal: 4)
+                        : const EdgeInsets.fromLTRB(4, 4, 4, 8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -2542,12 +2550,6 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                             focus: _focus,
                             choose: _chooseMention,
                           ),
-                        if (_journal?.pending != null && !_sending)
-                          _Notice(
-                            text: 'Invio non confermato.',
-                            action: 'Verifica e riprova',
-                            onTap: _sending ? null : _send,
-                          ),
                         ChatComposerSurface(
                           focus: _focus,
                           child: Column(
@@ -2572,15 +2574,15 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                 focusNode: _focus,
                                 onChanged: _editText,
                                 minLines: 1,
-                                maxLines: short
-                                    ? (privateDocument || literalAddress
-                                          ? 1
-                                          : 2)
-                                    : 4,
+                                maxLines: short ? 2 : 4,
                                 maxLength: 12000,
                                 keyboardType: TextInputType.multiline,
                                 textInputAction: TextInputAction.newline,
                                 decoration: InputDecoration(
+                                  isDense: writing,
+                                  constraints: writing
+                                      ? compactChatField
+                                      : null,
                                   hintText: asking && _connection.ready
                                       ? uiText(context, 'Chiedi a {0}…', [
                                           _assistantName,
@@ -2590,13 +2592,23 @@ class _WorkspaceJourneyState extends State<WorkspaceJourney>
                                   border: InputBorder.none,
                                   contentPadding: EdgeInsets.symmetric(
                                     horizontal: 14,
-                                    vertical: short ? 5 : 12,
+                                    vertical: writing
+                                        ? 2
+                                        : short
+                                        ? 5
+                                        : 12,
                                   ),
                                 ),
                               ),
                               Padding(
-                                padding: const EdgeInsets.fromLTRB(4, 0, 7, 6),
+                                padding: EdgeInsets.fromLTRB(
+                                  4,
+                                  0,
+                                  7,
+                                  writing ? 0 : 6,
+                                ),
                                 child: _composerActions(
+                                  visibleHeight: availableHeight,
                                   journal: _journal!,
                                   asking: asking,
                                   privateDocument: privateDocument,

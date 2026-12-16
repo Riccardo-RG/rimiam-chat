@@ -16,6 +16,7 @@ import '../lib/chat_message_layout.dart';
 import '../lib/participant_profile.dart';
 import '../lib/ui_language.dart';
 import 'chat_send_helper.dart';
+import 'chat_keyboard_helper.dart';
 import 'assistant_settings_test.dart' show config;
 
 class _Vault implements DraftVault {
@@ -1867,6 +1868,7 @@ void main() {
         api.pause!.complete();
         await tester.pumpAndSettle();
         expect(find.text('Verifica e riprova'), findsOneWidget);
+        expect(find.text('Invio da verificare.'), findsOneWidget);
         if (!commitFirst) {
           await tester.pumpWidget(const SizedBox());
           await open(tester, api);
@@ -2131,6 +2133,106 @@ void main() {
       api.close();
     },
   );
+  for (final (width, height, keyboard, scale) in writingViewports) {
+    testWidgets(
+      'short viewport $width × $height with keyboard and scale $scale',
+      (t) async {
+        final api = _TestApi()
+          ..includeReading = true
+          ..requested.add('old1')
+          ..rows.add(_historyRow(1, 'Ada', 'Messaggio precedente'));
+        addTearDown(api.close);
+        await openWritingChat(
+          t,
+          Size(width, height),
+          scale,
+          WorkspaceJourney(
+            api: api,
+            vault: api.store,
+            workspaceId: 'work',
+            workspaceName: 'Laboratorio',
+          ),
+        );
+        final editor = find.byKey(const Key('workspace-composer'));
+        if (scale == 1) {
+          await t.drag(find.text('Messaggio precedente'), const Offset(110, 0));
+          await t.pumpAndSettle();
+          expect(find.byTooltip('Rimuovi citazione'), findsOneWidget);
+        }
+        await t.enterText(editor, 'Prima riga\nSeconda riga');
+        t.view.viewInsets = FakeViewPadding(bottom: keyboard);
+        await t.pumpAndSettle();
+        expect(t.takeException(), isNull);
+        for (final target in [sendButton, sendChoices, editor]) {
+          checkWritingTarget(t, target, height - keyboard);
+        }
+        await openSendChoices(t);
+        await t.ensureVisible(involveAssistant);
+        await t.pumpAndSettle();
+        checkWritingTarget(t, involveAssistant, height - keyboard);
+        await t.tap(involveAssistant);
+        await t.pumpAndSettle();
+        expect(api.submissions, isEmpty);
+        expect(t.widget<TextField>(editor).focusNode!.hasFocus, isTrue);
+        for (final target in [sendButton, sendChoices, editor]) {
+          checkWritingTarget(t, target, height - keyboard);
+        }
+        await t.tap(sendButton);
+        await t.pumpAndSettle();
+        expect(
+          api.submissions.single['command']['content'],
+          '@Emme Prima riga\nSeconda riga',
+        );
+        t.view.resetViewInsets();
+        await t.pumpAndSettle();
+        expect(find.text('Laboratorio'), findsOneWidget);
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+  }
+  for (final (width, height, keyboard) in const [
+    (320.0, 568.0, 280.0),
+    (640.0, 320.0, 215.0),
+  ]) {
+    testWidgets(
+      'a pending group send remains actionable with a keyboard and large text at $width',
+      (t) async {
+        final api = _TestApi()..loseRequest = true;
+        addTearDown(api.close);
+        await openWritingChat(
+          t,
+          Size(width, height),
+          2,
+          WorkspaceJourney(
+            api: api,
+            vault: api.store,
+            workspaceId: 'work',
+            workspaceName: 'Prova',
+          ),
+        );
+        final editor = find.byKey(const Key('workspace-composer'));
+        await t.enterText(editor, 'Prima bozza');
+        t.view.viewInsets = FakeViewPadding(bottom: keyboard);
+        await t.pumpAndSettle();
+        await t.tap(sendButton);
+        await t.pumpAndSettle();
+        expect(find.text('Invio da verificare.'), findsOneWidget);
+        await t.pump(const Duration(seconds: 6));
+        await t.pumpAndSettle();
+        expect(api.submissions, hasLength(1));
+        expect(api.checks, 0);
+        final retry = find.widgetWithText(TextButton, 'Verifica e riprova');
+        checkWritingTarget(t, retry, height - keyboard);
+        await t.tap(retry);
+        await t.pumpAndSettle();
+        expect(api.submissions, hasLength(2));
+        expect(api.submissions.last, api.submissions.first);
+        expect(api.rows, hasLength(1));
+        expect(retry, findsNothing);
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+  }
   for (final committedBeforeRestart in [true, false]) {
     testWidgets(
       'cold restart restores an uncertain send and keeps a later draft (committed=$committedBeforeRestart)',
@@ -2165,6 +2267,7 @@ void main() {
         expect(restarted.submissions, isEmpty);
         expect(restarted.checks, 0);
         expect(find.text('Verifica e riprova'), findsOneWidget);
+        expect(find.text('Invio precedente'), findsOneWidget);
         await tester.tap(find.text('Verifica e riprova'));
         await tester.pumpAndSettle();
         expect(restarted.ids, 0);

@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/api.dart';
 import '../lib/chat_journal.dart';
 import '../lib/conversations_home.dart';
+import '../lib/personal_navigation.dart';
+import '../lib/studio_theme.dart';
 import '../lib/ui_language.dart';
 
 Map<String, dynamic> entry(String id, String name, int day, int unread) => {
@@ -124,6 +126,74 @@ class _LongHistory extends _Directory {
 }
 
 void main() {
+  testWidgets(
+    'landscape Home keeps two complete conversations above the navigation bar and searches with keyboard',
+    (t) async {
+      final api = _Directory()..actorId = 'member';
+      addTearDown(api.close);
+      addTearDown(t.view.reset);
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(874, 402);
+      const safe = FakeViewPadding(left: 62, right: 62, bottom: 34);
+      t.view.padding = safe;
+      t.view.viewPadding = safe;
+      final vault = _Vault();
+      String? target;
+      await t.pumpWidget(
+        MaterialApp(
+          theme: studioTheme(Brightness.light),
+          home: PersonalNavigation(
+            api: api,
+            vault: vault,
+            initial: PersonalSection.home,
+            buildSection: (_) => const SizedBox(),
+            openSpace: (_, _) async {},
+            sessionIsCurrent: () => true,
+            child: ConversationsHome(
+              api: api,
+              vault: vault,
+              open: (_, id) async {
+                target = id;
+              },
+              createSpace: () async {},
+              enterSpace: (_, _) async {},
+              agenda: const SizedBox(),
+              contacts: () async {},
+              personal: () async {},
+              logout: () async {},
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final bottom = t.getTopLeft(find.byType(NavigationBar)).dy;
+      for (final finder in [
+        find.byKey(const ValueKey((true, 'contact'))),
+        find.byKey(const ValueKey((false, 'space'))),
+      ]) {
+        final rect = t.getRect(finder);
+        expect(rect.height, greaterThanOrEqualTo(48));
+        expect(rect.bottom, lessThanOrEqualTo(bottom));
+        expect(finder.hitTestable(), findsOneWidget);
+      }
+      await t.tap(find.text('@ 1'));
+      await t.pumpAndSettle();
+      expect(target, 'msg-42');
+      await t.tap(find.byTooltip('Cerca persone e spazi'));
+      await t.pumpAndSettle();
+      t.view.padding = const FakeViewPadding(left: 62, right: 62);
+      t.view.viewInsets = const FakeViewPadding(bottom: 218);
+      await t.enterText(find.byType(TextField), 'rossi');
+      await t.pumpAndSettle();
+      expect(find.text('Nicolò Rossi'), findsOneWidget);
+      expect(find.text('Lancio RIMIAM'), findsNothing);
+      expect(t.getRect(find.byType(TextField)).bottom, lessThanOrEqualTo(184));
+      await t.tap(find.byTooltip('Chiudi la ricerca'));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
   testWidgets(
     'local drafts are private to the account, ordered by activity, and never searched or previewed',
     (t) async {
@@ -262,6 +332,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Message deleted'), findsNWidgets(2));
+      expect(find.bySemanticsLabel(RegExp('Unread, 1')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Unread, 2')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -426,6 +498,8 @@ void main() {
         lessThan(tester.getTopLeft(space).dy),
       );
       expect(find.text('NR'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Da leggere, 1')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Da leggere, 2')), findsOneWidget);
       expect(find.textContaining('@ 1'), findsOneWidget);
       await tester.tap(find.textContaining('Menzioni'));
       await tester.pumpAndSettle();

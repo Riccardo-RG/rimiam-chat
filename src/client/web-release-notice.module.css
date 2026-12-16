@@ -3,6 +3,9 @@
 }
 .notice {
   inline-size: min(23rem, calc(100% - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
   box-sizing: border-box;
   padding: 1.25rem;
   border: 1px solid var(--line);

@@ -11,6 +11,7 @@ import 'assistant_settings_model.dart';
 import 'chat_journal.dart';
 import 'chat_mentions.dart';
 import 'chat_recipient.dart';
+import 'chat_viewport.dart';
 import 'library_document_view.dart';
 import 'workspace_assistant_connection.dart';
 import 'workspace_governance.dart';
@@ -324,26 +325,25 @@ class _TopicState extends State<TopicConversationPage>
   Widget build(BuildContext context) {
     final pending = group.journal.pending != null;
     final stale = draftVersion != null && draftVersion != topic?['version'];
-    final visibleHeight =
-        MediaQuery.sizeOf(context).height -
-        MediaQuery.viewInsetsOf(context).bottom -
-        MediaQuery.paddingOf(context).vertical;
-    final short = visibleHeight < 320;
+    final visibleHeight = chatVisibleHeight(context);
+    final writing = compactWritingSpace(context);
     final privateDocument = documentPrompt != null;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          topic?['title'] as String? ??
-              uiText(context, 'Conversazione sull’argomento'),
-        ),
-        actions: [
-          IconButton(
-            tooltip: uiText(context, 'Aggiorna'),
-            onPressed: busy ? null : load,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-      ),
+      appBar: writing
+          ? null
+          : AppBar(
+              title: Text(
+                topic?['title'] as String? ??
+                    uiText(context, 'Conversazione sull’argomento'),
+              ),
+              actions: [
+                IconButton(
+                  tooltip: uiText(context, 'Aggiorna'),
+                  onPressed: busy ? null : load,
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
       body: SafeArea(
         child: Column(
           children: [
@@ -400,11 +400,13 @@ class _TopicState extends State<TopicConversationPage>
                     editor.text.isNotEmpty))
               ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxHeight: (visibleHeight - kToolbarHeight - 10)
-                      .clamp(0, 320)
-                      .toDouble(),
+                  maxHeight:
+                      (visibleHeight - (writing ? 4 : kToolbarHeight + 10))
+                          .clamp(0, 320)
+                          .toDouble(),
                 ),
                 child: SingleChildScrollView(
+                  reverse: true,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -422,10 +424,23 @@ class _TopicState extends State<TopicConversationPage>
                             busy || pending || topic!['state'] != 'active',
                         onChanged: edit,
                         maxLength: 12000,
-                        maxLines: short ? 1 : 2,
+                        maxLines: 2,
                         minLines: 1,
                         decoration: InputDecoration(
-                          labelText: uiText(context, 'Scrivi nell’argomento'),
+                          constraints: writing ? compactChatField : null,
+                          isDense: writing,
+                          contentPadding: writing
+                              ? const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 2,
+                                )
+                              : null,
+                          labelText: writing
+                              ? null
+                              : uiText(context, 'Scrivi nell’argomento'),
+                          hintText: writing
+                              ? uiText(context, 'Scrivi nell’argomento')
+                              : null,
                           counterText: '',
                         ),
                       ),
@@ -442,13 +457,11 @@ class _TopicState extends State<TopicConversationPage>
                             ),
                           ),
                         ),
-                      if (pending)
-                        TextButton(
-                          onPressed: busy ? null : submit,
-                          child: Text(uiText(context, 'Verifica invio')),
-                        )
+                      if (pending && !busy)
+                        PendingChatSend(onCheck: submit)
                       else if (topic!['state'] == 'active')
                         ChatSendButton(
+                          visibleHeight: visibleHeight,
                           editorFocus: focus,
                           connection: connection,
                           asking: asking,

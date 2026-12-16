@@ -183,14 +183,95 @@ export function PendingCommands({
       c.commandId !== sendingCommandId,
   );
   if (!visible.length && !storageUnavailable) return null;
+  const hasPendingMessage =
+    !!workspace &&
+    visible.some(
+      (c) =>
+        c.command.type === "message.send" ||
+        c.command.type === "message.sendGroup",
+    );
+  const singleMessage =
+    hasPendingMessage && !storageUnavailable && visible.length === 1;
+  function verify(c: PendingCommand) {
+    return (
+      <button
+        disabled={working || storageUnavailable}
+        onClick={() =>
+          void perform(async () => {
+            await recoverCommand(c);
+            confirmed(c.commandId);
+            await refreshed();
+          })
+        }
+      >
+        {uiText("Verifica esito")}
+      </button>
+    );
+  }
+  const actions = (
+    <>
+      {visible.map((c) => (
+        <div key={c.commandId}>
+          <p>
+            {uiText(descriptions[c.command.type])} ·{" "}
+            {new Date(c.createdAt).toLocaleString(uiLocale)}
+          </p>
+          {!singleMessage && verify(c)}
+          {c.commandId !== inlineRetryId && (
+            <button
+              disabled={working || storageUnavailable}
+              onClick={() =>
+                void perform(async () => {
+                  await sendCommand(c);
+                  confirmed(c.commandId);
+                  await refreshed();
+                })
+              }
+            >
+              {uiText("Riprova la stessa operazione")}
+            </button>
+          )}
+          <button
+            disabled={working || storageUnavailable}
+            onClick={() =>
+              void perform(async () => {
+                await forgetCommand(c.commandId);
+              })
+            }
+          >
+            {uiText("Rimuovi da questo dispositivo")}
+          </button>
+        </div>
+      ))}
+      <p className="hint">
+        {uiText(
+          "Rimuovere una richiesta da questo elenco non annulla ciò che è già avvenuto. A ogni tentativo RIMIAM ricontrolla i permessi.",
+        )}
+      </p>
+    </>
+  );
   return (
     <section
       className="card pending-operations"
+      data-chat-state={hasPendingMessage ? "pending" : undefined}
       tabIndex={0}
       aria-label={uiText("Operazioni da verificare")}
       aria-busy={working}
     >
-      <h2>{uiText("Operazioni da verificare")}</h2>
+      {singleMessage ? (
+        <>
+          <div className="pending-message">
+            <h2>{uiText("Invio da verificare")}</h2>
+            {verify(visible[0])}
+          </div>
+          <details key={visible[0].commandId}>
+            <summary>{uiText("Dettagli e altre azioni")}</summary>
+            {actions}
+          </details>
+        </>
+      ) : (
+        <h2>{uiText("Operazioni da verificare")}</h2>
+      )}
       {storageUnavailable && (
         <div role="status">
           <p>
@@ -207,62 +288,14 @@ export function PendingCommands({
           </button>
         </div>
       )}
-      {!!visible.length && (
+      {!!visible.length && !singleMessage && (
         <>
           <p>
             {uiText(
               "Una richiesta potrebbe essere arrivata anche senza conferma. Controlla l’esito prima di riprovare. Il nuovo tentativo usa la stessa richiesta.",
             )}
           </p>
-          {visible.map((c) => (
-            <div key={c.commandId}>
-              <p>
-                {uiText(descriptions[c.command.type])} ·{" "}
-                {new Date(c.createdAt).toLocaleString(uiLocale)}
-              </p>
-              <button
-                disabled={working || storageUnavailable}
-                onClick={() =>
-                  void perform(async () => {
-                    await recoverCommand(c);
-                    confirmed(c.commandId);
-                    await refreshed();
-                  })
-                }
-              >
-                {uiText("Verifica esito")}
-              </button>
-              {c.commandId !== inlineRetryId && (
-                <button
-                  disabled={working || storageUnavailable}
-                  onClick={() =>
-                    void perform(async () => {
-                      await sendCommand(c);
-                      confirmed(c.commandId);
-                      await refreshed();
-                    })
-                  }
-                >
-                  {uiText("Riprova la stessa operazione")}
-                </button>
-              )}
-              <button
-                disabled={working || storageUnavailable}
-                onClick={() =>
-                  void perform(async () => {
-                    await forgetCommand(c.commandId);
-                  })
-                }
-              >
-                {uiText("Rimuovi da questo dispositivo")}
-              </button>
-            </div>
-          ))}
-          <p className="hint">
-            {uiText(
-              "Rimuovere una richiesta da questo elenco non annulla ciò che è già avvenuto. A ogni tentativo RIMIAM ricontrolla i permessi.",
-            )}
-          </p>
+          {actions}
         </>
       )}
     </section>

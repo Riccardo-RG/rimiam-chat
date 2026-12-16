@@ -107,6 +107,34 @@ void main() {
   }
 
   testWidgets(
+    'a landscape notch does not squeeze the space names on a phone or tablet',
+    (t) async {
+      final api = _Api();
+      addTearDown(api.close);
+      addTearDown(t.view.reset);
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(874, 402);
+      t.view.padding = const FakeViewPadding(left: 62, right: 62);
+      t.view.viewPadding = const FakeViewPadding(left: 62, right: 62);
+      await t.pumpWidget(entry(api, _Routes(), vault: _Pins()));
+      await t.pumpAndSettle();
+      expect(find.byType(NavigationBar), findsOneWidget);
+      await t.tap(find.byTooltip('Apri menu di navigazione'));
+      await t.pumpAndSettle();
+      final name = find.text('Spazio riservato');
+      expect(t.getSize(name).width, greaterThan(100));
+      await t.tap(name);
+      await t.pumpAndSettle();
+      t.view.physicalSize = const Size(1024, 768);
+      await t.pumpAndSettle();
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(t.getSize(name).width, greaterThan(100));
+      expect(t.getTopLeft(name).dx, greaterThan(62));
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+  testWidgets(
     'a pinned space stays local to the account and server and never restores a lost membership',
     (t) async {
       screen(t, const Size(1024, 768));

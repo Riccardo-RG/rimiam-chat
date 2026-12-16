@@ -149,23 +149,37 @@ class _GuideInvitationState extends State<GuideInvitation>
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 4),
         child: Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 6,
           children: [
-            const Icon(Icons.explore_outlined, size: 20),
-            Text(
-              uiText(context, 'Vuoi fare un giro in RIMIAM?'),
-              style: Theme.of(context).textTheme.titleSmall,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.explore_outlined, size: 20),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    uiText(context, 'Vuoi fare un giro in RIMIAM?'),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+              ],
             ),
-            TextButton(
-              onPressed: busy ? null : () => acknowledge(false),
-              child: Text(uiText(context, 'Salta')),
-            ),
-            FilledButton.tonal(
-              onPressed: busy ? null : () => acknowledge(true),
-              child: Text(uiText(context, 'Fammi vedere')),
+            Wrap(
+              spacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                TextButton(
+                  onPressed: busy ? null : () => acknowledge(false),
+                  child: Text(uiText(context, 'Salta')),
+                ),
+                FilledButton.tonal(
+                  onPressed: busy ? null : () => acknowledge(true),
+                  child: Text(uiText(context, 'Fammi vedere')),
+                ),
+              ],
             ),
             if (failed)
               Text(uiText(context, 'Non riesco a salvare la scelta. Riprova.')),

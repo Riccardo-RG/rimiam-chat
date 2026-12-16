@@ -5,6 +5,7 @@ import {
   register,
   joinTestWorkspace,
   reloadWithSession,
+  typeNewDraft,
 } from "./helpers";
 
 async function openContactChat(owner: Page, guest: Page, name: string) {
@@ -59,6 +60,51 @@ test("coalesces overlapping foreground events without sending a private draft", 
     await refreshed;
     expect(reads).toBe(1);
     await expect(composer).toHaveValue("Resta una bozza");
+  } finally {
+    await guest.close();
+  }
+});
+
+test("a private chat checks a lost receipt without posting again or clearing a newer draft", async ({
+  page,
+  browser,
+}) => {
+  const guest = await browser.newPage();
+  try {
+    await openContactChat(page, guest, "Conferma in privato");
+    const composer = page.getByLabel("Messaggio privato");
+    const path = new URL(page.url()).pathname.replace(
+      "/chat/",
+      "/api/v1/direct-chats/",
+    );
+    const posts: string[] = [];
+    await page.route(`**${path}`, async (route) => {
+      const request = route.request();
+      if (request.method() !== "POST" || request.postDataJSON().type !== "send")
+        return route.continue();
+      posts.push(request.postDataJSON().id);
+      expect((await route.fetch()).ok()).toBe(true);
+      await route.abort("failed");
+    });
+    await typeNewDraft(composer, "Messaggio precedente");
+    await page.getByRole("button", { name: "Invia", exact: true }).click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Invio da verificare." }),
+    ).toBeVisible();
+    await composer.fill("Bozza successiva");
+    await page.setViewportSize({ width: 360, height: 640 });
+    await reloadWithSession(page);
+    await expect(composer).toHaveValue("Bozza successiva");
+    await expect(composer).not.toBeFocused();
+    const check = page.getByRole("button", { name: "Verifica esito" });
+    await expect(check).toBeInViewport({ ratio: 0.9 });
+    await check.click();
+    await expect(check).toBeHidden();
+    await expect(composer).toHaveValue("Bozza successiva");
+    await expect(
+      page.getByText("Messaggio precedente", { exact: true }),
+    ).toHaveCount(1);
+    expect(posts).toHaveLength(1);
   } finally {
     await guest.close();
   }

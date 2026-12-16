@@ -61,11 +61,13 @@ class ChatSendButton extends StatelessWidget {
     required this.onSend,
     required this.sending,
     required this.privateDocument,
+    required this.visibleHeight,
     this.requiresSource = false,
   });
 
   final WorkspaceAssistantConnection connection;
   final FocusNode editorFocus;
+  final double visibleHeight;
   final bool asking, enabled, sending, privateDocument, requiresSource;
   final ValueChanged<bool> select;
   final VoidCallback explainConnection;
@@ -92,7 +94,11 @@ class ChatSendButton extends StatelessWidget {
         : asking
         ? uiText(context, 'Invia domanda a {0} nella chat del gruppo', [name])
         : uiText(context, 'Invia messaggio al gruppo');
-    final title = Text(label, maxLines: 2, overflow: TextOverflow.ellipsis);
+    final title = Text(
+      label,
+      maxLines: visibleHeight < 140 ? 1 : 2,
+      overflow: TextOverflow.ellipsis,
+    );
     return Align(
       alignment: Alignment.centerRight,
       child: TextFieldTapRegion(
@@ -180,9 +186,12 @@ class ChatSendButton extends StatelessWidget {
   ) {
     final colors = Theme.of(context).colorScheme;
     final size = MediaQuery.sizeOf(context);
+    // The resized Scaffold strips the keyboard inset before building its
+    // children. Bound the menu to the actual visible height so it can scroll.
+    final compact = visibleHeight < 180;
     final width = MediaQuery.textScalerOf(context)
         .scale(218)
-        .clamp(0, (size.width - 32).clamp(0, 320))
+        .clamp(0, (size.width - 32).clamp(0, compact ? 460 : 320))
         .toDouble();
     return MenuAnchor(
       // Keep the keyboard in place during touch selection without changing
@@ -198,8 +207,12 @@ class ChatSendButton extends StatelessWidget {
           BorderSide(color: _outline(context, colors)),
         ),
         minimumSize: WidgetStatePropertyAll(Size(width, 0)),
-        maximumSize: WidgetStatePropertyAll(Size(width, double.infinity)),
-        padding: const WidgetStatePropertyAll(EdgeInsets.all(6)),
+        maximumSize: WidgetStatePropertyAll(Size(width, visibleHeight)),
+        padding: WidgetStatePropertyAll(
+          compact
+              ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+              : const EdgeInsets.all(6),
+        ),
         shape: const WidgetStatePropertyAll(
           RoundedRectangleBorder(
             borderRadius: BorderRadius.all(Radius.circular(18)),
@@ -239,7 +252,7 @@ class ChatSendButton extends StatelessWidget {
                   : null,
               child: Text(
                 assistant ? involve : send,
-                maxLines: 3,
+                maxLines: compact ? 1 : 3,
                 overflow: TextOverflow.ellipsis,
               ),
             ),

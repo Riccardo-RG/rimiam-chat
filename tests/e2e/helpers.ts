@@ -302,6 +302,16 @@ export async function openMessageComposer(page: Page) {
   return editor;
 }
 
+// Verify input delivery separately from persistence. WebKit can acknowledge
+// a bulk fill on a freshly mounted editor without changing its value.
+export async function typeNewDraft(editor: Locator, text: string) {
+  await editor.click();
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveValue("");
+  await editor.pressSequentially(text);
+  await expect(editor).toHaveValue(text);
+}
+
 // Production deliberately has no HTTP test mailbox. Only this isolated test process
 // can inspect its own local database outbox before exercising an account link.
 export async function testAccountMail(

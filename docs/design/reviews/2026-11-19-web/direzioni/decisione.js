@@ -1,3 +1,4 @@
+const interactive = options.get("prova") === "decisione";
 const panel = document.querySelector(".detail");
 const shell = document.querySelector(".shell");
 const closeButton = panel.querySelector(".close-detail");

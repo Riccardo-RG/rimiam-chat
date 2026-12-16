@@ -3,6 +3,21 @@ import { workspaceCreationErrors } from "../shared/workspace-creation-errors";
 
 const domainErrorCode = /^[A-Z][A-Z0-9_]*$/;
 
+// A lost transport or malformed receipt cannot tell us whether the server
+// committed a message. Keep permission and validation errors actionable.
+export function isUnconfirmedSend(error: unknown) {
+  return (
+    error instanceof Error &&
+    [
+      "NETWORK_UNAVAILABLE",
+      "SERVICE_UNAVAILABLE",
+      "REQUEST_FAILED",
+      "INVALID_RESPONSE",
+      "INVALID_RECEIPT",
+    ].includes(error.message)
+  );
+}
+
 export async function api<T>(
   path: string,
   data?: unknown,

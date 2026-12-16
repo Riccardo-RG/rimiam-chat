@@ -1,10 +1,12 @@
 # RIMIAM — development continuation checkpoint
 
-Updated **2026-12-16 (Europe/Rome)**. Before rollout the beta still served Web `4f2641d` with migration 083. Last recorded worker revision was `5fef841`. The December 16 public preflight returned HTTP 200 on health and release and 401 on anonymous workspace access. Riccardo confirmed successful registration and password reset in the beta. Public Google Calendar access and physical-device trials remain open. [Web beta](https://rimiam-chat-web-production.up.railway.app/) · [Railway release history](RAILWAY_DEPLOYMENT.md#current-setup)
+Updated **2026-12-16 (Europe/Rome)**. The beta Web and worker deployed from `d72a0da` on `feat/invio-riflesso` with schema 083. The post-release public checks returned HTTP 200 on health and release, 401 on anonymous workspace access and 409 for a stale client. Riccardo confirmed successful registration and password reset in the beta. Public Google Calendar access and physical-device trials remain open. [Web beta](https://rimiam-chat-web-production.up.railway.app/) · [Railway release history](RAILWAY_DEPLOYMENT.md#current-setup)
 
 Start with [CODEMAP](CODEMAP.md). Canonical product: [MVP](../product/MVP_SPEC_v0.1.md), approved ADR-0001–0018 and [draft reconciliation](../product/MVP_V0.2_RECONCILIATION.md). Earlier capability coverage/evidence: [PRE_DESIGN_COMPLETENESS](PRE_DESIGN_COMPLETENESS.md); this extension: [VOICE_CALLS](VOICE_CALLS.md). All provisioning, secrets, consents and live checks: **[DEPLOY_EXTERNAL_SERVICES](DEPLOY_EXTERNAL_SERVICES.md)**.
 
 ## State
+
+**16 dicembre · [Verifiche successive al rilascio](QA_2026-12-16.md) sul ramo `feat/invio-riflesso`.** Tastiera e lettura tra dispositivi in Flutter, Home orizzontale, comandi Web al 200% e recupero degli invii senza conferma. Il [rapporto operativo](RELEASE_RUNBOOK.md) separa i problemi recenti dai tentativi storici e indica la copertura dei costi stimati. Verifiche locali superate con 676 test Vitest, 373 Flutter e 167 combinazioni di scenario e browser dopo le ripetizioni mirate. Nessun aggiornamento dello schema o del contratto API. Telefoni fisici rinviati.
 
 **16 dicembre · Stabilità e interfaccia su `feat/invio-riflesso`, pubblicato su GitHub per il collaudo.** Letture duplicate accorpate, bozze conservate alla riconnessione, stati di errore e ripresa distinti dalle liste vuote. Il controllo Web delle notifiche rivalida permesso, sessione e spazio. In 30 richieste interrotte durante il caricamento, gli errori generici «API failed» sono scesi da 5 a 0. Altri errori restano visibili. Su 100.000 righe sintetiche, l’interrogazione dei limiti AI ha contato le stesse 479 righe usando l’indice esistente in circa 0,2 ms invece di 8 ms. Nessuna variazione di quote o schema.
 

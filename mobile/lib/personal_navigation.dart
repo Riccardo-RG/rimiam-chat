@@ -121,7 +121,10 @@ class _PersonalNavigationState extends State<PersonalNavigation>
       _route = route;
       homeRouteObserver.subscribe(this, route);
     }
-    final next = MediaQuery.sizeOf(context).width >= 840;
+    final next =
+        MediaQuery.sizeOf(context).width -
+            MediaQuery.viewPaddingOf(context).horizontal >=
+        840;
     if (next && !wide)
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (active && wide) refreshSpaces();
@@ -312,6 +315,9 @@ class _PersonalNavigationState extends State<PersonalNavigation>
     final fixed = spaces.where((s) => pinned.contains(s.id));
     final others = spaces.where((s) => !pinned.contains(s.id));
     return SafeArea(
+      // The drawer ends inside the display. The outer SafeArea handles
+      // both horizontal insets once for the persistent tablet layout.
+      right: false,
       child: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         children: [
@@ -409,20 +415,26 @@ class _PersonalNavigationState extends State<PersonalNavigation>
               ],
             )
           : null,
-      body: Row(
-        children: [
-          if (wide) ...[
-            SizedBox(width: 242, child: navigation()),
-            const VerticalDivider(width: 1),
-          ],
-          Expanded(
-            child: Visibility(
-              visible: active,
-              maintainState: true,
-              child: content,
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        left: wide,
+        right: wide,
+        child: Row(
+          children: [
+            if (wide) ...[
+              SizedBox(width: 242, child: navigation()),
+              const VerticalDivider(width: 1),
+            ],
+            Expanded(
+              child: Visibility(
+                visible: active,
+                maintainState: true,
+                child: content,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );

@@ -214,7 +214,7 @@ import {
 } from "@/client/command-journal";
 import { PendingCommands } from "@/client/pending-commands";
 import { personalSpaceResultSchema } from "@/contracts/v1";
-import { api, errorText } from "@/client/api";
+import { api, errorText, isUnconfirmedSend } from "@/client/api";
 import type { Command } from "@/contracts/commands";
 import type { Candidate, Snapshot } from "@/client/types";
 import {
@@ -1244,6 +1244,15 @@ function WorkspaceApp({
     let result;
     try {
       result = await sendCommand(pending);
+    } catch (error) {
+      if (onReceipt && chatMessage && isUnconfirmedSend(error))
+        throw new Error(
+          uiText(
+            "Il messaggio potrebbe essere già arrivato. Usa «Verifica esito».",
+          ),
+          { cause: error },
+        );
+      throw error;
     } finally {
       if (onReceipt)
         setSendingCommandId((id) => (id === pending.commandId ? null : id));
@@ -3631,6 +3640,14 @@ function WorkspaceApp({
                     <ConversationComposerDock ref={composerDock}>
                       <form
                         className="conversation-composer"
+                        data-chat-state={
+                          sendingCommandId
+                            ? "pending"
+                            : messageDraft.text.trim() ||
+                                attachments.items.length
+                              ? "draft"
+                              : undefined
+                        }
                         noValidate
                         onDragOver={(e) => {
                           if (e.dataTransfer.types.includes("Files")) {

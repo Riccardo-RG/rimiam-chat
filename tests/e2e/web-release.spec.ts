@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { fillWorkspaceName, register, openMessageComposer } from "./helpers";
+import {
+  fillWorkspaceName,
+  register,
+  openMessageComposer,
+  typeNewDraft,
+} from "./helpers";
 
 test("the two public notices stay readable without JavaScript", async ({
   browser,
@@ -69,6 +74,41 @@ test("offline and unverified versions block the app and resume after a fresh che
   ).toBe(true);
   await context.setOffline(false);
   await expect(gate).not.toBeVisible();
+});
+
+test("the offline gate identifies a mobile draft without sending or exposing it", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await register(page, "Ada", `offline-${crypto.randomUUID()}@example.test`);
+  await fillWorkspaceName(page, "Appunti");
+  await page.getByRole("button", { name: "Crea spazio", exact: true }).click();
+  const composer = await openMessageComposer(page);
+  const text = "Da rileggere prima dell’invio";
+  await typeNewDraft(composer, text);
+  const posts: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      request.url().endsWith("/commands") &&
+      request.postData()?.includes(text)
+    )
+      posts.push(request.url());
+  });
+  await context.setOffline(true);
+  const dialog = page.getByRole("dialog", {
+    name: "Connessione da verificare",
+  });
+  await expect(dialog).toContainText("La bozza resta in questa scheda.");
+  await expect(dialog).not.toContainText(text);
+  await expect(
+    dialog.getByRole("button", { name: "Riprova" }),
+  ).toBeInViewport();
+  await context.setOffline(false);
+  await expect(dialog).toBeHidden();
+  await expect(composer).toHaveValue(text);
+  expect(posts).toEqual([]);
 });
 
 test("an idle tab reloads automatically while preserving the workspace URL and avoids a rollout loop", async ({

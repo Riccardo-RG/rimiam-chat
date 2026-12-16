@@ -164,7 +164,7 @@ void main() {
       await t.pumpAndSettle();
       final mention = find.text('@ 1');
       expect(t.getSemantics(mention).label.toLowerCase(), contains('mention'));
-      expect(t.widget<Text>(find.text('2')).semanticsLabel, contains('unread'));
+      expect(t.widget<Text>(find.text('2')).semanticsLabel, 'Unread, 2');
       await t.tap(mention);
       await t.pump();
       expect(target, 'message-42');

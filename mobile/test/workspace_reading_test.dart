@@ -17,6 +17,7 @@ class _Server extends RimiamApi {
   final writes = <Map<String, dynamic>>[];
   int admission = 1, version = 4, revision = 1, length = 90;
   String? saved;
+  bool savedAtBottom = false;
   int offset = 0;
   Completer<void>? hold;
   @override
@@ -43,7 +44,7 @@ class _Server extends RimiamApi {
         'admission': admission,
         'anchorId': saved,
         'anchorOffset': offset,
-        'anchorAtBottom': false,
+        'anchorAtBottom': savedAtBottom,
         'cursorVersion': version,
         'unreadIds': [...unread],
         'mentionIds': [...mentions],
@@ -96,6 +97,36 @@ void main() {
         t
             .getRect(row)
             .overlaps(t.getRect(find.byKey(const Key('workspace-timeline'))));
+  }
+
+  for (final length in [3, 90]) {
+    testWidgets(
+      'a bottom bookmark reveals new messages only when all $length fit',
+      (t) async {
+        final api = _Server()
+          ..length = length
+          ..saved = 'm1'
+          ..savedAtBottom = true;
+        addTearDown(api.close);
+        final last = 'm${length - 1}';
+        api.unread
+          ..clear()
+          ..add(last);
+        api.mentions.add(last);
+        await open(t, api);
+        expect(onScreen(t, 1), isTrue);
+        expect(onScreen(t, length - 1), length == 3);
+        if (length == 3) {
+          expect(find.text('Vai in fondo'), findsNothing);
+          expect(api.mentions, isEmpty);
+          expect(api.unread, isEmpty);
+        } else {
+          expect(api.mentions, contains(last));
+          expect(api.unread, contains(last));
+        }
+        await t.pumpWidget(const SizedBox());
+      },
+    );
   }
 
   testWidgets(

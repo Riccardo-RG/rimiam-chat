@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'api.dart';
+import 'chat_viewport.dart';
 import 'timeline_visibility.dart';
 
 class WorkspaceReadingTimeline extends StatefulWidget {
@@ -139,12 +140,15 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
     _moving = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || move != _move) return;
-      if (_scroll.hasClients) {
-        final p = _scroll.position;
-        _scroll.jumpTo(
-          (-offset).toDouble().clamp(p.minScrollExtent, p.maxScrollExtent),
-        );
-      }
+      restoreConversationPosition(
+        _scroll,
+        _rows,
+        _viewport,
+        firstId: widget.ids.firstOrNull,
+        lastId: widget.ids.lastOrNull,
+        bottom: bottom,
+        offset: offset,
+      );
       _moving = false;
       _schedule();
       WidgetsBinding.instance.scheduleFrame();
@@ -192,7 +196,7 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
   }
 
   void _schedule() {
-    if (!mounted || _scheduled) return;
+    if (!mounted || _moving || _scheduled) return;
     _scheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scheduled = false;
@@ -358,8 +362,8 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
         : index + (_alignBottom ? 1 : 0);
     final requests = _requests.where(_messageIndex.containsKey).toList();
     final mentions = _mentions.where(_messageIndex.containsKey).toList();
-    return Column(
-      children: [
+    return ChatViewport(
+      header: [
         if (mentions.isNotEmpty || requests.isNotEmpty || _readError)
           Align(
             alignment: Alignment.centerLeft,
@@ -399,51 +403,49 @@ class WorkspaceReadingTimelineState extends State<WorkspaceReadingTimeline>
               ],
             ),
           ),
-        Expanded(
-          child: SizedBox.expand(
-            key: _viewport,
-            child: Stack(
-              children: [
-                NotificationListener<ScrollNotification>(
-                  onNotification: (n) {
-                    if (n is ScrollEndNotification) _schedule();
-                    return false;
-                  },
-                  child: CustomScrollView(
-                    key: const Key('workspace-timeline'),
-                    controller: _scroll,
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    center: _center,
-                    anchor: _alignBottom ? 1 : 0,
-                    slivers: [
-                      SliverList.builder(
-                        itemCount: pivot,
-                        itemBuilder: (_, i) => _message(pivot - i - 1),
-                      ),
-                      SliverList.builder(
-                        key: _center,
-                        itemCount: widget.ids.length - pivot,
-                        itemBuilder: (_, i) => _message(pivot + i),
-                      ),
-                    ],
-                  ),
-                ),
-                if (_away)
-                  Positioned(
-                    right: 12,
-                    bottom: 8,
-                    child: FilledButton.tonalIcon(
-                      onPressed: showLatest,
-                      icon: const Icon(Icons.arrow_downward, size: 16),
-                      label: Text(uiText(context, 'Vai in fondo')),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
       ],
+      timeline: SizedBox.expand(
+        key: _viewport,
+        child: Stack(
+          children: [
+            NotificationListener<ScrollNotification>(
+              onNotification: (n) {
+                if (n is ScrollEndNotification) _schedule();
+                return false;
+              },
+              child: CustomScrollView(
+                key: const Key('workspace-timeline'),
+                controller: _scroll,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                center: _center,
+                anchor: _alignBottom ? 1 : 0,
+                slivers: [
+                  SliverList.builder(
+                    itemCount: pivot,
+                    itemBuilder: (_, i) => _message(pivot - i - 1),
+                  ),
+                  SliverList.builder(
+                    key: _center,
+                    itemCount: widget.ids.length - pivot,
+                    itemBuilder: (_, i) => _message(pivot + i),
+                  ),
+                ],
+              ),
+            ),
+            if (_away)
+              Positioned(
+                right: 12,
+                bottom: 8,
+                child: FilledButton.tonalIcon(
+                  onPressed: showLatest,
+                  icon: const Icon(Icons.arrow_downward, size: 16),
+                  label: Text(uiText(context, 'Vai in fondo')),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

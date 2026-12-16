@@ -2,6 +2,34 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+/// A previous bottom bookmark places newer rows below the fold. Use spare
+/// space above it only when the entire conversation fits. Requiring both
+/// ends to be built avoids trusting the estimated extent of a long sliver.
+void restoreConversationPosition(
+  ScrollController scroll,
+  Map<String, BuildContext> built,
+  GlobalKey viewport, {
+  required String? firstId,
+  required String? lastId,
+  required bool bottom,
+  required int offset,
+}) {
+  if (!scroll.hasClients) return;
+  final p = scroll.position;
+  if (bottom && p.maxScrollExtent > 0 && built[lastId]?.mounted == true) {
+    final first = visibleConversationRows(built, viewport).firstOrNull;
+    if (first != null &&
+        first.id == firstId &&
+        first.y + p.pixels >= p.maxScrollExtent) {
+      scroll.jumpTo(p.maxScrollExtent);
+      return;
+    }
+  }
+  scroll.jumpTo(
+    (-offset).toDouble().clamp(p.minScrollExtent, p.maxScrollExtent),
+  );
+}
+
 /// Slivers also build rows in an off-screen cache. Only count a row once
 /// enough of its actual painted height is inside this particular viewport.
 List<({String id, double y})> visibleConversationRows(

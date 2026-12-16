@@ -5,6 +5,7 @@ import {
   openMessageComposer,
   register,
   reloadWithSession,
+  typeNewDraft,
 } from "./helpers";
 
 test("switching spaces during a slow read keeps each draft and recipient in its own space", async ({
@@ -41,7 +42,7 @@ test("switching spaces during a slow read keeps each draft and recipient in its 
   const firstId = new URL(page.url()).searchParams.get("workspace");
   expect(firstId).toBeTruthy();
   const question = "Puoi verificare la copertina?";
-  await editor.fill(question);
+  await typeNewDraft(editor, question);
   await expect(send).toHaveAccessibleName("Coinvolgi Emme");
 
   await page
@@ -55,7 +56,7 @@ test("switching spaces during a slow read keeps each draft and recipient in its 
   await expect(editor).toHaveValue("");
   await expect(send).toHaveAccessibleName("Invia");
   const note = "Emme è disponibile oggi?";
-  await editor.fill(note);
+  await typeNewDraft(editor, note);
   await expect(send).toHaveAccessibleName("Coinvolgi Emme");
   await choose("Invia");
   await expect(editor).toHaveValue(note);
@@ -127,7 +128,7 @@ test("an explicit group send with a lost response survives reload and is recover
   );
   const composer = await openMessageComposer(page);
   const { submit: send, choose } = composerDelivery(page);
-  await composer.fill(draft);
+  await typeNewDraft(composer, draft);
   await expect(send).toHaveAccessibleName("Coinvolgi Emme");
   await choose("Invia");
   await expect(send).toHaveAccessibleName("Invia");
@@ -143,6 +144,19 @@ test("an explicit group send with a lost response survives reload and is recover
     name: "Operazioni da verificare",
   });
   await expect(pending).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 640 });
+  const check = pending.getByRole("button", {
+    name: "Verifica esito",
+    exact: true,
+  });
+  await expect(check).toBeInViewport({ ratio: 0.9 });
+  await page.context().setOffline(true);
+  const gate = page.getByRole("dialog", { name: "Connessione da verificare" });
+  await expect(gate).toContainText("Invio da verificare.");
+  await expect(gate).not.toContainText("La bozza resta");
+  await page.context().setOffline(false);
+  await expect(gate).toBeHidden();
+  await expect(composer).toHaveValue(draft);
   await pending
     .getByRole("button", { name: "Verifica esito", exact: true })
     .click();
@@ -186,7 +200,7 @@ test("same-page chat recovery clears only its confirmed draft and retries the or
   });
   const editor = page.locator("#message");
   const send = page.getByRole("button", { name: "Invia", exact: true });
-  async function loseReceipt(text: string) {
+  async function loseReceipt(text: string, previous = "") {
     let id = "";
     const releaseResponse = Promise.withResolvers<void>();
     await page.route(
@@ -200,7 +214,12 @@ test("same-page chat recovery clears only its confirmed draft and retries the or
       { times: 1 },
     );
     if (!(await editor.isVisible())) await openMessageComposer(page);
-    await editor.fill(text);
+    if (previous) {
+      await expect(editor).toHaveValue(previous);
+      await editor.selectText();
+      await editor.press("Backspace");
+    }
+    await typeNewDraft(editor, text);
     try {
       // The reminder can disappear while the preceding recovery is still refreshing.
       await expect(send).toBeEnabled();
@@ -214,10 +233,10 @@ test("same-page chat recovery clears only its confirmed draft and retries the or
       releaseResponse.resolve();
     }
     await expect(
-      page
-        .locator(".conversation")
-        .getByRole("alert")
-        .filter({ hasText: "Non riesco a raggiungere il servizio" }),
+      page.locator(".conversation").getByRole("alert").filter({
+        hasText:
+          "Il messaggio potrebbe essere già arrivato. Usa «Verifica esito».",
+      }),
     ).toBeVisible();
     await expect(pending).toBeVisible();
     await expect(editor).toHaveValue(text);
@@ -237,7 +256,7 @@ test("same-page chat recovery clears only its confirmed draft and retries the or
   await expect(editor).toHaveValue("Bozza successiva");
 
   const text = "Invio una volta sola";
-  const originalId = await loseReceipt(text);
+  const originalId = await loseReceipt(text, "Bozza successiva");
   const retried = page.waitForRequest(
     (request) =>
       new URL(request.url()).pathname === commandsPath &&

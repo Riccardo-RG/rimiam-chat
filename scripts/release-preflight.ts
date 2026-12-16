@@ -4,6 +4,11 @@ import { readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import pg from "pg";
+import {
+  operationalFields,
+  readOperations,
+  readWorkerQueue,
+} from "./operations-report";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -137,25 +142,6 @@ const domains = [
     true,
   ],
 ] as const;
-
-// Registered names from src/server/worker-runner.ts; unknown names are counted,
-// never printed (queue names, payloads and last_error may contain private data).
-const workerTasks = [
-  "interpret",
-  "research",
-  "account_mail",
-  "invitation_mail",
-  "calendar_execute",
-  "calendar_read",
-  "email_send",
-  "email_read",
-  "followup_due",
-  "active_work",
-  "document_extract",
-  "audio_call",
-  "call_transcribe",
-  "web_push",
-];
 
 export function preflightConnection(
   value: string | undefined,
@@ -308,6 +294,7 @@ export async function runReleasePreflight(options: {
   connectionString: string;
   allowRemoteRead?: boolean;
   testDatabase?: boolean;
+  operations?: boolean;
   environment?: Environment;
   migrationsDirectory?: string;
 }) {
@@ -428,6 +415,7 @@ export async function runReleasePreflight(options: {
       await hasColumns(client, "graphile_worker", "jobs", [
         "task_identifier",
         "run_at",
+        "updated_at",
         "attempts",
         "max_attempts",
         "locked_at",
@@ -436,21 +424,23 @@ export async function runReleasePreflight(options: {
     ) {
       queue = {
         available: true,
-        tasks: (
-          await client.query(
-            `SELECT CASE WHEN task_identifier=ANY($1::text[]) THEN task_identifier ELSE 'unrecognized' END AS task,
-          count(*)::integer AS total,
-          count(*) FILTER(WHERE locked_at IS NULL AND attempts<max_attempts AND run_at<=now())::integer AS due_unlocked,
-          count(*) FILTER(WHERE locked_at IS NULL AND attempts<max_attempts AND run_at>now())::integer AS scheduled_unlocked,
-          count(*) FILTER(WHERE locked_at IS NOT NULL)::integer AS locked,
-          count(*) FILTER(WHERE attempts>=max_attempts)::integer AS exhausted,
-          count(*) FILTER(WHERE last_error IS NOT NULL)::integer AS with_previous_error
-        FROM graphile_worker.jobs GROUP BY 1 ORDER BY 1`,
-            [workerTasks],
-          )
-        ).rows,
+        tasks: await readWorkerQueue(client),
       };
     } else missingRelations.push("graphile_worker.jobs");
+    let operations;
+    if (options.operations) {
+      const missing = [];
+      for (const [table, columns] of Object.entries(operationalFields)) {
+        if (!(await hasColumns(client, "public", table, columns)))
+          missing.push(table);
+      }
+      missingRelations.push(
+        ...missing.filter((table) => !missingRelations.includes(table)),
+      );
+      operations = missing.length
+        ? { available: false }
+        : await readOperations(client);
+    }
     const report = {
       capturedAt: new Date().toISOString(),
       target: target.target,
@@ -458,11 +448,13 @@ export async function runReleasePreflight(options: {
       configuration: configurationPresence(options.environment ?? process.env),
       migrations,
       queue,
+      ...(operations ? { operations } : {}),
       domainStates: states,
       followups,
       missingRelations,
       limitations: [
         "Aggregate snapshot only; no payloads, identities, error text or provider calls.",
+        "Exhausted jobs are unlocked. The 24h split uses the later of last update and scheduled run, not the exact failure time.",
         "Project SQL checksums only; Better Auth/Graphile upgrades and actual runtime compatibility need separate verification.",
         "Starting the worker may recover domain work absent from the current queue and may cause external effects or charges.",
         "Unknown outcomes require capability-specific reconciliation; do not blindly retry, delete, unlock or mark work completed.",
@@ -490,14 +482,17 @@ export async function preflightMain(
 ) {
   if (args.includes("--help")) {
     console.log(
-      "Usage: npm run release:preflight -- [--test-database] [--allow-remote-read]\nRead-only aggregates. Remote database reads require both authorization and the explicit flag; no worker/provider activation occurs.",
+      "Usage: npm run release:preflight -- [--test-database] [--allow-remote-read] [--operations]\nRead-only aggregates. Add --operations for seven days of shared AI usage and response times. Remote database reads require both authorization and the explicit flag; no worker/provider activation occurs.",
     );
     return 0;
   }
   try {
     if (
       args.some(
-        (arg) => !["--test-database", "--allow-remote-read"].includes(arg),
+        (arg) =>
+          !["--test-database", "--allow-remote-read", "--operations"].includes(
+            arg,
+          ),
       )
     )
       throw new Error("UNKNOWN_PREFLIGHT_OPTION");
@@ -505,6 +500,7 @@ export async function preflightMain(
       connectionString: env.DATABASE_URL ?? "",
       allowRemoteRead: args.includes("--allow-remote-read"),
       testDatabase: args.includes("--test-database"),
+      operations: args.includes("--operations"),
       environment: env,
     });
     console.log(JSON.stringify(report, null, 2));
